@@ -2,7 +2,7 @@
 
 ## Implemented
 
-The NGN ledger locks all touched account rows in ascending ID order. This deterministic order prevents opposite-direction transfers from taking the same pair of locks in reverse order. Crypto ledger account rows are also selected in ascending ID order. Durable unique keys guard journal writes.
+The NGN ledger locks all touched account rows in ascending ID order. This deterministic order prevents opposite-direction transfers from taking the same pair of locks in reverse order. Durable unique keys guard journal writes.
 
 ## Operational guidance
 
@@ -14,4 +14,4 @@ The NGN ledger locks all touched account rows in ascending ID order. This determ
 
 ## Validation
 
-The existing transfer concurrency suite covers same-account contention and ledger balancing. Add tests for each new posting type and multi-asset fee path before changing lock behavior. Production load and deadlock testing remains outstanding.
+The existing transfer concurrency suite covers same-account contention and ledger balancing. Add tests for each new posting type before changing lock behavior. Production load and deadlock testing remains outstanding.

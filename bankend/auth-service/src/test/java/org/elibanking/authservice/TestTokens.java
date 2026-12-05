@@ -40,8 +40,8 @@ public final class TestTokens {
                     .claim("role", "ADMIN")
                     .claim("roles", List.of("ROLE_AUDITOR"))
                     .claim("authorities", List.of("customers.read", "accounts.read", "kyc.read", "ledger.read",
-                            "reconciliation.read", "transactions.read", "payouts.read", "crypto.wallets.read",
-                            "crypto.transactions.read", "risk.alerts.read", "audit.logs.read"))
+                            "reconciliation.read", "transactions.read", "payouts.read", "risk.alerts.read",
+                            "audit.logs.read"))
                     .claim("email", userId + "@example.test").build();
             SignedJWT jwt = new SignedJWT(new JWSHeader(JWSAlgorithm.HS256), claims);
             jwt.sign(new MACSigner(USER_SECRET.getBytes(StandardCharsets.UTF_8)));

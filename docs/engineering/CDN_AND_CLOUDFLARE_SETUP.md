@@ -8,7 +8,7 @@ Cloudflare requires control of the production DNS zone and account, which are no
 4. Add path-specific rate limits for login, registration, reset, name enquiry, money movement, and webhooks. Preserve provider retry behavior for signed webhook paths.
 5. Cache only static frontend assets. Bypass cache for all `/api/**`, `/docs/**`, authenticated content, and webhook paths.
 6. Restrict accepted hostnames and configure trusted proxy handling for client IPs. Never trust arbitrary `X-Forwarded-For` from direct clients.
-7. Test legitimate login, refresh, payment, and Fireblocks webhook traffic in staging before production enforcement.
+7. Test legitimate login, refresh, payment, and payout webhook traffic in staging before production enforcement.
 8. Alert on origin bypass, WAF blocks, rate-limit spikes, and elevated 4xx/5xx responses.
 
 Keep an emergency bypass procedure and named on-call owner. Do not publish a direct service port from production Compose.

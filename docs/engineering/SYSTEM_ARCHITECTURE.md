@@ -5,10 +5,10 @@ The canonical architecture diagram and service catalog live in [`../../ARCHITECT
 ## Runtime boundaries
 
 - Spring Boot services are behind Spring Cloud Gateway. User JWTs are validated at the gateway and again by each service that serves authenticated user routes.
-- MySQL/InnoDB is authoritative. Each service owns its schema and Flyway migrations; account-service alone posts NGN and crypto subledger entries.
+- MySQL/InnoDB is authoritative. Each service owns its schema and Flyway migrations; account-service alone posts NGN ledger entries.
 - Kafka carries asynchronous signals. Outbox rows make publication retryable; message delivery remains at-least-once, so handlers and ledger postings use durable idempotency.
 - Redis holds bounded/rate-limit state; it is not a balance or transaction source of truth.
-- payment-service verifies provider-specific payment callbacks. crypto-service verifies Fireblocks Webhook V2 and fetches provider transaction state before posting.
+- payment-service verifies provider-specific payment callbacks and fetches provider transaction state before posting.
 
 ## Production boundary
 

@@ -6,7 +6,7 @@ Read-only repository audit of Spring Security, gateway routing, account/transact
 
 ## Tests
 
-Focused auth-service tests passed with Testcontainers for forged identity headers, authenticated profile access, and user/admin route authorization. Fireblocks verifier tests passed for official environment JWKS URL allow-listing and malformed detached signatures. `git diff --check` and production Compose configuration validation also passed. No comprehensive penetration test or ZAP run has been performed.
+Focused auth-service tests passed with Testcontainers for forged identity headers, authenticated profile access, and user/admin route authorization. `git diff --check` and production Compose configuration validation also passed. No comprehensive penetration test or ZAP run has been performed.
 
 ## Not tested
 

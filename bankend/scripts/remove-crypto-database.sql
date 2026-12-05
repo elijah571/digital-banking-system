@@ -1,0 +1,1 @@
+DROP DATABASE IF EXISTS crypto_db;

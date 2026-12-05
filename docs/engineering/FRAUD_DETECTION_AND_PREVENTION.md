@@ -2,7 +2,7 @@
 
 ## Existing controls
 
-Fraud-detection-service evaluates transfer/payout and crypto amount, velocity, and balance signals. Transfer review can require OTP; withdrawals use PIN and a risk decision before reservation/submission. Suspicious crypto withdrawals enter admin review. Decisions and sensitive ledger activity are auditable.
+Fraud-detection-service evaluates transfer and payout amount, velocity, and balance signals. Transfer review can require OTP; withdrawals use PIN and a risk decision before reservation/submission. Decisions and sensitive ledger activity are auditable.
 
 ## Limits
 

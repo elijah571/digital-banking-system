@@ -166,39 +166,6 @@ services:
     networks:
       - banking-network
 
-  crypto-service:
-    build:
-      context: .
-      dockerfile: crypto-service/Dockerfile
-    environment:
-      <<: *app-env
-      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
-      INTERNAL_JWT_SECRET: ${INTERNAL_JWT_SECRET:?set INTERNAL_JWT_SECRET in .env}
-      WALLET_SERVICE_URL: http://wallet-service:8087
-      FRAUD_SERVICE_URL: http://fraud-detection-service:8084
-      PRIVY_ENABLED: ${PRIVY_ENABLED:-false}
-      PRIVY_BASE_URL: ${PRIVY_BASE_URL:-https://api.privy.io/v1}
-      PRIVY_APP_ID: ${PRIVY_APP_ID:-${PRIVY_APP:-}}
-      PRIVY_APP_SECRET: ${PRIVY_APP_SECRET:-${PRIVY_SECRET:-}}
-      PRIVY_AUTHORIZATION_KEY_QUORUM_ID: ${PRIVY_AUTHORIZATION_KEY_QUORUM_ID:-}
-      PRIVY_AUTHORIZATION_PRIVATE_KEY: ${PRIVY_AUTHORIZATION_PRIVATE_KEY:-}
-      PRIVY_WEBHOOK_SIGNING_SECRET: ${PRIVY_WEBHOOK_SIGNING_SECRET:-}
-      PRIVY_EVM_CHAIN_IDS: ${PRIVY_EVM_CHAIN_IDS:-ETHEREUM=1,ETH=1,ERC20=1}
-    depends_on:
-      <<: *app-depends
-      account-service:
-        condition: service_healthy
-      wallet-service:
-        condition: service_healthy
-      fraud-detection-service:
-        condition: service_healthy
-    ports:
-      - "8088:8088"
-    restart: on-failure
-    mem_limit: 768m
-    networks:
-      - banking-network
-
   transaction-service:
     build:
       context: .
@@ -257,9 +224,8 @@ services:
       STRIPE_PUBLISHABLE_KEY: ${STRIPE_PUBLISHABLE_KEY:-}
       STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
       STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
-      # Flutterwave V3 test mode is the preferred external payout provider (wallet-plan 9). Set PAYOUT_PROVIDER=flutterwave in .env
-      # (the same value for wallet-service, so the PROVIDER_CLEARING:FLUTTERWAVE:NGN code matches). The ngrok webhook URL is set in
-      # the Flutterwave dashboard, never here. The secret key, webhook secret hash and encryption key come from .env and are never logged.
+      # PAYOUT_PROVIDER=flutterwave enables Flutterwave-first payouts with Monnify fallback; configure both providers in .env.
+      # Use test/sandbox credentials locally. Provider webhook URLs are configured in each provider dashboard, never here.
       FLUTTERWAVE_SECRET_KEY: ${FLUTTERWAVE_SECRET_KEY:-}
       FLUTTERWAVE_WEBHOOK_SECRET: ${FLUTTERWAVE_WEBHOOK_SECRET:-${FLUTTERWAVE_WEBHOOK:-}}
       FLUTTERWAVE_ENCRYPTION_KEY: ${FLUTTERWAVE_ENCRYPTION_KEY:-${FLUTTERWAVE_ENCRYPTION:-}}
@@ -357,7 +323,6 @@ services:
       ACCOUNT_SERVICE_URL: http://account-service:8081
       TRANSACTION_SERVICE_URL: http://transaction-service:8082
       WALLET_SERVICE_URL: http://wallet-service:8087
-      CRYPTO_SERVICE_URL: http://crypto-service:8088
       PAYMENT_SERVICE_URL: http://payment-service:8085
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:3000,http://localhost:5173}
     depends_on:
@@ -370,8 +335,6 @@ services:
       transaction-service:
         condition: service_healthy
       payment-service:
-        condition: service_healthy
-      crypto-service:
         condition: service_healthy
     ports:
       - "8080:8080"

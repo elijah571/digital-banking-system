@@ -88,26 +88,6 @@ services:
     environment:
       <<: [*prod-app-env, *prod-infra-env, *prod-redis-env]
     mem_limit: 768m
-  crypto-service:
-    <<: *prod
-    ports: !reset []
-    environment:
-      # crypto-service does not use Redis.
-      <<: [*prod-app-env, *prod-infra-env]
-      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
-      INTERNAL_JWT_SECRET: ${INTERNAL_JWT_SECRET:?set INTERNAL_JWT_SECRET in .env}
-      ACCOUNT_SERVICE_URL: http://account-service:8081
-      WALLET_SERVICE_URL: http://wallet-service:8087
-      FRAUD_SERVICE_URL: http://fraud-detection-service:8084
-      PRIVY_ENABLED: ${PRIVY_ENABLED:-false}
-      PRIVY_BASE_URL: ${PRIVY_BASE_URL:-https://api.privy.io/v1}
-      PRIVY_APP_ID: ${PRIVY_APP_ID:-${PRIVY_APP:-}}
-      PRIVY_APP_SECRET: ${PRIVY_APP_SECRET:-${PRIVY_SECRET:-}}
-      PRIVY_AUTHORIZATION_KEY_QUORUM_ID: ${PRIVY_AUTHORIZATION_KEY_QUORUM_ID:-}
-      PRIVY_AUTHORIZATION_PRIVATE_KEY: ${PRIVY_AUTHORIZATION_PRIVATE_KEY:-}
-      PRIVY_WEBHOOK_SIGNING_SECRET: ${PRIVY_WEBHOOK_SIGNING_SECRET:-}
-      PRIVY_EVM_CHAIN_IDS: ${PRIVY_EVM_CHAIN_IDS:-ETHEREUM=1,ETH=1,ERC20=1}
-    mem_limit: 768m
   transaction-service:
     <<: *prod
     ports: !reset []

@@ -34,7 +34,7 @@ capture_evidence() {
   (cd "$WT/$REL" && "${dc[@]}" ps --all) > "$OUT/compose-ps.txt" 2>&1
   (cd "$WT/$REL" && "${dc[@]}" logs --no-color --timestamps) > "$OUT/services.log" 2>&1
   for svc in mysql redis kafka account-service wallet-service transaction-service payment-service fraud-detection-service \
-    auth-service notification-service crypto-service api-gateway; do
+    auth-service notification-service api-gateway; do
     (cd "$WT/$REL" && "${dc[@]}" logs --no-color --timestamps "$svc") > "$OUT/$svc.log" 2>&1
     container_id=$(cd "$WT/$REL" && "${dc[@]}" ps -aq "$svc")
     if [[ -n "$container_id" ]]; then
@@ -108,8 +108,11 @@ printf '%s\n' 'services:' '  mysql:' '    container_name: smoke-mysql' '    port
   '      test: ["CMD-SHELL", "bash -c '\''echo > /dev/tcp/127.0.0.1/9092'\''"]' '      timeout: 5s' \
   '      start_period: 30s' '  account-service:' '    ports: !reset []' \
   '  wallet-service:' '    ports: !reset []' '    healthcheck:' '      start_period: 15m' '    environment:' '      WITHDRAWAL_DAILY_MAX: "5000000.00"' \
+  '      PAYOUT_PROVIDER: "simulator"' \
   '  transaction-service:' '    ports: !reset []' '  fraud-detection-service:' '    ports: !reset []' \
-  '  payment-service:' '    ports: !reset []' '  auth-service:' '    ports: !reset []' '    environment:' \
+  '  payment-service:' '    ports: !reset []' '    environment:' '      PAYOUT_PROVIDER: "simulator"' \
+  '      PAYOUT_SIM_DEFAULT_OUTCOME: "success"' '      PAYOUT_SIM_DELAY_MS: "0"' \
+  '  auth-service:' '    ports: !reset []' '    environment:' \
   '      APP_PUBLIC_URL: "http://127.0.0.1:${GATEWAY_PORT}"' \
   '  notification-service:' '    ports: !reset []' '    environment:' \
   '      SMTP_MAIL: ""' '      SMTP_PASSWORD: ""' '      MAIL_LOG_ONLY: "true"' '      MAIL_LOG_CONTENT: "true"' \
@@ -124,7 +127,7 @@ COMPOSE=(docker compose -p "$PROJECT" -f compose.yaml -f "$OVERRIDE")
 "${COMPOSE[@]}" build > "$OUT/build.log" 2>&1 || { echo "build failed: see $OUT/build.log"; exit 2; }
 "${COMPOSE[@]}" up -d --wait --wait-timeout 300 mysql redis kafka > "$OUT/infrastructure-up.log" 2>&1 \
   || { for svc in mysql redis kafka; do capture_service_diagnostics "$svc"; done; echo "infrastructure failed: see $OUT/infrastructure-up.log"; exit 2; }
-for svc in account-service wallet-service auth-service notification-service payment-service fraud-detection-service transaction-service crypto-service api-gateway; do
+for svc in account-service wallet-service auth-service notification-service payment-service fraud-detection-service transaction-service api-gateway; do
   "${COMPOSE[@]}" up -d --no-deps --wait --wait-timeout "$APP_WAIT_TIMEOUT" "$svc" > "$OUT/$svc-start.log" 2>&1 \
     || { capture_service_diagnostics "$svc"; echo "$svc failed to become healthy: see $OUT/$svc-start.log"; exit 2; }
 done
@@ -144,6 +147,21 @@ printf 'call\ttoken_empty\ttoken_len\ttoken_sha256\tstatus\tbody\trequest_sent\t
 NOTIFICATION_LOG="$OUT/notification.log" TRACE_FILE="$TRACE" BASE_URL="http://127.0.0.1:$GATEWAY_PORT" "$SMOKE_TEST_SCRIPT" > "$OUT/smoke.log" 2>&1
 SMOKE_RC=$?
 grep -E '^Result' "$OUT/smoke.log" | sed 's/\x1b\[[0-9;]*m//g'
+
+# Optional public-route sweep. 5xx, transport failures, and the wrapper's own failures fail
+# this throwaway run while 4xx responses are recorded as the route was reached and rejected.
+if [[ "${SMOKE_ROUTE_SWEEP:-0}" == "1" ]]; then
+  ROUTE_TRACE="$OUT/route-sweep.tsv"
+  ADMIN_EMAIL=$(grep -E '^ADMIN_EMAIL=' "$BANKEND/.env" | tail -1 | cut -d= -f2-)
+  ADMIN_PASSWORD=$(grep -E '^ADMIN_PASSWORD=' "$BANKEND/.env" | tail -1 | cut -d= -f2-)
+  ROUTE_SWEEP_SCRIPT=${SMOKE_ROUTE_SWEEP_SCRIPT:-./scripts/route-sweep.sh}
+  ADMIN_EMAIL="$ADMIN_EMAIL" ADMIN_PASSWORD="$ADMIN_PASSWORD" \
+    BASE_URL="http://127.0.0.1:$GATEWAY_PORT" TRACE_FILE="$ROUTE_TRACE" \
+    "$ROUTE_SWEEP_SCRIPT" > "$OUT/route-sweep.log" 2>&1
+  ROUTE_RC=$?
+  cat "$OUT/route-sweep.log"
+  [[ "$SMOKE_RC" == 0 && "$ROUTE_RC" != 0 ]] && SMOKE_RC=$ROUTE_RC
+fi
 
 # 6. The reconciliation check, as the admin. The login values come from .env and are not printed.
 ADMIN_EMAIL=$(grep -E '^ADMIN_EMAIL=' "$BANKEND/.env" | tail -1 | cut -d= -f2-)

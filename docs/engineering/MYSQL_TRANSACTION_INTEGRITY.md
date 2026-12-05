@@ -5,7 +5,6 @@
 - MySQL uses InnoDB and separate service databases.
 - Flyway owns schema evolution; Hibernate validates instead of mutating production schemas.
 - NGN ledger postings validate positive lines and debit/credit balance per currency, acquire `SELECT ... FOR UPDATE` locks ordered by ledger-account ID, enforce non-negative USER balances, store an idempotency key, append journal lines, and update cached balances in one transaction.
-- Crypto postings use a separate integer-base-unit journal and idempotency table; they do not convert asset identifiers into Java `Currency` values.
 - Existing account and transfer integration tests assert ledger invariants. See account-service `LedgerPostingService` and `TransferLedgerTest`.
 
 ## Operational requirements

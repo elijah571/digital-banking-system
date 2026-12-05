@@ -78,8 +78,13 @@ spring:
               predicates:
                 - Path=/api/v1/admin/payouts,/api/v1/admin/payouts/**
 
+            - id: wallet-service-admin-merchants
+              uri: ${WALLET_SERVICE_URL:http://localhost:8087}
+              predicates:
+                - Path=/api/v1/admin/merchants
+
             # account-service admin endpoints: ledger reconciliation, admin credit and deduct (ADMIN only, enforced in
-            # SecurityConfig). Keep any more specific /api/v1/admin/... route (for example /admin/audit, D7) above this one.
+            # SecurityConfig). Keep more specific /api/v1/admin/... routes above this one.
             - id: account-service-admin
               uri: ${ACCOUNT_SERVICE_URL:http://localhost:8081}
               predicates:
@@ -144,19 +149,6 @@ spring:
                 - Path=/api/v1/webhooks/monnify
                 - Method=POST
 
-            - id: crypto-service
-              uri: ${CRYPTO_SERVICE_URL:http://localhost:8088}
-              predicates:
-                - Path=/api/v1/crypto,/api/v1/crypto/**
-              filters:
-                - PreserveHostHeader
-                - RequestSize=1048576
-                - name: RequestRateLimiter
-                  args:
-                    redis-rate-limiter.replenishRate: 5
-                    redis-rate-limiter.burstCapacity: 10
-                    key-resolver: "#{@userKeyResolver}"
-
             # OpenAPI specs of each service, exposed through the gateway for the combined Swagger UI
             - id: auth-service-docs
               uri: ${AUTH_SERVICE_URL:http://localhost:8083}
@@ -188,13 +180,6 @@ spring:
                 - Path=/docs/wallet-service/v3/api-docs
               filters:
                 - RewritePath=/docs/wallet-service/(?<path>.*), /$\{path}
-            - id: crypto-service-docs
-              uri: ${CRYPTO_SERVICE_URL:http://localhost:8088}
-              predicates:
-                - Path=/docs/crypto-service/v3/api-docs
-              filters:
-                - RewritePath=/docs/crypto-service/(?<path>.*), /$\{path}
-
 # Shared with auth-service: the gateway validates the JWTs it issues
 auth:
   jwt-secret: ${JWT_SECRET:}
@@ -219,9 +204,6 @@ springdoc:
         url: /docs/payment-service/v3/api-docs
       - name: Wallet
         url: /docs/wallet-service/v3/api-docs
-      - name: Crypto
-        url: /docs/crypto-service/v3/api-docs
-
 management:
   endpoints:
     web:

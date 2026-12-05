@@ -3,7 +3,6 @@ import {
   Activity,
   ArrowRight,
   Banknote,
-  Coins,
   FileCheck2,
   FileClock,
   Fingerprint,
@@ -20,7 +19,6 @@ import {
   useAdminAuditQuery,
   useAllAccountsQuery,
   useAllTransactionsQuery,
-  useCryptoReviewsQuery,
   useKycReviewsQuery,
   usePendingPayoutsQuery,
   useReconciliationQuery,
@@ -38,11 +36,10 @@ export function OpsDashboardPage({ setView, currentUser }) {
   const transactions = useAllTransactionsQuery(undefined, { skip: !hasPermission(currentUser, 'transactions.read') });
   const payouts = usePendingPayoutsQuery({ state: 'PENDING_APPROVAL' }, { skip: !hasPermission(currentUser, 'payouts.read') });
   const kyc = useKycReviewsQuery(undefined, { skip: !hasPermission(currentUser, 'kyc.read') });
-  const crypto = useCryptoReviewsQuery(undefined, { skip: !hasPermission(currentUser, 'crypto.transactions.read') });
   const reconciliation = useReconciliationQuery(undefined, { skip: !hasPermission(currentUser, 'reconciliation.read') });
   const audit = useAdminAuditQuery({ limit: 8 }, { skip: !hasPermission(currentUser, 'audit.logs.read') });
 
-  const queries = [users, accounts, transactions, payouts, kyc, crypto, reconciliation, audit];
+  const queries = [users, accounts, transactions, payouts, kyc, reconciliation, audit];
   const refresh = () => queries.forEach((query) => query.refetch?.());
   const payoutRows = payouts.data || [];
   const kycRows = kyc.data || [];
@@ -52,7 +49,6 @@ export function OpsDashboardPage({ setView, currentUser }) {
   const auditEntries = audit.data?.entries || [];
   const canReadPayouts = hasPermission(currentUser, 'payouts.read');
   const canReadKyc = hasPermission(currentUser, 'kyc.read');
-  const canReadCrypto = hasPermission(currentUser, 'crypto.transactions.read');
   const canReadRisk = hasPermission(currentUser, 'risk.alerts.read');
   const isLoading = queries.some((query) => query.isLoading);
   const failures = queries.filter((query) => query.isError);
@@ -115,7 +111,6 @@ export function OpsDashboardPage({ setView, currentUser }) {
           <div className="divide-y divide-slate-100">
             {canReadPayouts && <QueueLink icon={FileClock} title="Payout approvals" detail="Review outbound withdrawals" count={payouts.isError ? 'Unavailable' : payoutRows.length} onClick={() => setView('payouts')} />}
             {canReadKyc && <QueueLink icon={Fingerprint} title="Identity and account upgrades" detail="Inspect submitted documents and prompted face recordings" count={kyc.isError ? 'Unavailable' : kycCount} onClick={() => setView('kyc-reviews')} />}
-            {canReadCrypto && <QueueLink icon={Coins} title="Crypto reviews" detail="Review crypto deposits and withdrawal requests" count={crypto.isError ? 'Unavailable' : (crypto.data || []).length} onClick={() => setView('crypto-operations')} />}
             {canReadRisk && <QueueLink icon={ShieldAlert} title="Risk alerts" detail="Inspect transactions held by risk rules" count={transactions.isError ? 'Unavailable' : riskCount} onClick={() => setView('risk-alerts')} />}
           </div>
         </Panel>
@@ -132,7 +127,6 @@ export function OpsDashboardPage({ setView, currentUser }) {
             <ControlRow label="Ledger reconciliation" loading={reconciliation.isLoading} error={reconciliation.isError} status={reconciliation.data ? (reconciliation.data.clean ? 'Balanced' : 'Issues found') : null} tone={reconciliation.data?.clean ? 'green' : 'amber'} />
             <ControlRow label="Customer records" loading={users.isLoading} error={users.isError} status={users.data ? `${users.data.length} users` : null} />
             <ControlRow label="Bank accounts" loading={accounts.isLoading} error={accounts.isError} status={accounts.data ? `${accounts.data.length} accounts` : null} />
-            <ControlRow label="Crypto review queue" loading={crypto.isLoading} error={crypto.isError} status={crypto.data ? `${crypto.data.length} awaiting review` : null} />
           </div>
           <button onClick={() => setView('reconciliation')} className="mt-5 inline-flex items-center gap-1 text-xs font-semibold text-gold-800 hover:text-gold-900">
             Open reconciliation <ArrowRight size={13} />

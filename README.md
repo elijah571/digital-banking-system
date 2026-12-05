@@ -1,6 +1,6 @@
 # ELI-PAY Digital Banking System
 
-ELI-PAY is a digital banking application with a React web client and a Java/Spring backend. Customers can manage NGN accounts, make internal and external transfers, add money, withdraw funds, submit identity verification for manual review, and use supported custodial crypto flows. Administrators have a separate operations workspace for customer support, payout and KYC reviews, risk alerts, reconciliation, and audit history.
+ELI-PAY is a digital banking application with a React web client and a Java/Spring backend. Customers can manage NGN accounts, make internal and external transfers, add money, withdraw funds, and submit identity verification for manual review. Administrators have a separate operations workspace for customer support, payout and KYC reviews, risk alerts, reconciliation, and audit history.
 
 The backend is split into independently deployable services. Account balances are maintained through an append-only double-entry ledger; idempotency, database transactions, provider verification, and asynchronous events are used to protect money flows from retries and partial failures.
 
@@ -32,13 +32,13 @@ The backend is split into independently deployable services. Account balances ar
 - Add money through the configured card-payment provider and request withdrawals subject to configured limits and approval rules.
 - Set and use a transfer PIN; complete additional verification when a transfer is flagged for review.
 - Submit identity documents and a prompted face video for manual KYC review, and submit account-upgrade evidence.
-- View notifications and use supported crypto wallet and transaction workflows.
+- View notifications and account activity.
 
 ### Administration console
 
 - Review customers, accounts, transactions, and audit events.
 - Review submitted KYC evidence and approve or reject verification requests.
-- Review and decide eligible payout and crypto operations.
+- Review and decide eligible payouts.
 - Monitor risk alerts and ledger reconciliation results.
 
 Administrative access is controlled by backend authorization. Hiding an admin view in the browser is not a security boundary; the API enforces roles independently.
@@ -54,10 +54,8 @@ flowchart LR
     Gateway --> Tx[Transaction service]
     Gateway --> Wallet[Wallet service\nPIN, deposits, payouts]
     Gateway --> Payment[Payment service\nStripe and Flutterwave]
-    Gateway --> Crypto[Crypto service\nFireblocks adapter]
     Tx --> Account
     Wallet --> Account
-    Crypto --> Account
     Payment --> Kafka[(Kafka)]
     Auth --> Kafka
     Account --> Kafka
@@ -70,7 +68,6 @@ flowchart LR
     Tx --> MySQL
     Wallet --> MySQL
     Payment --> MySQL
-    Crypto --> MySQL
     Gateway --> Redis[(Redis)]
     Auth --> Redis
     Tx --> Redis
@@ -90,7 +87,6 @@ The diagram is a logical view. Each service owns its persistence schema and migr
 | `payment-service` | Card payment and bank payout provider adapters, payment status, and signed provider webhooks. |
 | `fraud-detection-service` | Risk checks used by transaction and payout flows. |
 | `notification-service` | Email, OTP, and event-driven customer notifications. |
-| `crypto-service` | Crypto wallet and transaction workflows, Fireblocks integration, webhook validation, and admin reviews. |
 | `banking-common` | Shared backend types, security helpers, and event contracts. |
 
 Money movement is designed around a single ledger writer, balanced journal entries, transaction locking, unique idempotency keys, and outbox/event processing. Provider callbacks are treated as signals that trigger verification; business state is reconciled against trusted provider data before settlement. See [ARCHITECTURE.md](ARCHITECTURE.md) for detailed flows and limitations.
@@ -104,7 +100,7 @@ Money movement is designed around a single ledger writer, balanced journal entri
 | Build | Maven wrappers per backend module; npm for the frontend |
 | Persistence | MySQL/InnoDB, Flyway migrations, schema ownership per service |
 | Events and cache | Apache Kafka and Redis |
-| Payments/custody | Stripe, optional Flutterwave payouts, optional Fireblocks custody |
+| Payments | Stripe, optional Flutterwave payouts |
 | Local infrastructure | Docker Compose |
 
 ## Repository layout
@@ -119,7 +115,6 @@ digital-banking-system/
     ├── API-GATEWAY/
     ├── account-service/
     ├── auth-service/
-    ├── crypto-service/
     ├── fraud-detection-service/
     ├── notification-service/
     ├── payment-service/
@@ -198,7 +193,9 @@ Backend configuration is read from `bankend/.env`; the template is [bankend/.env
 | `WITHDRAWAL_APPROVAL_THRESHOLD` | Amount at which payout approval is required. |
 | `PIN_PEPPER`, `PIN_OTP_HMAC_KEY` | Wallet PIN and PIN challenge protection keys; use distinct random values of at least 32 bytes. |
 
-The template also contains database, JWT, internal-service, OTP, admin, SMTP, Stripe, and Fireblocks settings. Optional provider settings include Flutterwave payout credentials. Fireblocks is disabled by default. Use a test/sandbox provider configuration for development and configure matching webhook secrets and public callback URLs when testing provider callbacks.
+The template also contains database, JWT, internal-service, OTP, admin, SMTP, and Stripe settings. For dual-rail NGN withdrawals, set `PAYOUT_PROVIDER=flutterwave` and configure both the Flutterwave and Monnify credentials in the template. Flutterwave is tried first; Monnify is used only after Flutterwave status confirms that it did not create the payout, preventing duplicate transfers. Set `PAYOUT_PROVIDER=monnify` to use Monnify alone, or leave the default simulator for local development. Use test/sandbox provider credentials during development.
+
+On existing installations, the next `account-service` startup applies V15 and drops the legacy asset-ledger tables. To permanently delete the separate `crypto_db` schema and its contents, run [remove-crypto-database.sql](bankend/scripts/remove-crypto-database.sql) once with a MySQL administrator account.
 
 Generate distinct local signing keys with a password manager or a cryptographically secure generator. Never reuse example values or commit `.env`, private keys, access tokens, or provider credentials. Production secrets must come from a secrets manager.
 
@@ -242,7 +239,7 @@ cd bankend
 - Backend OpenAPI snapshots: [`bankend/docs/openapi/`](bankend/docs/openapi/)
 - API route configuration: [`bankend/API-GATEWAY/src/main/resources/application.yaml`](bankend/API-GATEWAY/src/main/resources/application.yaml)
 
-The primary user API groups include `/api/v1/auth`, `/api/v1/accounts`, `/api/v1/transactions`, `/api/v1/wallet`, `/api/v1/payments`, and the crypto API. Provider callbacks use dedicated webhook routes. Consult the OpenAPI snapshots and service controllers for the exact request and response contracts.
+The primary user API groups include `/api/v1/auth`, `/api/v1/accounts`, `/api/v1/transactions`, `/api/v1/wallet`, and `/api/v1/payments`. Provider callbacks use dedicated webhook routes. Consult the OpenAPI snapshots and service controllers for the exact request and response contracts.
 
 ## Documentation
 

@@ -23,27 +23,22 @@ class AdminRbacTest {
         Map<String, Set<String>> expected = Map.ofEntries(
                 Map.entry("ROLE_COMPLIANCE_OFFICER", Set.of(AdminRbac.CUSTOMERS_READ, AdminRbac.ACCOUNTS_READ,
                         AdminRbac.ACCOUNTS_FREEZE, AdminRbac.KYC_READ, AdminRbac.KYC_REVIEW,
-                        AdminRbac.TRANSACTIONS_READ, AdminRbac.CRYPTO_TRANSACTIONS_READ,
-                        AdminRbac.RISK_ALERTS_READ, AdminRbac.AUDIT_LOGS_READ)),
+                        AdminRbac.TRANSACTIONS_READ, AdminRbac.RISK_ALERTS_READ, AdminRbac.AUDIT_LOGS_READ)),
                 Map.entry("ROLE_TREASURY_APPROVER", Set.of(AdminRbac.ACCOUNTS_READ, AdminRbac.TRANSACTIONS_READ,
-                        AdminRbac.PAYOUTS_READ, AdminRbac.PAYOUTS_APPROVE, AdminRbac.CRYPTO_WALLETS_READ,
-                        AdminRbac.CRYPTO_TRANSACTIONS_READ, AdminRbac.CRYPTO_OPERATIONS_APPROVE,
-                        AdminRbac.LEDGER_READ, AdminRbac.RECONCILIATION_READ, AdminRbac.AUDIT_LOGS_READ)),
+                        AdminRbac.PAYOUTS_READ, AdminRbac.PAYOUTS_APPROVE, AdminRbac.LEDGER_READ,
+                        AdminRbac.RECONCILIATION_READ, AdminRbac.AUDIT_LOGS_READ)),
                 Map.entry("ROLE_FINANCE_RECON_ADMIN", Set.of(AdminRbac.ACCOUNTS_READ, AdminRbac.TRANSACTIONS_READ,
-                        AdminRbac.PAYOUTS_READ, AdminRbac.CRYPTO_TRANSACTIONS_READ, AdminRbac.LEDGER_READ,
-                        AdminRbac.RECONCILIATION_READ, AdminRbac.RECONCILIATION_RESOLVE,
-                        AdminRbac.PROVIDERS_WEBHOOKS_READ, AdminRbac.AUDIT_LOGS_READ)),
+                        AdminRbac.PAYOUTS_READ, AdminRbac.LEDGER_READ, AdminRbac.RECONCILIATION_READ,
+                        AdminRbac.RECONCILIATION_RESOLVE, AdminRbac.PROVIDERS_WEBHOOKS_READ, AdminRbac.AUDIT_LOGS_READ)),
                 Map.entry("ROLE_RISK_ANALYST", Set.of(AdminRbac.CUSTOMERS_READ, AdminRbac.ACCOUNTS_READ,
                         AdminRbac.ACCOUNTS_FREEZE, AdminRbac.TRANSACTIONS_READ, AdminRbac.PAYOUTS_READ,
-                        AdminRbac.CRYPTO_TRANSACTIONS_READ, AdminRbac.RISK_ALERTS_READ,
-                        AdminRbac.RISK_ALERTS_RESOLVE, AdminRbac.AUDIT_LOGS_READ)),
+                        AdminRbac.RISK_ALERTS_READ, AdminRbac.RISK_ALERTS_RESOLVE, AdminRbac.AUDIT_LOGS_READ)),
                 Map.entry("ROLE_CUSTOMER_SUPPORT", Set.of(AdminRbac.CUSTOMERS_READ, AdminRbac.ACCOUNTS_READ,
-                        AdminRbac.TRANSACTIONS_READ, AdminRbac.PAYOUTS_READ, AdminRbac.CRYPTO_WALLETS_READ,
-                        AdminRbac.CRYPTO_TRANSACTIONS_READ)),
+                        AdminRbac.TRANSACTIONS_READ, AdminRbac.PAYOUTS_READ)),
                 Map.entry("ROLE_AUDITOR", Set.of(AdminRbac.CUSTOMERS_READ, AdminRbac.ACCOUNTS_READ,
                         AdminRbac.KYC_READ, AdminRbac.LEDGER_READ, AdminRbac.RECONCILIATION_READ,
-                        AdminRbac.TRANSACTIONS_READ, AdminRbac.PAYOUTS_READ, AdminRbac.CRYPTO_WALLETS_READ,
-                        AdminRbac.CRYPTO_TRANSACTIONS_READ, AdminRbac.RISK_ALERTS_READ, AdminRbac.AUDIT_LOGS_READ)));
+                        AdminRbac.TRANSACTIONS_READ, AdminRbac.PAYOUTS_READ, AdminRbac.RISK_ALERTS_READ,
+                        AdminRbac.AUDIT_LOGS_READ)));
 
         assertEquals(expected.keySet(), AdminRbac.roleNames().stream()
                 .filter(role -> !"ROLE_SUPER_ADMIN".equals(role))

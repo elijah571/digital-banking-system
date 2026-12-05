@@ -14,8 +14,8 @@ Use encrypted full backups plus continuous MySQL binary logs, copied to a separa
 2. Provision isolated MySQL at a known version; restore the latest full backup and replay binlogs to the approved point.
 3. Start services with external payouts disabled and provider webhooks held/reconciled.
 4. Verify Flyway state, row counts, and schema compatibility.
-5. Reconcile every NGN journal entry (debits equal credits by currency and entry), cached account balances against ledger-derived balances, and crypto journal entries by asset/base unit.
-6. Reconcile pending payout/deposit/crypto states with each provider before enabling outbound writes.
+5. Reconcile every NGN journal entry (debits equal credits by currency and entry) and cached account balances against ledger-derived balances.
+6. Reconcile pending payout/deposit states with each provider before enabling outbound writes.
 7. Obtain independent finance/security approval, then restore traffic gradually and monitor.
 
 The repository currently has no encrypted backup automation, immutable storage configuration, or completed restore exercise. Do not call backups production-ready until a dated restore report records duration, RPO, RTO, and reconciliation results.

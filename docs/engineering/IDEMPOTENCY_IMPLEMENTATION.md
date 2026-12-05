@@ -4,7 +4,7 @@
 
 - Internal transfers and payouts require a client idempotency key and persist a request fingerprint/result in MySQL.
 - Ledger entries have unique durable idempotency keys. Replaying identical content returns the original entry; reusing a key for different lines is a conflict.
-- Provider event tables use unique event identifiers. Stripe uses its provider event ID; Flutterwave derives a stable payout event identity from reference and status; Fireblocks uses the V2 notification ID.
+- Provider event tables use unique event identifiers. Stripe uses its provider event ID; Flutterwave derives a stable payout event identity from reference and status.
 - Outbound provider operations use stable references/external transaction IDs and query provider status before uncertain retries.
 - Transactional outboxes publish at-least-once; consumers must dedupe on event ID and retain replay-safe state transitions.
 

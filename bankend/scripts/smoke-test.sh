@@ -252,6 +252,20 @@ call POST /accounts/create "$(printf "$ACC" "SIMULATED ACCOUNT" "5$RANDOM$RUN_ID
 check "POST /accounts/create (simulator payout user)" 201 .ownerId "$Simulator_ID"; S=$(jq -r .accountNumber <<<"$BODY")
 call POST /accounts/create '{}' "$Alice_TOKEN";            check "POST /accounts/create invalid body -> 400" 400
 
+echo "== Accounts — manual KYC review"
+KYC_IMAGE=$(printf '\xff\xd8\xff\x01\x02' | base64 -w0)
+KYC_VIDEO=$( { printf '\x1a\x45\xdf\xa3'; head -c 1020 /dev/zero; } | base64 -w0)
+KYC_REQUEST=$(jq -cn --arg image "$KYC_IMAGE" --arg video "$KYC_VIDEO" \
+  '{documentType:"NIN_SLIP",documentImage:$image,faceVideo:$video,consentGranted:true}')
+call POST /accounts/verification/identity "$KYC_REQUEST" "$Alice_TOKEN"
+check "POST /accounts/verification/identity submits manual review" 200 .identityStatus PENDING_REVIEW
+call GET /accounts/verification/admin/reviews "" "$ADMIN_TOKEN"
+check "GET /accounts/verification/admin/reviews as ADMIN" 200 'length > 0' true
+call POST "/accounts/verification/admin/reviews/$Alice_ID?type=IDENTITY&approve=true" "" "$ADMIN_TOKEN"
+check "POST /accounts/verification/admin/reviews/{ownerId} approves identity as ADMIN" 200 .identityStatus VERIFIED
+call GET /accounts/verification "" "$Alice_TOKEN"
+check "GET /accounts/verification shows approved identity" 200 .identityStatus VERIFIED
+
 call GET "/accounts/$A" "" "$Alice_TOKEN";                 check "GET  /accounts/{n} own" 200 .accountHolderName Alice
 call GET "/accounts/$A/balance" "" "$Alice_TOKEN";         check "GET  /accounts/{n}/balance own" 200 '.=="10000.00"' true
 call GET "/accounts/$B" "" "$Alice_TOKEN";                 check "GET  /accounts/{n} someone else's -> 403" 403
