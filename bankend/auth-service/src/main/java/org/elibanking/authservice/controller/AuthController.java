@@ -7,14 +7,18 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.elibanking.authservice.dto.*;
 import org.elibanking.authservice.exception.AuthException;
 import org.elibanking.authservice.service.AuthService;
+import org.elibanking.authservice.service.CookieService;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
+import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -28,6 +32,7 @@ import org.springframework.web.util.HtmlUtils;
 public class AuthController {
 
     private final AuthService authService;
+    private final CookieService cookieService;
 
     @PostMapping("/register")
     @SecurityRequirements
@@ -70,33 +75,59 @@ public class AuthController {
     @PostMapping("/login")
     @SecurityRequirements
     @Operation(summary = "Log in",
-            description = "Returns a JWT access token (send it as `Authorization: Bearer <token>`) and a refresh token.")
+            description = "Returns a JWT access token in the body (send it as `Authorization: Bearer <token>`). The rotating "
+                    + "refresh token is set as the HttpOnly `refresh_token` cookie, and a readable `XSRF-TOKEN` cookie is set "
+                    + "for the CSRF double-submit. The refresh token is never in the JSON body.")
     @ApiResponse(responseCode = "200", description = "Logged in")
     @ApiResponse(responseCode = "401", description = "Wrong email or password",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(responseCode = "403", description = "Email not verified, or account disabled",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
-    public TokenResponse login(@Valid @RequestBody LoginRequest request) {
-        return authService.login(request);
+    public ResponseEntity<TokenResponse> login(@Valid @RequestBody LoginRequest request) {
+        return withAuthCookies(authService.login(request));
     }
 
     @PostMapping("/refresh")
     @SecurityRequirements
     @Operation(summary = "Get a new access token",
-            description = "Exchanges a refresh token for a new access + refresh token pair. Each refresh token works once.")
+            description = "Reads the rotating refresh token from the `refresh_token` cookie, rotates it (new `refresh_token` "
+                    + "cookie), and returns a new access token in the body. Each refresh token works once; reuse revokes the "
+                    + "whole family.")
     @ApiResponse(responseCode = "200", description = "New tokens")
-    @ApiResponse(responseCode = "401", description = "Refresh token invalid, expired or already used",
+    @ApiResponse(responseCode = "401", description = "Refresh token missing, invalid, expired or already used",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
-    public TokenResponse refresh(@Valid @RequestBody RefreshRequest request) {
-        return authService.refresh(request.refreshToken());
+    public ResponseEntity<TokenResponse> refresh(HttpServletRequest httpRequest) {
+        String rawRefreshToken = cookieService.readRefreshToken(httpRequest);
+        if (rawRefreshToken == null) {
+            throw new AuthException(HttpStatus.UNAUTHORIZED, "Missing refresh token cookie");
+        }
+        return withAuthCookies(authService.refresh(rawRefreshToken));
     }
 
     @PostMapping("/logout")
     @SecurityRequirements
-    @Operation(summary = "Log out", description = "Revokes the refresh token. The access token simply expires (15 min).")
-    public MessageResponse logout(@Valid @RequestBody RefreshRequest request) {
-        authService.logout(request.refreshToken());
-        return new MessageResponse("Logged out");
+    @Operation(summary = "Log out",
+            description = "Revokes the refresh token read from the `refresh_token` cookie and clears the cookie. "
+                    + "The access token simply expires. Returns 204 whether or not a valid cookie was present.")
+    @ApiResponse(responseCode = "204", description = "Logged out; refresh cookie cleared")
+    public ResponseEntity<Void> logout(HttpServletRequest httpRequest) {
+        String rawRefreshToken = cookieService.readRefreshToken(httpRequest);
+        if (rawRefreshToken != null) {
+            authService.logout(rawRefreshToken);
+        }
+        return ResponseEntity.noContent()
+                .header(HttpHeaders.SET_COOKIE, cookieService.clearRefreshCookie().toString())
+                .build();
+    }
+
+    /** Attaches the HttpOnly refresh_token cookie and the readable XSRF-TOKEN cookie to a login/refresh response. */
+    private ResponseEntity<TokenResponse> withAuthCookies(IssuedTokens issued) {
+        ResponseCookie refresh = cookieService.refreshCookie(issued.rawRefreshToken());
+        ResponseCookie csrf = cookieService.csrfCookie(cookieService.newCsrfToken());
+        return ResponseEntity.ok()
+                .header(HttpHeaders.SET_COOKIE, refresh.toString())
+                .header(HttpHeaders.SET_COOKIE, csrf.toString())
+                .body(issued.body());
     }
 
     @PostMapping("/forgot-password")

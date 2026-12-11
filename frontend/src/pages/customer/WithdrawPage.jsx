@@ -1,10 +1,12 @@
 import React, { useState } from 'react';
+import PropTypes from 'prop-types';
 import { ArrowRight, BadgeCheck, Check, Clock3 } from 'lucide-react';
 import { PageHeader } from '../../components/layout/PageHeader';
 import { Panel } from '../../components/common/Panel';
 import { Button } from '../../components/buttons/Button';
 import { Field } from '../../components/common/Field';
 import { money } from '../../data';
+import { isValidAmount } from '../../utils/money';
 
 export function WithdrawPage({
   accounts = [],
@@ -164,7 +166,7 @@ export function WithdrawPage({
             <Button
               type="submit"
               className="mt-2 w-full"
-              disabled={!withdrawal.verified || !withdrawal.amount || isLoading}
+              disabled={!withdrawal.verified || !isValidAmount(withdrawal.amount) || isLoading}
             >
               Review withdrawal <ArrowRight size={15} />
             </Button>
@@ -202,5 +204,20 @@ export function WithdrawPage({
     </div>
   );
 }
+
+WithdrawPage.propTypes = {
+  accounts: PropTypes.array,
+  withdrawal: PropTypes.shape({
+    amount: PropTypes.oneOfType([PropTypes.number, PropTypes.string]),
+    verified: PropTypes.bool,
+    accountNumber: PropTypes.string,
+  }).isRequired,
+  setWithdrawal: PropTypes.func.isRequired,
+  onSubmit: PropTypes.func.isRequired,
+  bankOptions: PropTypes.array,
+  onEnquiry: PropTypes.func,
+  isLoading: PropTypes.bool,
+  error: PropTypes.string,
+};
 
 export default WithdrawPage;

@@ -1,10 +1,12 @@
 import React, { useState } from 'react';
+import PropTypes from 'prop-types';
 import { ArrowRight, BadgeCheck, Check, Clock3, ShieldCheck } from 'lucide-react';
 import { PageHeader } from '../../components/layout/PageHeader';
 import { Panel } from '../../components/common/Panel';
 import { Button } from '../../components/buttons/Button';
 import { Field } from '../../components/common/Field';
 import { money } from '../../data';
+import { isValidAmount } from '../../utils/money';
 
 export function TransfersPage({
   accounts = [],
@@ -205,7 +207,7 @@ export function TransfersPage({
             <Button
               type="submit"
               className="mt-2 w-full"
-              disabled={!transfer.recipientName || !transfer.amount}
+              disabled={!transfer.recipientName || !isValidAmount(transfer.amount)}
             >
               Continue to review <ArrowRight size={15} />
             </Button>
@@ -260,5 +262,18 @@ export function TransfersPage({
     </div>
   );
 }
+
+TransfersPage.propTypes = {
+  accounts: PropTypes.array,
+  transfer: PropTypes.shape({
+    amount: PropTypes.oneOfType([PropTypes.number, PropTypes.string]),
+    recipientName: PropTypes.string,
+    note: PropTypes.string,
+  }).isRequired,
+  setTransfer: PropTypes.func.isRequired,
+  onSubmit: PropTypes.func.isRequired,
+  onEnquiry: PropTypes.func,
+  bankOptions: PropTypes.array,
+};
 
 export default TransfersPage;

@@ -2,8 +2,10 @@ package org.elibanking.accountservice.entity;
 
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
-import lombok.Data;
+import lombok.Getter;
 import lombok.NoArgsConstructor;
+import lombok.Setter;
+import lombok.ToString;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 
@@ -12,7 +14,10 @@ import java.time.LocalDateTime;
 
 @Entity
 @Table(name = "accounts")
-@Data
+@Getter
+@Setter
+// Never let an entity toString() leak PII or balances into logs.
+@ToString(exclude = {"accountHolderName", "email", "phone", "balance", "dailyTransactionLimit"})
 @AllArgsConstructor
 @NoArgsConstructor
 public class Account {
@@ -60,4 +65,19 @@ public class Account {
 
     @UpdateTimestamp
     private LocalDateTime updatedAt;
+
+    // Identity-based equality on the generated id only (not mutable business fields), so hashCode is stable
+    // across persist/flush and entities behave correctly in Sets/Maps. Transient (unsaved) instances are
+    // equal only by reference.
+    @Override
+    public boolean equals(Object o) {
+        if (this == o) return true;
+        if (!(o instanceof Account other)) return false;
+        return id != null && id.equals(other.id);
+    }
+
+    @Override
+    public int hashCode() {
+        return getClass().hashCode();
+    }
 }

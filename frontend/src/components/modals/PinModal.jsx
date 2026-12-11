@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import PropTypes from 'prop-types';
 import { Fingerprint, ArrowRight } from 'lucide-react';
 import { Modal } from './Modal';
 import { Button } from '../buttons/Button';
@@ -73,5 +74,15 @@ export function PinModal({
     </Modal>
   );
 }
+
+PinModal.propTypes = {
+  isOpen: PropTypes.bool,
+  onClose: PropTypes.func.isRequired,
+  onConfirm: PropTypes.func.isRequired,
+  title: PropTypes.string,
+  subtitle: PropTypes.string,
+  isLoading: PropTypes.bool,
+  error: PropTypes.string,
+};
 
 export default PinModal;

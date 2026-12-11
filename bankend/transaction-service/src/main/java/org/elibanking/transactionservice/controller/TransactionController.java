@@ -1,4 +1,4 @@
-package org.elibanking.transactionservice.contrller;
+package org.elibanking.transactionservice.controller;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -91,14 +91,29 @@ public class TransactionController {
     }
 
     @GetMapping
-    @Operation(summary = "List all transactions (ADMIN)", description = "Every transaction, newest first.")
-    @ApiResponse(responseCode = "200", description = "All transactions")
+    @Operation(summary = "List all transactions (ADMIN)",
+            description = "Transactions, newest first. Keyset-paginated (Issue 15): pass `limit` (default 50, max 200) "
+                    + "and the opaque `cursor` returned in the `X-Next-Cursor` response header to fetch the next page. "
+                    + "The response body stays a plain JSON array for backward compatibility.")
+    @ApiResponse(responseCode = "200", description = "A page of transactions; `X-Next-Cursor` header carries the next cursor (absent on the last page)")
+    @ApiResponse(responseCode = "400", description = "Invalid pagination cursor",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(responseCode = "403", description = "Not an admin")
-    public List<TransactionResponse> getAllTransactions(Caller caller) {
+    public ResponseEntity<List<TransactionResponse>> getAllTransactions(
+            @Parameter(description = "Max transactions per page (default 50, hard max 200)")
+            @RequestParam(defaultValue = "50") int limit,
+            @Parameter(description = "Opaque keyset cursor from a previous page's X-Next-Cursor header")
+            @RequestParam(required = false) String cursor,
+            Caller caller) {
         if (!caller.hasPermission(org.elibanking.common.security.AdminRbac.TRANSACTIONS_READ)) {
             throw new TransactionAccessDeniedException("Transaction read permission required");
         }
-        return transactionalService.getAllTransactions();
+        TransactionalService.TransactionPage page = transactionalService.getAllTransactions(cursor, limit);
+        ResponseEntity.BodyBuilder response = ResponseEntity.ok();
+        if (page.nextCursor() != null) {
+            response.header("X-Next-Cursor", page.nextCursor());
+        }
+        return response.body(page.items());
     }
 
     @GetMapping("/account/{accountNumber}")

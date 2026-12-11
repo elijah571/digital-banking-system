@@ -1,6 +1,11 @@
 import { createApi, fetchBaseQuery } from '@reduxjs/toolkit/query/react';
+import { Mutex } from 'async-mutex';
+import { readCsrfToken } from '../../utils/cookies';
+import { setAccessToken, clearAuth } from '../slices/authSlice';
 
 const gatewayUrl = import.meta.env.VITE_API_URL || 'http://localhost:8080';
+
+const MUTATION_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
 const isPublicAuthRequest = (args) => {
   const url = typeof args === 'string' ? args : args?.url || '';
@@ -9,44 +14,77 @@ const isPublicAuthRequest = (args) => {
 
 const rawBaseQuery = fetchBaseQuery({
   baseUrl: gatewayUrl,
-  prepareHeaders: (headers, { endpoint }) => {
+  // Send cookies (refresh_token HttpOnly + XSRF-TOKEN) on every request.
+  credentials: 'include',
+  prepareHeaders: (headers, { endpoint, getState, type }) => {
     const skipAuth = headers.has('x-skip-auth');
     headers.delete('x-skip-auth');
     const publicAuthEndpoints = [
       'login', 'register', 'verifyEmail', 'resendVerification', 'refreshToken',
       'logout', 'forgotPassword', 'resetPassword',
     ];
+    // Access token is kept in memory (Redux auth slice) — never localStorage.
     const token = skipAuth || publicAuthEndpoints.includes(endpoint)
       ? null
-      : localStorage.getItem('accessToken');
+      : getState()?.auth?.accessToken;
     if (token) headers.set('authorization', `Bearer ${token}`);
+
+    // CSRF double-submit: for state-changing requests, echo the readable
+    // XSRF-TOKEN cookie back as a header.
+    if (type === 'mutation') {
+      const csrf = readCsrfToken();
+      if (csrf) headers.set('x-xsrf-token', csrf);
+    }
+
     if (!headers.has('x-request-id')) headers.set('x-request-id', crypto.randomUUID());
     return headers;
   },
 });
 
+// Single-flight refresh: multiple concurrent 401s must trigger exactly ONE
+// /auth/refresh call. All other requests wait on this mutex, then retry.
+const refreshMutex = new Mutex();
+
 const baseQueryWithReauth = async (args, api, extraOptions) => {
+  // If a refresh is already in flight, wait for it before firing the request so
+  // we don't stampede the refresh endpoint.
+  await refreshMutex.waitForUnlock();
+
   let result = await rawBaseQuery(args, api, extraOptions);
+
   if (result.error?.status === 401 && !isPublicAuthRequest(args)) {
-    const refreshToken = localStorage.getItem('refreshToken');
-    if (!refreshToken) {
-      localStorage.removeItem('accessToken');
-      return result;
-    }
-    const refreshed = await rawBaseQuery(
-      { url: '/api/v1/auth/refresh', method: 'POST', body: { refreshToken }, headers: { 'x-skip-auth': 'true' } },
-      api,
-      extraOptions
-    );
-    if (refreshed.data?.accessToken) {
-      localStorage.setItem('accessToken', refreshed.data.accessToken);
-      if (refreshed.data.refreshToken) localStorage.setItem('refreshToken', refreshed.data.refreshToken);
-      result = await rawBaseQuery(args, api, extraOptions);
+    if (!refreshMutex.isLocked()) {
+      // We are the first 401 — acquire the lock and perform the single refresh.
+      const release = await refreshMutex.acquire();
+      try {
+        const refreshed = await rawBaseQuery(
+          {
+            url: '/api/v1/auth/refresh',
+            method: 'POST',
+            // No body: backend reads the HttpOnly refresh_token cookie.
+            headers: { 'x-skip-auth': 'true' },
+          },
+          api,
+          extraOptions
+        );
+        if (refreshed.data?.accessToken) {
+          // Store the new access token in memory and retry the original request.
+          api.dispatch(setAccessToken(refreshed.data.accessToken));
+          result = await rawBaseQuery(args, api, extraOptions);
+        } else {
+          // Refresh failed — clear in-memory auth; UI will route to login.
+          api.dispatch(clearAuth());
+        }
+      } finally {
+        release();
+      }
     } else {
-      localStorage.removeItem('accessToken');
-      localStorage.removeItem('refreshToken');
+      // A refresh is already running — wait for it, then retry once.
+      await refreshMutex.waitForUnlock();
+      result = await rawBaseQuery(args, api, extraOptions);
     }
   }
+
   return result;
 };
 

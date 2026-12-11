@@ -1,20 +1,40 @@
 package org.elibanking.transactionservice.repository;
 
 import org.elibanking.transactionservice.entity.Transaction;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.time.LocalDateTime;
 import java.util.List;
 @Repository
 public interface TransactionRepository extends JpaRepository<Transaction, String> {
     List<Transaction> findBySenderAccountNumberOrderByCreatedAtDesc(String accountNumber);
+
+    /**
+     * First page of the admin "all transactions" list, bounded by {@code pageable}. Stable order: newest first,
+     * id as tie-break. Issue 15: replaces the unbounded findAll.
+     */
+    @Query("SELECT t FROM Transaction t ORDER BY t.createdAt DESC, t.id DESC")
+    List<Transaction> findFirstPage(Pageable pageable);
+
+    /** Next keyset page: transactions strictly older than the cursor {@code (createdAt, id)}, same stable order. */
+    @Query("""
+            SELECT t FROM Transaction t
+            WHERE t.createdAt < :cursorCreatedAt
+               OR (t.createdAt = :cursorCreatedAt AND t.id < :cursorId)
+            ORDER BY t.createdAt DESC, t.id DESC
+            """)
+    List<Transaction> findPageAfter(@Param("cursorCreatedAt") LocalDateTime cursorCreatedAt,
+                                    @Param("cursorId") String cursorId,
+                                    Pageable pageable);
 
     List<Transaction> findTop50ByStatusAndHeldAtIsNullAndCreatedAtBefore(
             org.elibanking.transactionservice.entity.TransactionStatus status, java.time.LocalDateTime cutoff);
 
     List<Transaction> findTop50ByStatusAndCreatedAtBefore(
             org.elibanking.transactionservice.entity.TransactionStatus status, java.time.LocalDateTime cutoff);
-
-    List<Transaction> findAllByOrderByCreatedAtDesc();
 
 }

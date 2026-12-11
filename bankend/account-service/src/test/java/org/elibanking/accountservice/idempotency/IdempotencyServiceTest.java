@@ -75,13 +75,15 @@ class IdempotencyServiceTest {
     }
 
     @Test
-    void anExpiredLeaseCanBeTakenOver() throws InterruptedException {
+    void anExpiredLeaseCanBeTakenOver() {
         String scope = scope();
         String key = UUID.randomUUID().toString();
         String hash = IdempotencyService.hash("amount=10");
-        idempotency.begin(scope, key, hash, Duration.ofMillis(200));
+        idempotency.begin(scope, key, hash, LONG_LEASE);
 
-        Thread.sleep(500);
+        // The lease is judged on the database clock (CURRENT_TIMESTAMP(6)), so expiry is made deterministic by moving the stored
+        // lease_until into the past rather than sleeping. This keeps the DB-authoritative lease exactly as production uses it.
+        expireLease(scope, key);
 
         assertTrue(idempotency.begin(scope, key, hash, LONG_LEASE).isEmpty(), "the second attempt runs the handler");
     }
@@ -92,7 +94,7 @@ class IdempotencyServiceTest {
      * moves once, and the record ends DONE with the same resource.
      */
     @Test
-    void aCrashAfterTheLedgerCommitDoesNotMoveMoneyTwice() throws InterruptedException {
+    void aCrashAfterTheLedgerCommitDoesNotMoveMoneyTwice() {
         String scope = scope();
         String key = UUID.randomUUID().toString();
         String ledgerKey = "transfer-" + key;
@@ -101,13 +103,14 @@ class IdempotencyServiceTest {
         long payable = systemAccount("PAYOUT_PAYABLE:NGN");
 
         // attempt 1: claims the key, commits the entry, and dies before complete()
-        assertTrue(idempotency.begin(scope, key, hash, Duration.ofMillis(300)).isEmpty());
+        assertTrue(idempotency.begin(scope, key, hash, LONG_LEASE).isEmpty());
         PostingResult first = ledger.post(PostingRequest.of("TRANSFER", ledgerKey, List.of(
                 new PostingLine(payable, Side.DEBIT, Money.of("25.00", "NGN")),
                 new PostingLine(wallet, Side.CREDIT, Money.of("25.00", "NGN")))));
         assertFalse(first.replayed());
 
-        Thread.sleep(600);
+        // The crashed attempt's lease lapses on the database clock; expire it deterministically instead of sleeping.
+        expireLease(scope, key);
 
         // attempt 2: takes the key over and runs the handler again
         assertTrue(idempotency.begin(scope, key, hash, LONG_LEASE).isEmpty());
@@ -127,6 +130,13 @@ class IdempotencyServiceTest {
     }
 
     // ------------------------------------------------------------------ helpers
+
+    /** Forces the record's lease to have already lapsed on the database clock, so a takeover is possible without waiting. */
+    private void expireLease(String scope, String key) {
+        int updated = jdbc.update("UPDATE idempotency_record SET lease_until = CURRENT_TIMESTAMP(6) - INTERVAL 1 MINUTE"
+                + " WHERE scope = ? AND idem_key = ?", scope, key);
+        assertEquals(1, updated, "the in-progress lease row must exist before it can lapse");
+    }
 
     private static String scope() {
         return "user-" + UUID.randomUUID() + "/test";

@@ -22,27 +22,21 @@ import org.elibanking.paymentservice.exception.PaymentAccessDeniedException;
 import org.elibanking.paymentservice.repository.PaymentRepository;
 import org.elibanking.paymentservice.security.Caller;
 import org.elibanking.paymentservice.stripe.DepositEvents;
+import org.elibanking.paymentservice.stripe.PaymentEvents;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.kafka.core.KafkaTemplate;
-import org.elibanking.common.events.KafkaEventEnvelope;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
-import java.util.HashMap;
-import java.util.Map;
 
 @Service
 @Slf4j
 @RequiredArgsConstructor
 public class PaymentService {
 
-    private static final String PAYMENT_COMPLETED_TOPIC = "payment.completed";
-    private static final String PAYMENT_FAILED_TOPIC = "payment.failed";
-
     private final PaymentRepository paymentRepository;
-    private final KafkaTemplate<String, Object> kafkaTemplate;
     private final AccountClient accountClient;
     private final DepositEvents deposits;
+    private final PaymentEvents payments;
 
     @Value("${stripe.secret-key}")
     private String secretKey;
@@ -127,72 +121,22 @@ public class PaymentService {
             return;
         }
 
+        // The legacy (non-wallet) payment path records the status change and the event in the outbox in one transaction, and the
+        // Stripe event id guards against a redelivery. A failure throws, so the webhook answers 500 and Stripe retries the event.
         switch (event.getType()) {
-            case "payment_intent.succeeded" -> handlePaymentSuccessful(event);
-            case "payment_intent.payment_failed" -> handlePaymentFailure(event);
+            case "payment_intent.succeeded" -> {
+                PaymentIntent intent = extractPaymentIntent(event);
+                if (intent != null) {
+                    payments.recordCompleted(event, intent);
+                }
+            }
+            case "payment_intent.payment_failed" -> {
+                PaymentIntent intent = extractPaymentIntent(event);
+                if (intent != null) {
+                    payments.recordFailed(event, intent);
+                }
+            }
             default -> log.debug("Unhandled Stripe event type: {}", event.getType());
-        }
-    }
-
-    private void handlePaymentSuccessful(Event event) {
-        try {
-            PaymentIntent paymentIntent = extractPaymentIntent(event);
-            if (paymentIntent == null) {
-                return;
-            }
-
-            Payment payment = paymentRepository.findByStripePaymentIntentId(paymentIntent.getId())
-                    .orElseThrow(() -> new RuntimeException("Payment not found for intent: " + paymentIntent.getId()));
-
-            payment.setStripeChargeId(paymentIntent.getLatestCharge());
-            payment.setStatus(PaymentStatus.COMPLETED);
-            paymentRepository.save(payment);
-
-            Map<String, Object> message = new HashMap<>();
-            message.put("paymentId", payment.getId());
-            message.put("userId", accountClient.getAccount(payment.getAccountNumber()).ownerId());
-            message.put("accountNumber", payment.getAccountNumber());
-            message.put("amount", payment.getAmount());
-            message.put("stripePaymentId", paymentIntent.getId());
-
-            kafkaTemplate.send(KafkaEventEnvelope.record(PAYMENT_COMPLETED_TOPIC, payment.getId(), message));
-            log.info("Payment completed: {}", payment.getId());
-
-        } catch (Exception e) {
-            log.error("Error handling payment success: {}", e.getMessage(), e);
-        }
-    }
-
-    private void handlePaymentFailure(Event event) {
-        try {
-            PaymentIntent paymentIntent = extractPaymentIntent(event);
-            if (paymentIntent == null) {
-                return;
-            }
-
-            Payment payment = paymentRepository.findByStripePaymentIntentId(paymentIntent.getId())
-                    .orElseThrow(() -> new RuntimeException("Payment not found for intent: " + paymentIntent.getId()));
-
-            String reason = paymentIntent.getLastPaymentError() != null
-                    ? paymentIntent.getLastPaymentError().getMessage()
-                    : "Payment failed via Stripe";
-
-            payment.setStatus(PaymentStatus.FAILED);
-            payment.setFailureReason(reason);
-            paymentRepository.save(payment);
-
-            Map<String, Object> message = new HashMap<>();
-            message.put("paymentId", payment.getId());
-            message.put("userId", accountClient.getAccount(payment.getAccountNumber()).ownerId());
-            message.put("accountNumber", payment.getAccountNumber());
-            message.put("amount", payment.getAmount());
-            message.put("reason", reason);
-
-            kafkaTemplate.send(KafkaEventEnvelope.record(PAYMENT_FAILED_TOPIC, payment.getId(), message));
-            log.warn("Payment failed: {}", payment.getId());
-
-        } catch (Exception e) {
-            log.error("Error handling payment failure: {}", e.getMessage(), e);
         }
     }
 

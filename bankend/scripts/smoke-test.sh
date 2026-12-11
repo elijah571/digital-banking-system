@@ -50,6 +50,41 @@ call() {
   done
 }
 
+# --- Cookie-based auth helpers (migration #1): login/refresh/logout now use an HttpOnly `refresh_token` cookie plus a
+#     CSRF double-submit (`XSRF-TOKEN` cookie echoed in the `X-XSRF-TOKEN` header). Business/money calls above stay
+#     bearer-only and are CSRF-exempt by design (the gateway skips CSRF when a request carries no cookies).
+jar_cookie() { awk -v k="$2" '$6==k{v=$7} END{print v}' "$1"; }   # value of cookie named $2 in Netscape jar $1
+
+# login_cookie JAR EMAIL PASSWORD -> login, writing refresh_token + XSRF-TOKEN cookies to JAR; sets STATUS/BODY (accessToken in body)
+login_cookie() {
+  local jar=$1 out
+  out=$(curl -s -w $'\n%{http_code}' -c "$jar" -H 'Content-Type: application/json' \
+        -d "{\"email\":\"$2\",\"password\":\"$3\"}" -X POST "$API/auth/login")
+  STATUS=$(tail -n1 <<<"$out"); BODY=$(sed '$d' <<<"$out")
+}
+
+# refresh_cookie JAR -> POST /auth/refresh carrying the jar's refresh cookie + CSRF header; rotates the cookies in JAR
+refresh_cookie() {
+  local jar=$1 out xsrf; xsrf=$(jar_cookie "$jar" XSRF-TOKEN)
+  out=$(curl -s -w $'\n%{http_code}' -b "$jar" -c "$jar" -H "X-XSRF-TOKEN: $xsrf" -X POST "$API/auth/refresh")
+  STATUS=$(tail -n1 <<<"$out"); BODY=$(sed '$d' <<<"$out")
+}
+
+# logout_cookie JAR -> POST /auth/logout with the jar cookie + CSRF header
+logout_cookie() {
+  local jar=$1 out xsrf; xsrf=$(jar_cookie "$jar" XSRF-TOKEN)
+  out=$(curl -s -w $'\n%{http_code}' -b "$jar" -c "$jar" -H "X-XSRF-TOKEN: $xsrf" -X POST "$API/auth/logout")
+  STATUS=$(tail -n1 <<<"$out"); BODY=$(sed '$d' <<<"$out")
+}
+
+# refresh_with_value REFRESH -> replay a specific (e.g. stale/revoked) refresh_token cookie value; double-submit satisfied so
+# the gateway CSRF check passes and the request reaches auth-service, which is what must reject the token.
+refresh_with_value() {
+  local x="csrf-$RANDOM" out
+  out=$(curl -s -w $'\n%{http_code}' --cookie "refresh_token=$1; XSRF-TOKEN=$x" -H "X-XSRF-TOKEN: $x" -X POST "$API/auth/refresh")
+  STATUS=$(tail -n1 <<<"$out"); BODY=$(sed '$d' <<<"$out")
+}
+
 # check NAME EXPECTED_STATUS [JQ_FILTER EXPECTED_VALUE]
 check() {
   local name=$1 expected=$2 filter=${3:-} want=${4:-}
@@ -146,7 +181,7 @@ wait_payout() {
   return 1
 }
 
-# signup NAME [FULL_NAME] -> registers, verifies via emailed link, logs in; sets <NAME>_TOKEN, <NAME>_REFRESH, <NAME>_ID, <NAME>_EMAIL
+# signup NAME [FULL_NAME] -> registers, verifies via emailed link, logs in; sets <NAME>_TOKEN, <NAME>_ID, <NAME>_EMAIL
 signup() {
   local name=$1 full_name=${2:-"$1 Tester"} email; email="$(tr '[:upper:]' '[:lower:]' <<<"$1").$RUN_ID@test.com"
   local mark; mark=$(log_mark)
@@ -159,7 +194,6 @@ signup() {
   call POST /auth/login "{\"email\":\"$email\",\"password\":\"$PASSWORD\"}"
   check "POST /auth/login ($name)" 200 .user.role USER
   printf -v "${name}_TOKEN" '%s' "$(jq -r .accessToken <<<"$BODY")"
-  printf -v "${name}_REFRESH" '%s' "$(jq -r .refreshToken <<<"$BODY")"
   printf -v "${name}_ID" '%s' "$(jq -r .user.id <<<"$BODY")"
   printf -v "${name}_EMAIL" '%s' "$email"
 }
@@ -209,20 +243,28 @@ call GET /auth/me "" "$Alice_TOKEN";              check "GET  /auth/me" 200 .ema
 call GET /auth/me;                                check "GET  /auth/me without token -> 401" 401
 call GET /auth/me "" "eyJhbGciOiJIUzI1NiJ9.e30.bogus"; check "GET  /auth/me forged token -> 401" 401
 
-echo "== Auth — refresh / logout"
-OLD_REFRESH=$Alice_REFRESH
-call POST /auth/refresh "{\"refreshToken\":\"$OLD_REFRESH\"}"
-check "POST /auth/refresh" 200 '.accessToken | length > 20' true
-Alice_TOKEN=$(jq -r .accessToken <<<"$BODY"); Alice_REFRESH=$(jq -r .refreshToken <<<"$BODY")
-call POST /auth/refresh "{\"refreshToken\":\"$OLD_REFRESH\"}"
-check "POST /auth/refresh reused token -> 401 (and all sessions revoked)" 401
-call POST /auth/refresh "{\"refreshToken\":\"$Alice_REFRESH\"}"
+echo "== Auth — refresh / logout (cookie transport + CSRF, migration #1)"
+A_JAR=$(mktemp)
+login_cookie "$A_JAR" "$Alice_EMAIL" "$PASSWORD"
+check "POST /auth/login (Alice, sets refresh cookie)" 200 .user.role USER
+OLD_REFRESH=$(jar_cookie "$A_JAR" refresh_token)
+if [[ -n "$OLD_REFRESH" ]]; then green "PASS  refresh_token delivered as HttpOnly cookie"; PASS=$((PASS+1));
+else red "FAIL  no refresh_token cookie set on login"; FAIL=$((FAIL+1)); fi
+if [[ "$(jq -r '.refreshToken // "absent"' <<<"$BODY")" == "absent" ]]; then green "PASS  refreshToken absent from login JSON"; PASS=$((PASS+1));
+else red "FAIL  refreshToken leaked in login JSON"; FAIL=$((FAIL+1)); fi
+refresh_cookie "$A_JAR"
+check "POST /auth/refresh (cookie)" 200 '.accessToken | length > 20' true
+Alice_TOKEN=$(jq -r .accessToken <<<"$BODY")
+refresh_with_value "$OLD_REFRESH"
+check "POST /auth/refresh reused cookie -> 401 (and all sessions revoked)" 401
+refresh_with_value "$(jar_cookie "$A_JAR" refresh_token)"
 check "     rotated token also revoked after reuse -> 401" 401
-call POST /auth/login "{\"email\":\"$Alice_EMAIL\",\"password\":\"$PASSWORD\"}"
-Alice_TOKEN=$(jq -r .accessToken <<<"$BODY"); Alice_REFRESH=$(jq -r .refreshToken <<<"$BODY")
-call POST /auth/logout "{\"refreshToken\":\"$Alice_REFRESH\"}"
-check "POST /auth/logout" 200
-call POST /auth/refresh "{\"refreshToken\":\"$Alice_REFRESH\"}"
+login_cookie "$A_JAR" "$Alice_EMAIL" "$PASSWORD"
+Alice_TOKEN=$(jq -r .accessToken <<<"$BODY")
+BEFORE_LOGOUT=$(jar_cookie "$A_JAR" refresh_token)
+logout_cookie "$A_JAR"
+check "POST /auth/logout -> 204" 204
+refresh_with_value "$BEFORE_LOGOUT"
 check "POST /auth/refresh after logout -> 401" 401
 
 echo "== Auth — admin login"
@@ -525,7 +567,7 @@ call POST /payments/webhook '{}' "" "Stripe-Signature: t=1,v1=bad";      check "
 
 # ================================================================ password reset / change
 echo "== Auth — forgot / reset / change password"
-call POST /auth/login "{\"email\":\"$Alice_EMAIL\",\"password\":\"$PASSWORD\"}"; Alice_REFRESH=$(jq -r .refreshToken <<<"$BODY")
+RST_JAR=$(mktemp); login_cookie "$RST_JAR" "$Alice_EMAIL" "$PASSWORD"; RESET_OLD_REFRESH=$(jar_cookie "$RST_JAR" refresh_token)
 call POST /auth/forgot-password '{"email":"nobody-'$RUN_ID'@test.com"}';  check "POST /auth/forgot-password unknown email -> 200 (no enumeration)" 200
 reset_mark=$(log_mark)
 call POST /auth/forgot-password "{\"email\":\"$Alice_EMAIL\"}";            check "POST /auth/forgot-password" 200
@@ -533,7 +575,7 @@ if RESET=$(link_after "$reset_mark" "$Alice_EMAIL" 'reset-password\?token=\K[A-Z
   call POST /auth/reset-password "{\"token\":\"$RESET\",\"newPassword\":\"weak\"}"; check "POST /auth/reset-password weak password -> 400" 400
   call POST /auth/reset-password "{\"token\":\"$RESET\",\"newPassword\":\"NewSecret456\"}"; check "POST /auth/reset-password" 200
   call POST /auth/reset-password "{\"token\":\"$RESET\",\"newPassword\":\"Other789xyz\"}"; check "POST /auth/reset-password token reused -> 400" 400
-  call POST /auth/refresh "{\"refreshToken\":\"$Alice_REFRESH\"}";                  check "     old sessions revoked after reset -> 401" 401
+  refresh_with_value "$RESET_OLD_REFRESH";                                          check "     old sessions revoked after reset -> 401" 401
   call POST /auth/login "{\"email\":\"$Alice_EMAIL\",\"password\":\"$PASSWORD\"}";  check "POST /auth/login old password -> 401" 401
   call POST /auth/login "{\"email\":\"$Alice_EMAIL\",\"password\":\"NewSecret456\"}"; check "POST /auth/login new password" 200
   Alice_TOKEN=$(jq -r .accessToken <<<"$BODY")

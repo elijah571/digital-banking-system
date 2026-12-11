@@ -15,7 +15,12 @@ export const accountsApi = baseApi.injectEndpoints({
       providesTags: ['Account'],
     }),
     allAccounts: build.query({
-      query: () => '/api/v1/accounts',
+      // Issue 15: admin list is keyset-paginated and capped server-side (hard max 200).
+      // Request the max page so the ops dashboard counts stay meaningful. Body is still a plain array.
+      query: ({ limit = 200, cursor } = {}) => ({
+        url: '/api/v1/accounts',
+        params: { limit, ...(cursor ? { cursor } : {}) },
+      }),
       providesTags: ['Account'],
     }),
     accountStatement: build.query({

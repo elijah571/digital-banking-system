@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import PropTypes from 'prop-types';
 import { ArrowRight } from 'lucide-react';
 import { Modal } from './Modal';
 import { Button } from '../buttons/Button';
@@ -77,5 +78,19 @@ export function WithdrawalModal({
     </Modal>
   );
 }
+
+WithdrawalModal.propTypes = {
+  isOpen: PropTypes.bool,
+  onClose: PropTypes.func.isRequired,
+  onConfirm: PropTypes.func.isRequired,
+  withdrawal: PropTypes.shape({
+    bank: PropTypes.string,
+    accountNumber: PropTypes.string,
+    recipient: PropTypes.string,
+  }),
+  amount: PropTypes.oneOfType([PropTypes.number, PropTypes.string]),
+  isLoading: PropTypes.bool,
+  error: PropTypes.string,
+};
 
 export default WithdrawalModal;

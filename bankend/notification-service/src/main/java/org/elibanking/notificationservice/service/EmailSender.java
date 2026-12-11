@@ -43,12 +43,12 @@ public class EmailSender {
 
     public void send(String to, String subject, String html, String plainText) {
         if (logOnly) {
-            log.info("Email logged to={} subject={}", to, subject);
-            if (logContent) log.info("Email content to={} subject={} body={}", to, subject, plainText);
+            log.info("Email logged to={} subject={}", maskEmail(to), subject);
+            if (logContent) log.info("Email content to={} subject={} body={}", maskEmail(to), subject, plainText);
             return;
         }
         if (!isConfigured()) {
-            log.info("EMAIL not sent to={} subject={} because SMTP is not configured", to, subject);
+            log.info("EMAIL not sent to={} subject={} because SMTP is not configured", maskEmail(to), subject);
             return;
         }
         try {
@@ -63,12 +63,24 @@ public class EmailSender {
             helper.setSubject(subject);
             helper.setText(plainText, html);
             mailSender.getObject().send(message);
-            log.info("Email sent to={} subject={}", to, subject);
-            if (logContent) log.info("Email content to={} subject={} body={}", to, subject, plainText);
+            log.info("Email sent to={} subject={}", maskEmail(to), subject);
+            if (logContent) log.info("Email content to={} subject={} body={}", maskEmail(to), subject, plainText);
         } catch (Exception e) {
-            log.error("Failed to send email to={} subject={}: {}", to, subject, e.getMessage());
+            log.error("Failed to send email to={} subject={}: {}", maskEmail(to), subject, e.getMessage());
             throw new IllegalStateException("Email delivery failed", e);
         }
+    }
+
+    /** Masks an email for logging: first char + "***@" + domain. Returns "***" for null/blank. */
+    private static String maskEmail(String email) {
+        if (email == null || email.isBlank()) {
+            return "***";
+        }
+        int at = email.indexOf('@');
+        if (at <= 0) {
+            return email.charAt(0) + "***";
+        }
+        return email.charAt(0) + "***@" + email.substring(at + 1);
     }
 
     private boolean isConfigured() {

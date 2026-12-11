@@ -1,5 +1,7 @@
 import React from 'react';
+import PropTypes from 'prop-types';
 import { ArrowRight, CreditCard, LockKeyhole, Shield, ShieldCheck } from 'lucide-react';
+import { isValidAmount, toMajorUnits, toMinorUnits } from '../../utils/money';
 import { Elements } from '@stripe/react-stripe-js';
 import { loadStripe } from '@stripe/stripe-js';
 import { PageHeader } from '../../components/layout/PageHeader';
@@ -29,6 +31,11 @@ export function AddMoneyPage({
     skip: !activeDeposit?.depositId,
     pollingInterval: 3000,
   });
+
+  // Decimal-safe amount validation (minor units). Display still uses money().
+  const amountMinor = toMinorUnits(deposit.amount);
+  const amountValid = isValidAmount(deposit.amount);
+  const amountDisplay = toMajorUnits(Number.isFinite(amountMinor) ? amountMinor : 0);
 
   return (
     <div className="fade-in">
@@ -113,7 +120,7 @@ export function AddMoneyPage({
               <Button
                 type="submit"
                 className="w-full"
-                disabled={isLoading || !deposit.amount}
+                disabled={isLoading || !amountValid}
                 isLoading={isLoading}
                 loadingText="Initiating checkout…"
               >
@@ -174,7 +181,7 @@ export function AddMoneyPage({
           <Panel className="p-5">
             <p className="text-xs font-semibold text-slate-500">Your deposit</p>
             <p className="mt-2 text-[26px] font-bold tracking-tight text-ink">
-              {money(Number(deposit.amount) || 0)}
+              {money(amountDisplay)}
             </p>
             <p className="mt-1 text-[11px] text-slate-400">
               Estimated arrival: usually instant
@@ -198,5 +205,19 @@ export function AddMoneyPage({
     </div>
   );
 }
+
+AddMoneyPage.propTypes = {
+  accounts: PropTypes.array,
+  deposit: PropTypes.shape({
+    accountId: PropTypes.string,
+    amount: PropTypes.oneOfType([PropTypes.number, PropTypes.string]),
+  }).isRequired,
+  setDeposit: PropTypes.func.isRequired,
+  onSubmit: PropTypes.func.isRequired,
+  activeDeposit: PropTypes.object,
+  onClearDeposit: PropTypes.func,
+  isLoading: PropTypes.bool,
+  error: PropTypes.string,
+};
 
 export default AddMoneyPage;

@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useDispatch, useSelector } from 'react-redux';
 import {
   Sidebar,
   TopBar,
@@ -64,6 +65,21 @@ import {
   useVerifyTransferMutation,
 } from './store/api';
 import { hasPermission, isStaffUser } from './utils/permissions';
+import { setAccessToken, clearAuth } from './store/slices/authSlice';
+import { exceedsBalance, isValidAmount, toAmountString } from './utils/money';
+
+const gatewayUrl = import.meta.env.VITE_API_URL || 'http://localhost:8080';
+
+// Admin-only views. A non-admin landing on these is redirected to overview.
+const ADMIN_VIEWS = new Set([
+  'ops-dashboard',
+  'payouts',
+  'risk-alerts',
+  'audit-log',
+  'customers',
+  'reconciliation',
+  'kyc-reviews',
+]);
 
 const viewTitles = {
   overview: 'Overview',
@@ -93,11 +109,17 @@ const viewTitles = {
 };
 
 function App() {
+  const dispatch = useDispatch();
+  // Access token + auth lifecycle live in memory (Redux), never localStorage.
+  const accessToken = useSelector((state) => state.auth.accessToken);
+  const authStatus = useSelector((state) => state.auth.status);
+  const [authInitializing, setAuthInitializing] = useState(
+    typeof window === 'undefined' || window.location.pathname !== '/reset-password'
+  );
+
   const [view, setView] = useState(() =>
     typeof window !== 'undefined' && window.location.pathname === '/reset-password'
       ? 'reset-password'
-      : typeof localStorage !== 'undefined' && localStorage.getItem('accessToken')
-      ? 'overview'
       : 'login'
   );
 
@@ -150,7 +172,7 @@ function App() {
   const [activeDeposit, setActiveDeposit] = useState(null);
   const [actionBusy, setActionBusy] = useState(false);
 
-  const hasSession = Boolean(typeof localStorage !== 'undefined' && localStorage.getItem('accessToken'));
+  const hasSession = Boolean(accessToken);
 
   // RTK Query API connections
   const { data: currentUser, isError: currentUserFailed } = useCurrentUserQuery(undefined, {
@@ -274,13 +296,50 @@ function App() {
     );
   }, [payoutRows]);
 
+  // On app load, attempt a silent /auth/refresh to restore the session from the
+  // HttpOnly refresh_token cookie. No localStorage involved. On the
+  // reset-password route we skip this entirely.
+  useEffect(() => {
+    if (typeof window !== 'undefined' && window.location.pathname === '/reset-password') {
+      return;
+    }
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch(`${gatewayUrl}/api/v1/auth/refresh`, {
+          method: 'POST',
+          credentials: 'include',
+          headers: { 'x-request-id': crypto.randomUUID() },
+        });
+        if (!cancelled && res.ok) {
+          const data = await res.json().catch(() => null);
+          if (data?.accessToken) {
+            dispatch(setAccessToken(data.accessToken));
+            setView('overview');
+          } else {
+            dispatch(clearAuth());
+          }
+        } else if (!cancelled) {
+          dispatch(clearAuth());
+        }
+      } catch {
+        if (!cancelled) dispatch(clearAuth());
+      } finally {
+        if (!cancelled) setAuthInitializing(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [dispatch]);
+
   useEffect(() => {
     if (currentUserFailed) {
-      localStorage.removeItem('accessToken');
-      localStorage.removeItem('refreshToken');
+      // Session is no longer valid — clear in-memory auth and route to login.
+      dispatch(clearAuth());
       setView('login');
     }
-  }, [currentUserFailed]);
+  }, [currentUserFailed, dispatch]);
 
   useEffect(() => {
     if (!isAdmin && adminMode) {
@@ -288,6 +347,17 @@ function App() {
       setView('overview');
     }
   }, [isAdmin, adminMode]);
+
+  // Admin route guard: once the authenticated user profile has loaded, redirect
+  // any non-admin who is on an admin-only view back to overview. Role is derived
+  // from the backend-authenticated user (currentUser), never a localStorage flag.
+  useEffect(() => {
+    if (!hasSession || !currentUser) return;
+    if (ADMIN_VIEWS.has(view) && !isAdmin) {
+      setView('overview');
+      setAdminMode(false);
+    }
+  }, [view, isAdmin, currentUser, hasSession]);
 
   useEffect(() => {
     if (verificationStatus?.identityStatus) {
@@ -309,14 +379,14 @@ function App() {
   };
 
   const signOut = async () => {
-    const refreshToken = localStorage.getItem('refreshToken');
     try {
-      if (refreshToken) await logoutRequest({ refreshToken }).unwrap();
+      // No body: backend reads the HttpOnly refresh cookie and clears it.
+      // CSRF header + credentials are attached by baseApi.
+      await logoutRequest().unwrap();
     } catch {
       // Local sign-out proceeds regardless
     }
-    localStorage.removeItem('accessToken');
-    localStorage.removeItem('refreshToken');
+    dispatch(clearAuth());
     setAdminMode(false);
     setAccounts([]);
     setTransactions([]);
@@ -363,8 +433,13 @@ function App() {
       notify('Verify the recipient account before continuing.', 'error');
       return;
     }
+    if (!isValidAmount(transfer.amount)) {
+      notify('Enter a valid transfer amount.', 'error');
+      return;
+    }
     const source = accounts.find((account) => account.id === transfer.accountId) || accounts[0];
-    if (Number(transfer.amount) > (source?.balance || 0)) {
+    // UX hint only — the backend is authoritative on available balance.
+    if (exceedsBalance(transfer.amount, source?.balance || 0)) {
       notify('The amount is greater than your available balance.', 'error');
       return;
     }
@@ -386,7 +461,8 @@ function App() {
         body: {
           senderAccountNumber: source.number,
           receiverAccountNumber: transfer.accountNumber,
-          amount: Number(transfer.amount),
+          // Send a fixed decimal string, consistent with deposit/withdrawal.
+          amount: toAmountString(transfer.amount),
           description: transfer.note || `Transfer to ${transfer.recipientName}`,
           type: 'TRANSFER',
           pin,
@@ -404,7 +480,6 @@ function App() {
         isWithdrawal: false,
         isPayout: Boolean(result.payoutId),
       }));
-      setPinValue('');
       setModal(null);
 
       setActionStatus({
@@ -424,14 +499,15 @@ function App() {
       });
       notify(errorMsg, 'error');
     } finally {
+      // Clear the PIN regardless of success/failure.
+      setPinValue('');
       setActionBusy(false);
     }
   };
 
   const submitDeposit = async (event) => {
     event.preventDefault();
-    const amount = Number(deposit.amount);
-    if (amount <= 0) return notify('Enter a valid deposit amount.', 'error');
+    if (!isValidAmount(deposit.amount)) return notify('Enter a valid deposit amount.', 'error');
     const account = accounts.find((item) => item.id === deposit.accountId) || accounts[0];
 
     setActionStatus({
@@ -443,7 +519,7 @@ function App() {
     try {
       const result = await submitDepositRequest({
         idempotencyKey: crypto.randomUUID(),
-        body: { accountNumber: account.number, amount: amount.toFixed(2) },
+        body: { accountNumber: account.number, amount: toAmountString(deposit.amount) },
       }).unwrap();
 
       setActiveDeposit(result);
@@ -470,8 +546,13 @@ function App() {
       notify('Verify the destination account before continuing.', 'error');
       return;
     }
+    if (!isValidAmount(withdrawal.amount)) {
+      notify('Enter a valid withdrawal amount.', 'error');
+      return;
+    }
     const source = accounts.find((account) => account.id === withdrawal.accountId) || accounts[0];
-    if (Number(withdrawal.amount) > (source?.balance || 0)) {
+    // UX hint only — the backend is authoritative on available balance.
+    if (exceedsBalance(withdrawal.amount, source?.balance || 0)) {
       notify('The amount is greater than your available balance.', 'error');
       return;
     }
@@ -493,7 +574,7 @@ function App() {
         idempotencyKey: crypto.randomUUID(),
         body: {
           accountNumber: source.number,
-          amount: Number(withdrawal.amount).toFixed(2),
+          amount: toAmountString(withdrawal.amount),
           bankCode: withdrawal.bankCode,
           destinationAccountNumber: withdrawal.accountNumber,
           nameEnquiryRef: withdrawal.nameEnquiryRef,
@@ -510,7 +591,6 @@ function App() {
         isWithdrawal: true,
         isPayout: false,
       }));
-      setPinValue('');
       setModal(null);
 
       setActionStatus({
@@ -529,6 +609,8 @@ function App() {
       });
       notify(err, 'error');
     } finally {
+      // Clear the PIN regardless of success/failure.
+      setPinValue('');
       setActionBusy(false);
     }
   };
@@ -656,8 +738,25 @@ function App() {
     }
   };
 
+  const isAuthView = ['login', 'register', 'forgot-password', 'reset-password', 'verify-email'].includes(view);
+
+  // While the silent refresh is in flight we don't yet know if there's a session.
+  // Show a loading screen (unless we're already on a public auth view) so we
+  // neither flash the login page for authenticated users nor the app shell for
+  // anonymous ones.
+  if (authInitializing && !isAuthView) {
+    return (
+      <div className="grid min-h-screen place-items-center bg-canvas">
+        <div className="flex flex-col items-center gap-3 text-slate-500">
+          <div className="h-8 w-8 animate-spin rounded-full border-2 border-slate-200 border-t-gold-800" />
+          <p className="text-xs font-semibold uppercase tracking-[0.15em]">Restoring your session…</p>
+        </div>
+      </div>
+    );
+  }
+
   // Auth pages router
-  if (['login', 'register', 'forgot-password', 'reset-password', 'verify-email'].includes(view)) {
+  if (isAuthView) {
     return (
       <AuthPage
         view={view}
@@ -666,6 +765,31 @@ function App() {
         showToast={notify}
       />
     );
+  }
+
+  // Admin route guard (render-time): block admin views until we have confirmed
+  // the authenticated user is an admin. Prevents any flash of admin UI while the
+  // backend profile is still loading, and for non-admins the effect above
+  // redirects to overview.
+  if (ADMIN_VIEWS.has(view)) {
+    if (!currentUser) {
+      return (
+        <div className="grid min-h-screen place-items-center bg-canvas">
+          <div className="flex flex-col items-center gap-3 text-slate-500">
+            <div className="h-8 w-8 animate-spin rounded-full border-2 border-slate-200 border-t-gold-800" />
+            <p className="text-xs font-semibold uppercase tracking-[0.15em]">Checking access…</p>
+          </div>
+        </div>
+      );
+    }
+    if (!isAdmin) {
+      // Non-admin: redirect handled by the guard effect; render nothing meaningful here.
+      return (
+        <div className="grid min-h-screen place-items-center bg-canvas">
+          <p className="text-xs font-semibold text-slate-500">Redirecting…</p>
+        </div>
+      );
+    }
   }
 
   // Active Screen Rendering

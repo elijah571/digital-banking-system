@@ -1,9 +1,12 @@
 import { createSlice } from '@reduxjs/toolkit';
 
 const initialState = {
+  // Initial view no longer reads a token from localStorage (tokens are memory-only).
+  // The app boots into 'login' and promotes to 'overview' after a successful
+  // silent refresh restores the session from the HttpOnly cookie.
   view: typeof window !== 'undefined' && window.location.pathname === '/reset-password'
     ? 'reset-password'
-    : (typeof localStorage !== 'undefined' && localStorage.getItem('accessToken') ? 'overview' : 'login'),
+    : 'login',
   adminMode: false,
   sidebarOpen: false,
   modal: null, // { kind: 'pin' | 'withdrawal' | 'transaction' | 'adjustment' | 'payoutReview' | null, data: any }

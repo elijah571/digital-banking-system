@@ -1,5 +1,8 @@
 import React, { useState } from 'react';
+import PropTypes from 'prop-types';
+import { useDispatch } from 'react-redux';
 import { ArrowRight, Check, ShieldCheck, Sparkles } from 'lucide-react';
+import { setAccessToken } from '../../store/slices/authSlice';
 import { BrandMark } from '../../components/layout/BrandMark';
 import { Button } from '../../components/buttons/Button';
 import { Field } from '../../components/common/Field';
@@ -20,6 +23,7 @@ export function AuthPage({ view, setView, onSignIn, showToast }) {
       ? new URLSearchParams(window.location.search).get('token') || ''
       : '';
 
+  const dispatch = useDispatch();
   const [sent, setSent] = useState(false);
   const [resetComplete, setResetComplete] = useState(false);
   const [login, loginState] = useLoginMutation();
@@ -70,8 +74,9 @@ export function AuthPage({ view, setView, onSignIn, showToast }) {
           email,
           password: fields.get('password'),
         }).unwrap();
-        localStorage.setItem('accessToken', session.accessToken);
-        localStorage.setItem('refreshToken', session.refreshToken);
+        // Access token is stored in memory only; the refresh token arrives as an
+        // HttpOnly cookie the browser manages — never persisted by JS.
+        dispatch(setAccessToken(session.accessToken));
         onSignIn?.(session.user);
       }
     } catch (failure) {
@@ -337,5 +342,12 @@ export function AuthPage({ view, setView, onSignIn, showToast }) {
     </main>
   );
 }
+
+AuthPage.propTypes = {
+  view: PropTypes.string.isRequired,
+  setView: PropTypes.func.isRequired,
+  onSignIn: PropTypes.func,
+  showToast: PropTypes.func,
+};
 
 export default AuthPage;

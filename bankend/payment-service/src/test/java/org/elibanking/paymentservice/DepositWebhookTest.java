@@ -100,9 +100,11 @@ class DepositWebhookTest {
                 + "\",\"type\":\"payment_intent.succeeded\","
                 + "\"data\":{\"object\":{\"id\":\"pi_" + UUID.randomUUID() + "\",\"object\":\"payment_intent\","
                 + "\"amount\":100,\"amount_received\":100,\"currency\":\"usd\",\"metadata\":{}}}}";
-        deliver(event).andExpect(status().isOk());
+        // No deposit metadata, so this is routed to the legacy payment path, not recorded as a deposit. With no matching payment
+        // row the legacy path now fails loudly (500) so Stripe retries, instead of swallowing the error.
+        deliver(event).andExpect(status().isInternalServerError());
 
-        assertEquals(0, processedEvents(eventId), "the legacy path records nothing in the deposit outbox"); 
+        assertEquals(0, processedEvents(eventId), "the legacy path records nothing in the deposit namespace");
     }
 
     // ------------------------------------------------------------------ helpers

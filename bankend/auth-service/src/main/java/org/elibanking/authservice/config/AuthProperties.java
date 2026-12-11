@@ -15,6 +15,7 @@ import java.time.Duration;
  * @param passwordResetUrl        page that lets the user choose a new password (token is appended as ?token=)
  * @param adminEmail              admin account created on first start (optional)
  * @param adminPassword           its initial password
+ * @param cookieSecure            whether auth cookies carry the {@code Secure} attribute (true in prod/https, false for local http dev)
  */
 @ConfigurationProperties(prefix = "auth")
 public record AuthProperties(
@@ -27,6 +28,7 @@ public record AuthProperties(
         String publicBaseUrl,
         String passwordResetUrl,
         String adminEmail,
-        String adminPassword
+        String adminPassword,
+        boolean cookieSecure
 ) {
 }

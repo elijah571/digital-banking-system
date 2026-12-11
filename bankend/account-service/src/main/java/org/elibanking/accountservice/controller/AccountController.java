@@ -58,11 +58,26 @@ public class AccountController {
     }
 
     @GetMapping
-    @Operation(summary = "List all accounts (ADMIN)", description = "Every account in the bank, newest first.")
-    @ApiResponse(responseCode = "200", description = "All accounts")
+    @Operation(summary = "List all accounts (ADMIN)",
+            description = "Accounts in the bank, newest first. Keyset-paginated (Issue 15): pass `limit` (default 50, "
+                    + "max 200) and the opaque `cursor` returned in the `X-Next-Cursor` response header to fetch the next "
+                    + "page. The response body stays a plain JSON array for backward compatibility.")
+    @ApiResponse(responseCode = "200", description = "A page of accounts; `X-Next-Cursor` header carries the next cursor (absent on the last page)")
+    @ApiResponse(responseCode = "400", description = "Invalid pagination cursor",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(responseCode = "403", description = "Not an admin")
-    public List<AccountResponse> getAllAccounts() {
-        return accountService.getAllAccounts();
+    public ResponseEntity<List<AccountResponse>> getAllAccounts(
+            @Parameter(description = "Max accounts per page (default 50, hard max 200)")
+            @RequestParam(defaultValue = "50") int limit,
+            @Parameter(description = "Opaque keyset cursor from a previous page's X-Next-Cursor header")
+            @RequestParam(required = false) String cursor
+    ) {
+        AccountService.AccountPage page = accountService.getAllAccounts(cursor, limit);
+        ResponseEntity.BodyBuilder response = ResponseEntity.ok();
+        if (page.nextCursor() != null) {
+            response.header("X-Next-Cursor", page.nextCursor());
+        }
+        return response.body(page.items());
     }
 
     @GetMapping("/{accountNumber}")

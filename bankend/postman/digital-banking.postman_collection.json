@@ -14,6 +14,21 @@
       }
     ]
   },
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "const m = (pm.request.method || '').toUpperCase();",
+          "if ([\"POST\",\"PUT\",\"PATCH\",\"DELETE\"].includes(m)) {",
+          "  const xsrf = pm.cookies.has('XSRF-TOKEN') ? pm.cookies.get('XSRF-TOKEN') : null;",
+          "  if (xsrf) pm.request.headers.upsert({ key: 'X-XSRF-TOKEN', value: xsrf });",
+          "}"
+        ]
+      }
+    }
+  ],
   "variable": [
     {
       "key": "baseUrl",
@@ -415,7 +430,9 @@
                 "exec": [
                   "pm.test('status 200', () => pm.response.to.have.status(200));",
                   "pm.collectionVariables.set('accessToken', pm.response.json().accessToken);",
-                  "pm.collectionVariables.set('refreshToken', pm.response.json().refreshToken);",
+                  "pm.test('refreshToken NOT in JSON body', () => pm.expect(pm.response.json().refreshToken).to.be.undefined);",
+                  "pm.test('refresh_token cookie set', () => pm.expect(pm.cookies.has('refresh_token')).to.be.true);",
+                  "pm.test('XSRF-TOKEN cookie set', () => pm.expect(pm.cookies.has('XSRF-TOKEN')).to.be.true);",
                   "pm.collectionVariables.set('userId', pm.response.json().user.id);"
                 ]
               }
@@ -460,8 +477,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('status 200', () => pm.response.to.have.status(200));",
-                  "pm.collectionVariables.set('adminToken', pm.response.json().accessToken);",
-                  "pm.collectionVariables.set('refreshToken', pm.response.json().refreshToken);"
+                  "pm.collectionVariables.set('adminToken', pm.response.json().accessToken);"
                 ]
               }
             }
@@ -526,7 +542,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"refreshToken\": \"{{refreshToken}}\"\n}"
+              "raw": ""
             }
           },
           "event": [
@@ -536,8 +552,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('status 200', () => pm.response.to.have.status(200));",
-                  "pm.collectionVariables.set('accessToken', pm.response.json().accessToken);",
-                  "pm.collectionVariables.set('refreshToken', pm.response.json().refreshToken);"
+                  "pm.collectionVariables.set('accessToken', pm.response.json().accessToken);"
                 ]
               }
             }
@@ -697,7 +712,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"refreshToken\": \"{{refreshToken}}\"\n}"
+              "raw": ""
             }
           },
           "event": [
@@ -706,7 +721,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('status 200', () => pm.response.to.have.status(200));"
+                  "pm.test('status 204', () => pm.response.to.have.status(204));"
                 ]
               }
             }
@@ -924,6 +939,14 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Cookie",
+                "value": "refresh_token={{value}}; XSRF-TOKEN=postman-xsrf"
+              },
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "postman-xsrf"
               }
             ],
             "url": {
@@ -952,7 +975,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"refreshToken\": \"{{value}}\"\n}",
+              "raw": "",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1002,7 +1025,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"refreshToken\": \"{{value}}\"\n}",
+              "raw": "",
               "options": {
                 "raw": {
                   "language": "json"

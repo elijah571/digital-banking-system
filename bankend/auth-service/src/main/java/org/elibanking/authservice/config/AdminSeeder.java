@@ -12,12 +12,20 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Locale;
+import java.util.Set;
 
 /** Creates the first ADMIN from ADMIN_EMAIL / ADMIN_PASSWORD if no user with that email exists yet. */
 @Slf4j
 @Component
 @RequiredArgsConstructor
 public class AdminSeeder implements ApplicationRunner {
+
+    /**
+     * Passwords that must never be accepted as a real admin secret: the .env.example placeholder and obvious
+     * weak defaults. Matched case-insensitively; the actual password value is never logged.
+     */
+    private static final Set<String> PLACEHOLDER_PASSWORDS = Set.of(
+            "change-me-1234567890*", "password", "admin", "changeme", "change-me");
 
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
@@ -28,6 +36,10 @@ public class AdminSeeder implements ApplicationRunner {
     public void run(ApplicationArguments args) {
         if (isBlank(props.adminEmail()) || isBlank(props.adminPassword())) {
             log.info("ADMIN_EMAIL / ADMIN_PASSWORD not set — no admin account seeded");
+            return;
+        }
+        if (isPlaceholderPassword(props.adminPassword())) {
+            log.warn("Refusing to seed admin: ADMIN_PASSWORD is unset or a placeholder; set a strong password.");
             return;
         }
         String email = props.adminEmail().trim().toLowerCase(Locale.ROOT);
@@ -41,7 +53,11 @@ public class AdminSeeder implements ApplicationRunner {
         admin.setRole(Role.ADMIN);
         admin.setEmailVerified(true);
         userRepository.save(admin);
-        log.info("Seeded admin account {}", email);
+        log.info("Seeded initial SUPER_ADMIN account");
+    }
+
+    private static boolean isPlaceholderPassword(String password) {
+        return isBlank(password) || PLACEHOLDER_PASSWORDS.contains(password.trim().toLowerCase(Locale.ROOT));
     }
 
     private static boolean isBlank(String s) {

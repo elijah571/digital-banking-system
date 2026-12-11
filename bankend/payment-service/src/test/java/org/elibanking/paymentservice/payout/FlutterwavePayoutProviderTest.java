@@ -6,6 +6,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.HttpClientErrorException;
+import org.springframework.web.client.HttpServerErrorException;
+import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
 
 import java.math.BigDecimal;
@@ -146,6 +148,62 @@ class FlutterwavePayoutProviderTest {
 
         assertThrows(HttpClientErrorException.class,
                 () -> provider.send("out-4", new BigDecimal("100.00"), "044", "0123456789", "NAME", "x"));
+        server.verify();
+    }
+
+    @Test
+    void aServerErrorOnSendStaysRecoverableAndIsNeverTreatedAsFailed() {
+        // A 5xx is not a conclusive rejection: the send may have reached the bank. The adapter must throw so recovery verifies
+        // by reference before any resend, and must NOT return FAILED (which would release the hold while money may be in flight).
+        FlutterwavePayoutProvider provider = newProvider();
+        server.expect(requestTo(BASE + "/transfers"))
+                .andExpect(method(HttpMethod.POST))
+                .andRespond(withStatus(HttpStatus.BAD_GATEWAY)
+                        .body("{\"status\":\"error\",\"message\":\"upstream unavailable\"}")
+                        .contentType(MediaType.APPLICATION_JSON));
+
+        assertThrows(HttpServerErrorException.class,
+                () -> provider.send("out-5", new BigDecimal("100.00"), "044", "0123456789", "NAME", "x"));
+        server.verify();
+    }
+
+    @Test
+    void aRequestTimeoutOnSendStaysRecoverable() {
+        // 408 is an ambiguous outcome; the request may have landed. It must propagate rather than fail the hold.
+        FlutterwavePayoutProvider provider = newProvider();
+        server.expect(requestTo(BASE + "/transfers"))
+                .andRespond(withStatus(HttpStatus.REQUEST_TIMEOUT)
+                        .body("{\"status\":\"error\",\"message\":\"request timeout\"}")
+                        .contentType(MediaType.APPLICATION_JSON));
+
+        assertThrows(HttpClientErrorException.class,
+                () -> provider.send("out-6", new BigDecimal("100.00"), "044", "0123456789", "NAME", "x"));
+        server.verify();
+    }
+
+    @Test
+    void aTransportTimeoutOnSendPropagatesSoRecoveryCanVerifyBeforeResending() {
+        // No HTTP status at all (socket/read timeout). The adapter cannot know whether the bank received the request, so it must
+        // surface the error and never return a FAILED/ACCEPTED answer that could drive a duplicate payout.
+        FlutterwavePayoutProvider provider = newProvider();
+        server.expect(requestTo(BASE + "/transfers"))
+                .andRespond(request -> { throw new java.net.SocketTimeoutException("read timed out"); });
+
+        assertThrows(ResourceAccessException.class,
+                () -> provider.send("out-7", new BigDecimal("100.00"), "044", "0123456789", "NAME", "x"));
+        server.verify();
+    }
+
+    @Test
+    void aServerErrorOnTheStatusQueryPropagatesAsUnavailable() {
+        // An unavailable status endpoint must not be read as NOT_FOUND; that would wrongly allow a resend. It must throw.
+        FlutterwavePayoutProvider provider = newProvider();
+        server.expect(requestTo(BASE + "/transfers?reference=out-000000000001"))
+                .andExpect(method(HttpMethod.GET))
+                .andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE)
+                        .body("{\"status\":\"error\",\"message\":\"down\"}").contentType(MediaType.APPLICATION_JSON));
+
+        assertThrows(HttpServerErrorException.class, () -> provider.getStatusDetails("out-1"));
         server.verify();
     }
 

@@ -16,12 +16,16 @@ import org.elibanking.accountservice.entity.AccountType;
 import org.elibanking.accountservice.repository.AccountRepository;
 import org.elibanking.accountservice.security.Caller;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
+import java.time.LocalDateTime;
+import java.util.Base64;
 import java.util.List;
 
 @Service
@@ -44,7 +48,7 @@ public class AccountService {
         if (email == null || email.isBlank()) {
             throw new AccountOperationException("Email is required");
         }
-        log.info("Creating account for: {}", email);
+        log.info("Creating account for ownerId={}", caller.userId());
         if (accountRepository.existsByEmail(email)) {
             throw new AccountAlreadyExistsException("Account already exists for this email: " + email);
         }
@@ -97,11 +101,62 @@ public class AccountService {
                 .toList();
     }
 
-    /** Every account (ADMIN). */
+    /** Hard cap on how many accounts one admin list page may return (Issue 15). */
+    public static final int MAX_PAGE_SIZE = 200;
+    /** Default page size when the admin does not pass {@code limit}. */
+    public static final int DEFAULT_PAGE_SIZE = 50;
+
+    /** One page of the admin list: the items plus the opaque cursor for the next page (null on the last page). */
+    public record AccountPage(List<AccountResponse> items, String nextCursor) {}
+
+    /**
+     * Every account (ADMIN), kept as a no-arg delegate for existing callers/tests. Bounded: returns at most
+     * {@link #DEFAULT_PAGE_SIZE} accounts, newest first. Issue 15: no longer loads the whole table.
+     */
     public List<AccountResponse> getAllAccounts() {
-        return accountRepository.findAllByOrderByCreatedAtDesc().stream()
-                .map(this::mapToResponse)
-                .toList();
+        return getAllAccounts(null, DEFAULT_PAGE_SIZE).items();
+    }
+
+    /**
+     * Admin list, keyset-paginated like {@code InternalAuditController}: newest first on {@code (createdAt, id)},
+     * capped at {@link #MAX_PAGE_SIZE}. {@code cursor} is the opaque token returned as {@code nextCursor} from the
+     * previous page; {@code null}/blank starts at the first page.
+     */
+    public AccountPage getAllAccounts(String cursor, int limit) {
+        int size = Math.max(1, Math.min(limit, MAX_PAGE_SIZE));
+        PageRequest page = PageRequest.of(0, size);
+        List<Account> accounts;
+        if (cursor == null || cursor.isBlank()) {
+            accounts = accountRepository.findFirstPage(page);
+        } else {
+            Cursor c = Cursor.decode(cursor);
+            accounts = accountRepository.findPageAfter(c.createdAt(), c.id(), page);
+        }
+        String next = accounts.size() < size ? null
+                : Cursor.encode(accounts.getLast().getCreatedAt(), accounts.getLast().getId());
+        return new AccountPage(accounts.stream().map(this::mapToResponse).toList(), next);
+    }
+
+    /** Opaque keyset cursor over {@code (createdAt, id)}, serialized as base64 of {@code createdAt|id}. */
+    private record Cursor(LocalDateTime createdAt, String id) {
+        static String encode(LocalDateTime createdAt, String id) {
+            String raw = createdAt.toString() + '|' + id;
+            return Base64.getUrlEncoder().withoutPadding()
+                    .encodeToString(raw.getBytes(StandardCharsets.UTF_8));
+        }
+
+        static Cursor decode(String cursor) {
+            try {
+                String raw = new String(Base64.getUrlDecoder().decode(cursor), StandardCharsets.UTF_8);
+                int sep = raw.indexOf('|');
+                if (sep < 0) {
+                    throw new IllegalArgumentException("missing separator");
+                }
+                return new Cursor(LocalDateTime.parse(raw.substring(0, sep)), raw.substring(sep + 1));
+            } catch (RuntimeException e) {
+                throw new IllegalArgumentException("Invalid pagination cursor");
+            }
+        }
     }
 
     private Account findAccessible(String accountNumber, Caller caller) {

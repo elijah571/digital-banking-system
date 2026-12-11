@@ -49,7 +49,8 @@ class AccountQueryCountTest {
 
         statistics.clear();
         entityManager.clear();
-        assertEquals(before + 25, accounts.getAllAccounts().size());
+        assertEquals(50, accounts.getAllAccounts().size(),
+                "admin list must remain bounded by the default page size");
         assertEquals(1, statistics.getPrepareStatementCount(), "admin list should load accounts in one query");
 
         statistics.clear();

@@ -2,17 +2,21 @@ package org.elibanking.transactionservice.entity;
 
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
-import lombok.Data;
+import lombok.Getter;
 import lombok.NoArgsConstructor;
+import lombok.Setter;
+import lombok.ToString;
 import org.hibernate.annotations.CreationTimestamp;
-import org.hibernate.annotations.UpdateTimestamp;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 @Entity
 @Table(name = "transactions")
-@Data
+@Getter
+@Setter
+// Keep monetary amount out of toString/logs.
+@ToString(exclude = {"amount"})
 @AllArgsConstructor
 @NoArgsConstructor
 public class Transaction {
@@ -63,4 +67,18 @@ public class Transaction {
      */
     @Version
     private Long version;
+
+    // Identity-based equality on the generated id only (not mutable fields such as version/status/amount),
+    // so hashCode stays stable across persist/flush and the entity is safe in Sets/Maps.
+    @Override
+    public boolean equals(Object o) {
+        if (this == o) return true;
+        if (!(o instanceof Transaction other)) return false;
+        return id != null && id.equals(other.id);
+    }
+
+    @Override
+    public int hashCode() {
+        return getClass().hashCode();
+    }
 }

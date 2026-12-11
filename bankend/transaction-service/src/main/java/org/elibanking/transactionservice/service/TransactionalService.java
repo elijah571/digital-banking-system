@@ -22,14 +22,17 @@ import org.elibanking.transactionservice.entity.TransactionStatus;
 import org.elibanking.transactionservice.event.TransactionCompleteEvent;
 import org.elibanking.transactionservice.event.TransactionInitiatedEvent;
 import org.elibanking.transactionservice.repository.TransactionRepository;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.LocalDateTime;
+import java.util.Base64;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -191,9 +194,62 @@ public class TransactionalService {
         return mapToResponse(transaction);
     }
 
-    /** Every transaction (ADMIN). */
+    /** Hard cap on how many transactions one admin list page may return (Issue 15). */
+    public static final int MAX_PAGE_SIZE = 200;
+    /** Default page size when the admin does not pass {@code limit}. */
+    public static final int DEFAULT_PAGE_SIZE = 50;
+
+    /** One page of the admin list: the items plus the opaque cursor for the next page (null on the last page). */
+    public record TransactionPage(List<TransactionResponse> items, String nextCursor) {}
+
+    /**
+     * Every transaction (ADMIN), kept as a no-arg delegate for existing callers/tests. Bounded: returns at most
+     * {@link #DEFAULT_PAGE_SIZE} transactions, newest first. Issue 15: no longer loads the whole table.
+     */
     public List<TransactionResponse> getAllTransactions() {
-        return transactionRepository.findAllByOrderByCreatedAtDesc().stream().map(this::mapToResponse).toList();
+        return getAllTransactions(null, DEFAULT_PAGE_SIZE).items();
+    }
+
+    /**
+     * Admin list, keyset-paginated like {@code InternalAuditController}: newest first on {@code (createdAt, id)},
+     * capped at {@link #MAX_PAGE_SIZE}. {@code cursor} is the opaque token returned as {@code nextCursor} from the
+     * previous page; {@code null}/blank starts at the first page.
+     */
+    public TransactionPage getAllTransactions(String cursor, int limit) {
+        int size = Math.max(1, Math.min(limit, MAX_PAGE_SIZE));
+        PageRequest page = PageRequest.of(0, size);
+        List<Transaction> transactions;
+        if (cursor == null || cursor.isBlank()) {
+            transactions = transactionRepository.findFirstPage(page);
+        } else {
+            Cursor c = Cursor.decode(cursor);
+            transactions = transactionRepository.findPageAfter(c.createdAt(), c.id(), page);
+        }
+        String next = transactions.size() < size ? null
+                : Cursor.encode(transactions.getLast().getCreatedAt(), transactions.getLast().getId());
+        return new TransactionPage(transactions.stream().map(this::mapToResponse).toList(), next);
+    }
+
+    /** Opaque keyset cursor over {@code (createdAt, id)}, serialized as base64 of {@code createdAt|id}. */
+    private record Cursor(LocalDateTime createdAt, String id) {
+        static String encode(LocalDateTime createdAt, String id) {
+            String raw = createdAt.toString() + '|' + id;
+            return Base64.getUrlEncoder().withoutPadding()
+                    .encodeToString(raw.getBytes(StandardCharsets.UTF_8));
+        }
+
+        static Cursor decode(String cursor) {
+            try {
+                String raw = new String(Base64.getUrlDecoder().decode(cursor), StandardCharsets.UTF_8);
+                int sep = raw.indexOf('|');
+                if (sep < 0) {
+                    throw new IllegalArgumentException("missing separator");
+                }
+                return new Cursor(LocalDateTime.parse(raw.substring(0, sep)), raw.substring(sep + 1));
+            } catch (RuntimeException e) {
+                throw new IllegalArgumentException("Invalid pagination cursor");
+            }
+        }
     }
 
     public List<TransactionResponse> getTransactionHistory(String accountNumber, Caller caller) {

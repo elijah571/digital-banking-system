@@ -24,7 +24,12 @@ export const transactionsApi = baseApi.injectEndpoints({
       providesTags: ['Transaction'],
     }),
     allTransactions: build.query({
-      query: () => '/api/v1/transactions',
+      // Issue 15: admin list is keyset-paginated and capped server-side (hard max 200).
+      // Request the max page so the ops dashboard counts stay meaningful. Body is still a plain array.
+      query: ({ limit = 200, cursor } = {}) => ({
+        url: '/api/v1/transactions',
+        params: { limit, ...(cursor ? { cursor } : {}) },
+      }),
       providesTags: ['Transaction'],
     }),
     transactionHistory: build.query({

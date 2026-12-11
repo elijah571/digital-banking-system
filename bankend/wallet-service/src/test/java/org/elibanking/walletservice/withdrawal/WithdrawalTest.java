@@ -354,8 +354,9 @@ class WithdrawalTest {
         doThrow(new IllegalStateException("simulated crash before DONE")).doCallRealMethod()
                 .when(idempotency).complete(anyString(), eq(key), anyInt(), anyString());
 
-        assertThrows(ServletException.class, () -> mvc.perform(f.withdraw(key, "5000.00", OTHER_BANK)),
-                "the injected post-commit crash is surfaced by MockMvc");
+        mvc.perform(f.withdraw(key, "5000.00", OTHER_BANK))
+                .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.title").value("Internal Server Error"));
         long first = payoutIdOf(mvc.perform(get("/api/v1/wallet/payouts/" + payoutIdOfStoredKey(f.user, key))
                         .header("Authorization", "Bearer " + TestTokens.userToken(f.user, "USER")))
                 .andExpect(status().isOk()).andReturn());

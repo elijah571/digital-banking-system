@@ -10,10 +10,13 @@ export const authApi = baseApi.injectEndpoints({
       invalidatesTags: ['User', 'Account'],
     }),
     refreshToken: build.mutation({
-      query: (body) => ({ url: '/api/v1/auth/refresh', method: 'POST', body }),
+      // No body: the backend reads the HttpOnly refresh_token cookie.
+      query: () => ({ url: '/api/v1/auth/refresh', method: 'POST' }),
     }),
     logout: build.mutation({
-      query: (body) => ({ url: '/api/v1/auth/logout', method: 'POST', body }),
+      // No body: the backend clears the HttpOnly refresh cookie. CSRF + credentials
+      // are attached by baseApi.
+      query: () => ({ url: '/api/v1/auth/logout', method: 'POST' }),
       invalidatesTags: ['User', 'Account'],
     }),
     currentUser: build.query({

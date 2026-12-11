@@ -72,7 +72,7 @@ public class AuthService {
     }
 
     @Transactional
-    public TokenResponse login(LoginRequest request) {
+    public IssuedTokens login(LoginRequest request) {
         Optional<User> found = userRepository.findByEmailIgnoreCase(normalize(request.email()));
         String hash = found.map(User::getPasswordHash).orElseGet(this::dummyHash);
         if (!passwordEncoder.matches(request.password(), hash) || found.isEmpty()) {
@@ -92,7 +92,7 @@ public class AuthService {
 
     /** Rotates the refresh token. Re-using an already used token revokes every session of that user (likely theft). */
     @Transactional(noRollbackFor = AuthException.class)
-    public TokenResponse refresh(String rawRefreshToken) {
+    public IssuedTokens refresh(String rawRefreshToken) {
         AuthToken token = tokenService.find(rawRefreshToken, TokenType.REFRESH)
                 .orElseThrow(() -> new AuthException(HttpStatus.UNAUTHORIZED, "Invalid refresh token"));
         User user = token.getUser();
@@ -162,10 +162,11 @@ public class AuthService {
                 .orElseThrow(() -> new AuthException(HttpStatus.NOT_FOUND, "User not found"));
     }
 
-    private TokenResponse issueTokens(User user) {
+    private IssuedTokens issueTokens(User user) {
         String access = jwtService.issueAccessToken(user);
         String refresh = tokenService.issue(user, TokenType.REFRESH, props.refreshTokenTtl());
-        return new TokenResponse(access, refresh, "Bearer", jwtService.accessTokenTtlSeconds(), UserResponse.from(user));
+        TokenResponse body = new TokenResponse(access, "Bearer", jwtService.accessTokenTtlSeconds(), UserResponse.from(user));
+        return new IssuedTokens(body, refresh);
     }
 
     private void sendVerification(User user) {

@@ -1,6 +1,7 @@
 package org.elibanking.transactionservice.exception;
 
 import feign.FeignException;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -16,9 +17,10 @@ import tools.jackson.databind.ObjectMapper;
 /** Maps business exceptions to proper HTTP status codes (RFC 9457 problem+json bodies). */
 @Slf4j
 @RestControllerAdvice
+@RequiredArgsConstructor
 public class GlobalExceptionHandler {
 
-    private final ObjectMapper objectMapper = new ObjectMapper();
+    private final ObjectMapper objectMapper;
 
     @ExceptionHandler(TransactionNotFoundException.class)
     public ProblemDetail handleNotFound(TransactionNotFoundException e) {
@@ -97,6 +99,16 @@ public class GlobalExceptionHandler {
         }
         log.error("account-service call failed: {}", e.getMessage());
         return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_GATEWAY, "Account service unavailable, please retry");
+    }
+
+    /** Any unexpected error: logged server-side with the stack trace; the client gets a generic 500 (no internals). */
+    @ExceptionHandler(Exception.class)
+    public ProblemDetail handleUnexpected(Exception e) {
+        log.error("Unexpected error handling request", e);
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+                HttpStatus.INTERNAL_SERVER_ERROR, "An unexpected error occurred");
+        problem.setTitle("Internal Server Error");
+        return problem;
     }
 
     private String downstreamDetail(FeignException e) {

@@ -4,14 +4,17 @@ import org.elibanking.accountservice.idempotency.IdempotencyInProgressException;
 import org.elibanking.accountservice.idempotency.IdempotencyKeyMismatchException;
 import org.elibanking.common.money.CurrencyMismatchException;
 import org.elibanking.common.money.InvalidAmountException;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
+import org.springframework.web.bind.MissingRequestHeaderException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 /** Maps ledger rule violations on the internal API to HTTP statuses (wallet-plan 3.2). */
+@Slf4j
 @RestControllerAdvice(assignableTypes = {LedgerController.class, AdminLedgerController.class, AccountStatementController.class})
 @Order(Ordered.HIGHEST_PRECEDENCE)
 public class LedgerExceptionHandler {
@@ -42,9 +45,25 @@ public class LedgerExceptionHandler {
         return problem(HttpStatus.CONFLICT, e);
     }
 
+    @ExceptionHandler(MissingRequestHeaderException.class)
+    ProblemDetail missingHeader(MissingRequestHeaderException e) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST,
+                "Required request header '" + e.getHeaderName() + "' is missing");
+    }
+
     @ExceptionHandler(AlreadyReversedException.class)
     ProblemDetail conflict(AlreadyReversedException e) {
         return problem(HttpStatus.CONFLICT, e);
+    }
+
+    /** Any unexpected error on the ledger API: logged server-side with the stack trace; the client gets a generic 500. */
+    @ExceptionHandler(Exception.class)
+    ProblemDetail unexpected(Exception e) {
+        log.error("Unexpected error handling request", e);
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+                HttpStatus.INTERNAL_SERVER_ERROR, "An unexpected error occurred");
+        problem.setTitle("Internal Server Error");
+        return problem;
     }
 
     private static ProblemDetail problem(HttpStatus status, RuntimeException e) {
