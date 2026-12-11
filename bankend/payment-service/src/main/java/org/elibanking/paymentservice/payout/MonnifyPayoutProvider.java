@@ -40,7 +40,9 @@ public final class MonnifyPayoutProvider implements PayoutProvider {
 
     @Override
     public List<Bank> listBanks() {
-        JsonNode response = client.post().uri("/api/v1/sdk/transactions/banks").retrieve().body(JsonNode.class);
+        JsonNode response = client.get().uri("/api/v1/banks")
+                .header("Authorization", "Bearer " + tokens.getToken())
+                .retrieve().body(JsonNode.class);
         JsonNode data = successfulBody(response);
         if (!data.isArray()) {
             throw new IllegalStateException("Monnify bank list response was not an array");

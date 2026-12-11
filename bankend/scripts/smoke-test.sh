@@ -109,11 +109,15 @@ notification_logs() {
 # so a message from an earlier step can never be mistaken for the one this step caused.
 log_mark() { notification_logs | wc -l; }
 
+# The notification log masks the recipient as "<first-char>***@<domain>" (EmailSender.maskEmail, a sensitive-logging
+# safeguard). Correlate emails to a user by that masked form, not the raw address, so link/OTP lookups still match.
+mask_email() { local e=$1; printf '%s***@%s' "${e:0:1}" "${e#*@}"; }
+
 # link_after MARK EMAIL REGEX -> the newest match logged for EMAIL after line MARK. Waits up to 30 s, then fails.
 link_after() {
   local mark=$1 email=$2 regex=$3 v=""
   for _ in $(seq 1 30); do
-    v=$(notification_logs | tail -n "+$((mark + 1))" | grep -A2 -F "to=$email" | grep -oP "$regex" | tail -1)
+    v=$(notification_logs | tail -n "+$((mark + 1))" | grep -A2 -F "to=$(mask_email "$email")" | grep -oP "$regex" | tail -1)
     [[ -n "$v" ]] && { echo "$v"; return 0; }
     sleep 1
   done
@@ -127,7 +131,7 @@ now_ts() { date -u +%Y-%m-%dT%H:%M:%S.%3NZ; }
 
 # logged_ts_after MARK EMAIL -> the time of the first "to=EMAIL" line logged after line MARK (the log carries timestamps).
 logged_ts_after() {
-  notification_logs | tail -n "+$(($1 + 1))" | grep -F "to=$2" | sed -n '1p' | awk '{print $1}'
+  notification_logs | tail -n "+$(($1 + 1))" | grep -F "to=$(mask_email "$2")" | sed -n '1p' | awk '{print $1}'
 }
 
 # verify_call CALL TOKEN SENT LOGGED MARK EMAIL -> calls verify-email, sets STATUS and BODY for check, and traces the call.
@@ -139,7 +143,7 @@ verify_call() {
   [[ -n "$TRACE_FILE" ]] || return 0
   if [[ -z "$token" ]]; then empty=yes; else sha=$(printf '%s' "$token" | sha256sum | cut -d' ' -f1); fi
   if [[ -n "$mark" ]]; then
-    to_lines=$(notification_logs | tail -n "+$((mark + 1))" | grep -cF "to=$email")
+    to_lines=$(notification_logs | tail -n "+$((mark + 1))" | grep -cF "to=$(mask_email "$email")")
     link_lines=$(notification_logs | tail -n "+$((mark + 1))" | grep -cF 'verify-email?token=')
   fi
   printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$call" "$empty" "${#token}" "$sha" "$STATUS" \

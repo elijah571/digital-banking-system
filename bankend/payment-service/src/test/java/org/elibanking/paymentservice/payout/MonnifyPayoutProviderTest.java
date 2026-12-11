@@ -37,7 +37,8 @@ class MonnifyPayoutProviderTest {
         MonnifyTokenManager tokens = new MonnifyTokenManager(authBuilder.build(), "api-key", "secret-key");
         MonnifyPayoutProvider provider = new MonnifyPayoutProvider(apiBuilder.build(), tokens, "0123456789");
 
-        api.expect(requestTo(BASE + "/api/v1/sdk/transactions/banks")).andExpect(method(HttpMethod.POST))
+        api.expect(requestTo(BASE + "/api/v1/banks")).andExpect(method(HttpMethod.GET))
+                .andExpect(header("Authorization", "Bearer sandbox-token"))
                 .andRespond(withSuccess("""
                         {"requestSuccessful":true,"responseBody":[{"name":"Zenith bank","code":"057"},
                         {"name":"Access bank","code":"044"}]}

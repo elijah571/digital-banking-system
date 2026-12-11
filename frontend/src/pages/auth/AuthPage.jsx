@@ -62,6 +62,9 @@ export function AuthPage({ view, setView, onSignIn, showToast }) {
         await forgotPassword({ email }).unwrap();
         setSent(true);
       } else if (isRegister) {
+        if (fields.get('password') !== fields.get('confirmPassword')) {
+          throw new Error('The passwords do not match.');
+        }
         await register({
           fullName: fields.get('fullName'),
           email,
@@ -267,15 +270,30 @@ export function AuthPage({ view, setView, onSignIn, showToast }) {
                   </>
                 ) : (
                   !isForgot && (
-                    <Field
-                      name="password"
-                      label="Password"
-                      type="password"
-                      placeholder={isRegister ? 'At least 8 characters' : 'Enter your password'}
-                      autoComplete={isRegister ? 'new-password' : 'current-password'}
-                      disabled={isLoading}
-                      required
-                    />
+                    <>
+                      <Field
+                        name="password"
+                        label="Password"
+                        type="password"
+                        placeholder={isRegister ? 'At least 8 characters' : 'Enter your password'}
+                        autoComplete={isRegister ? 'new-password' : 'current-password'}
+                        minLength={isRegister ? 8 : undefined}
+                        disabled={isLoading}
+                        required
+                      />
+                      {isRegister && (
+                        <Field
+                          name="confirmPassword"
+                          label="Confirm password"
+                          type="password"
+                          placeholder="Re-enter your password"
+                          autoComplete="new-password"
+                          minLength={8}
+                          disabled={isLoading}
+                          required
+                        />
+                      )}
+                    </>
                   )
                 )}
 
