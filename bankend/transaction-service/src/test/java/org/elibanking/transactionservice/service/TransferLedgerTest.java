@@ -26,11 +26,16 @@ import org.springframework.context.annotation.Import;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.testcontainers.mysql.MySQLContainer;
 
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
+import java.sql.DriverManager;
 import java.util.Map;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -55,6 +60,12 @@ class TransferLedgerTest {
 
     @Autowired
     TransactionRepository transactions;
+
+    @Autowired
+    TransactionTemplate tx;
+
+    @Autowired
+    MySQLContainer mysqlContainer;
 
     @Autowired
     RedisTemplate<String, String> redis;
@@ -222,19 +233,82 @@ class TransferLedgerTest {
             String id = transfers.transfer(request(sender, receiver, "10.00"), new Caller(null, null, null)).getId();
             org.mockito.Mockito.clearInvocations(ledger);
 
-            Concurrently.together(
+            java.util.List<Object> results = Concurrently.together(
                     () -> { transfers.processCleanResult(id); return null; },
                     () -> transfers.claimPendingVerification(id));
+            boolean verificationWon = Boolean.TRUE.equals(results.get(1));
 
             TransactionStatus finalStatus = transactions.findById(id).orElseThrow().getStatus();
-            assertTrue(finalStatus == TransactionStatus.COMPLETED || finalStatus == TransactionStatus.PENDING_VERIFICATION,
-                    "only settlement or verification claim may win");
+            assertEquals(verificationWon ? TransactionStatus.PENDING_VERIFICATION : TransactionStatus.COMPLETED, finalStatus);
             ArgumentCaptor<LedgerEntryRequest> posts = ArgumentCaptor.forClass(LedgerEntryRequest.class);
-            verify(ledger, times(finalStatus == TransactionStatus.COMPLETED ? 1 : 0)).post(posts.capture());
-            if (finalStatus == TransactionStatus.COMPLETED) {
+            verify(ledger, times(verificationWon ? 0 : 1)).post(posts.capture());
+            if (!verificationWon) {
                 assertEquals("tx-" + id + "-final", posts.getValue().idempotencyKey());
             }
         }
+    }
+
+    @Test
+    void cleanThatReadProcessingCannotSettleAfterVerificationClaimCommits() throws Exception {
+        when(ledger.post(any())).thenReturn(new LedgerClient.LedgerEntryResponse(1L, false));
+        String sender = randomAccount();
+        String receiver = randomAccount();
+        stubAccounts(sender, receiver, "ACTIVE");
+        String id = transfers.transfer(request(sender, receiver, "11.00"), new Caller(null, null, null)).getId();
+        CountDownLatch verificationClaimed = new CountDownLatch(1);
+        CountDownLatch releaseVerification = new CountDownLatch(1);
+        java.util.concurrent.atomic.AtomicLong cleanConnectionId = new java.util.concurrent.atomic.AtomicLong(-1);
+        var executor = java.util.concurrent.Executors.newFixedThreadPool(2);
+        try {
+            var verification = executor.submit(() -> tx.executeWithoutResult(status -> {
+                assertTrue(transfers.claimPendingVerification(id));
+                verificationClaimed.countDown();
+                try {
+                    if (!releaseVerification.await(10, TimeUnit.SECONDS)) throw new AssertionError("verification transaction was not released");
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException(e);
+                }
+            }));
+            assertTrue(verificationClaimed.await(10, TimeUnit.SECONDS), "verification claim acquired its row lock");
+            var clean = executor.submit(() -> tx.executeWithoutResult(status -> {
+                cleanConnectionId.set(jdbc.queryForObject("SELECT CONNECTION_ID()", Long.class));
+                transfers.processCleanResult(id);
+            }));
+
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+            boolean waiting = false;
+            try (var root = DriverManager.getConnection(mysqlContainer.getJdbcUrl(), "root", mysqlContainer.getPassword());
+                 var statement = root.prepareStatement("SELECT COUNT(*) FROM performance_schema.data_lock_waits w " +
+                         "JOIN performance_schema.threads t ON t.THREAD_ID = w.REQUESTING_THREAD_ID " +
+                         "WHERE t.PROCESSLIST_ID = ?")) {
+                while (System.nanoTime() < deadline) {
+                    long connectionId = cleanConnectionId.get();
+                    if (connectionId > 0) {
+                        statement.setLong(1, connectionId);
+                        try (var result = statement.executeQuery()) {
+                            result.next();
+                            if (result.getLong(1) > 0) {
+                                waiting = true;
+                                break;
+                            }
+                        }
+                    }
+                    Thread.yield();
+                }
+            }
+            assertTrue(waiting, "clean claim UPDATE should wait on the verification row lock");
+            releaseVerification.countDown();
+            verification.get(10, TimeUnit.SECONDS);
+            clean.get(10, TimeUnit.SECONDS);
+        } finally {
+            releaseVerification.countDown();
+            executor.shutdownNow();
+        }
+
+        assertEquals(TransactionStatus.PENDING_VERIFICATION, transactions.findById(id).orElseThrow().getStatus());
+        verify(ledger, times(1)).post(any()); // transfer hold only; no settle post
+        assertEquals(0L, jdbc.queryForObject("SELECT COUNT(*) FROM transaction_outbox WHERE aggregate_id=? AND topic='transaction.completed'", Long.class, id));
     }
 
     @Test
@@ -330,6 +404,37 @@ class TransferLedgerTest {
         assertEquals(alreadyPosted.idempotencyKey(), retry.getValue().idempotencyKey());
         assertEquals(TransactionStatus.COMPLETED, transactions.findById(id).orElseThrow().getStatus());
         assertEquals(1L, jdbc.queryForObject("SELECT COUNT(*) FROM transaction_outbox WHERE aggregate_id=? AND topic='transaction.completed'", Long.class, id));
+    }
+
+    @Test
+    void oldExpiredRefundClaimIsFinishedByRecovery() {
+        assertRefundClaimRecovery(TransactionStatus.EXPIRED, "transaction.refunded", false);
+    }
+
+    @Test
+    void oldFlaggedRefundClaimIsFinishedByRecovery() {
+        assertRefundClaimRecovery(TransactionStatus.FLAGGED, "transaction.refunded", true);
+    }
+
+    private void assertRefundClaimRecovery(TransactionStatus outcome, String topic, boolean fraudEvent) {
+        when(ledger.post(any())).thenReturn(new LedgerClient.LedgerEntryResponse(1L, false));
+        String sender = randomAccount();
+        String receiver = randomAccount();
+        stubAccounts(sender, receiver, "ACTIVE");
+        String id = transfers.transfer(request(sender, receiver, "32.00"), new Caller(null, null, null)).getId();
+        jdbc.update("UPDATE transactions SET status='REFUNDING', final_status=?, final_reason='recovery test', final_claimed_at=? WHERE id=?",
+                outcome.name(), java.time.LocalDateTime.now().minusMinutes(2), id);
+
+        transfers.recoverFinalizationClaims();
+
+        Transaction row = transactions.findById(id).orElseThrow();
+        assertEquals(outcome, row.getStatus());
+        assertTrue(row.getFailureReason().contains("recovery test"));
+        ArgumentCaptor<LedgerEntryRequest> posted = ArgumentCaptor.forClass(LedgerEntryRequest.class);
+        verify(ledger, times(2)).post(posted.capture()); // original hold plus one final release
+        assertEquals("tx-" + id + "-final", posted.getAllValues().get(1).idempotencyKey());
+        assertEquals(1L, jdbc.queryForObject("SELECT COUNT(*) FROM transaction_outbox WHERE aggregate_id=? AND topic=?", Long.class, id, topic));
+        assertEquals(fraudEvent ? 1L : 0L, jdbc.queryForObject("SELECT COUNT(*) FROM transaction_outbox WHERE aggregate_id=? AND topic='fraud.detected'", Long.class, id));
     }
 
     // ------------------------------------------------------------------ helpers

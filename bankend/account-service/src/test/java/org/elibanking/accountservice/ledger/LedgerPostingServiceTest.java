@@ -100,6 +100,28 @@ class LedgerPostingServiceTest {
     }
 
     @Test
+    void settleThenRefundWithSameFinalKeyIsRefusedWithoutChangingBalances() {
+        long sender = wallet();
+        long receiver = wallet();
+        long inFlight = systemAccount("TRANSFER_IN_FLIGHT:NGN");
+        fund(sender, "100.00");
+        String finalKey = "tx-" + UUID.randomUUID() + "-final";
+        ledger.post(PostingRequest.of("TRANSFER_SETTLE", finalKey, List.of(
+                line(inFlight, Side.DEBIT, "25.00"), line(receiver, Side.CREDIT, "25.00"))));
+        BigDecimal senderBeforeRefund = balance(sender);
+        BigDecimal receiverBeforeRefund = balance(receiver);
+        BigDecimal inFlightBeforeRefund = balance(inFlight);
+
+        assertThrows(IdempotencyConflictException.class, () -> ledger.post(PostingRequest.of("TRANSFER_RELEASE", finalKey, List.of(
+                line(inFlight, Side.DEBIT, "25.00"), line(sender, Side.CREDIT, "25.00")))));
+
+        assertEquals(0, balance(sender).compareTo(senderBeforeRefund));
+        assertEquals(0, balance(receiver).compareTo(receiverBeforeRefund));
+        assertEquals(0, balance(inFlight).compareTo(inFlightBeforeRefund));
+        assertReconciles();
+    }
+
+    @Test
     void linkedAccountBalanceIsMirroredInTheSameTransaction() {
         long a = wallet();
         long b = wallet();
