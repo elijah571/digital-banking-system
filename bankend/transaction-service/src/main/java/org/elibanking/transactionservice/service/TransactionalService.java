@@ -302,8 +302,8 @@ public class TransactionalService {
             }
             log.warn("OTP expired for transaction: {}", transactionId);
             forgetOtp(transactionId);
-            releaseExpired(transaction, "OTP expired - transaction cancelled and amount refunded");
-            return mapToResponse(transaction);
+            if (!releaseExpired(transaction, "OTP expired - transaction cancelled and amount refunded")) throw alreadyDecided(transactionId);
+            return responseAfterDecision(transactionId, TransactionStatus.EXPIRED);
         }
 
         if (otps.matches(transactionId, otp, storedHash)) {
@@ -312,8 +312,8 @@ public class TransactionalService {
             }
             log.info("OTP verified - completing transaction: {}", transactionId);
             forgetOtp(transactionId);
-            completeTransaction(transaction);
-            return mapToResponse(transaction);
+            if (!completeTransaction(transaction, TransactionStatus.PENDING_VERIFICATION)) throw alreadyDecided(transactionId);
+            return responseAfterDecision(transactionId, TransactionStatus.COMPLETED);
         }
 
         // A wrong code counts. The first two only get a 400 and the transfer waits.
@@ -328,9 +328,15 @@ public class TransactionalService {
         }
         log.warn("Wrong OTP for transaction {} for the last time - blocking account and refunding", transactionId);
         forgetOtp(transactionId);
-        blockAccountAndCompensate(transaction,
-                "Wrong OTP entered - transaction cancelled, account blocked for security");
-        return mapToResponse(transaction);
+        if (!blockAccountAndCompensate(transaction,
+                "Wrong OTP entered - transaction cancelled, account blocked for security")) throw alreadyDecided(transactionId);
+        return responseAfterDecision(transactionId, TransactionStatus.FLAGGED);
+    }
+
+    private TransactionResponse responseAfterDecision(String id, TransactionStatus expected) {
+        Transaction latest = transactionRepository.findById(id).orElseThrow();
+        if (latest.getStatus() != expected) throw alreadyDecided(id);
+        return mapToResponse(latest);
     }
 
     /**
@@ -358,7 +364,7 @@ public class TransactionalService {
     public void expireAbandonedVerifications() {
         LocalDateTime cutoff = LocalDateTime.now().minus(OtpCodes.TTL).minus(ABANDONED_MARGIN);
         for (Transaction transaction : transactionRepository
-                .findTop50ByStatusAndCreatedAtBefore(TransactionStatus.PENDING_VERIFICATION, cutoff)) {
+                .findExpiredVerifications(cutoff)) {
             try {
                 resolveAbandoned(transaction.getId());
             } catch (RuntimeException e) {
@@ -396,7 +402,7 @@ public class TransactionalService {
         switch (outcome) {
             case COMPLETE -> {
                 forgetOtp(transactionId);
-                completeTransaction(transaction);
+                completeTransaction(transaction, TransactionStatus.PENDING_VERIFICATION);
             }
             case FLAG -> {
                 forgetOtp(transactionId);
@@ -421,85 +427,139 @@ public class TransactionalService {
         redisTemplate.delete(OtpCodes.attemptsKey(transactionId));
     }
 
-    private void compensateTransaction(Transaction transaction, String reason) {
-        refund(transaction, reason, TransactionStatus.FLAGGED);
+    private boolean compensateTransaction(Transaction transaction, String reason) {
+        return refund(transaction, reason, TransactionStatus.FLAGGED);
     }
 
     /** An expired code: the same release as a flagged transfer, but the transfer ends as EXPIRED (wallet-plan 8.34). */
-    private void releaseExpired(Transaction transaction, String reason) {
-        refund(transaction, reason, TransactionStatus.EXPIRED);
+    private boolean releaseExpired(Transaction transaction, String reason) {
+        return refund(transaction, reason, TransactionStatus.EXPIRED);
     }
 
-    private void refund(Transaction transaction, String reason, TransactionStatus endState) {
-        log.info("Compensation - refunding sender: {} amount: {}",
-                transaction.getSenderAccountNumber(), transaction.getAmount());
+    private boolean refund(Transaction transaction, String reason, TransactionStatus endState) {
+        if (!claimRefund(transaction.getId(), endState, reason)) return false;
+        finishClaim(transaction.getId());
+        return true;
+    }
 
-        // The held amount goes back to the sender. The key makes a repeat a no-op.
-        ledger.post(entry("TRANSFER_RELEASE", transaction, "tx-" + transaction.getId() + "-release",
+    private boolean blockAccountAndCompensate(Transaction transaction, String reason) {
+        log.warn("fraud.detected will be published from the transaction transaction_outbox - account: {} blocked",
+                transaction.getSenderAccountNumber());
+
+        return compensateTransaction(transaction, reason);
+    }
+
+    private boolean completeTransaction(Transaction transaction, TransactionStatus expected) {
+        if (!claimSettlement(transaction.getId(), expected)) return false;
+        finishClaim(transaction.getId());
+        return true;
+    }
+
+    private boolean claimSettlement(String id, TransactionStatus expected) {
+        LocalDateTime claimedAt = LocalDateTime.now();
+        return tx.execute(status -> {
+            int changed = jdbc.update("UPDATE transactions SET status='SETTLING', final_status='COMPLETED', final_reason=NULL, final_claimed_at=?, version=version+1 WHERE id=? AND status=? AND held_at IS NOT NULL", claimedAt, id, expected.name());
+            if (changed == 1) auditStatus(transactionRepository.findById(id).orElseThrow(), expected, TransactionStatus.SETTLING);
+            return changed == 1;
+        });
+    }
+
+    private boolean claimRefund(String id, TransactionStatus finalStatus, String reason) {
+        LocalDateTime claimedAt = LocalDateTime.now();
+        return Boolean.TRUE.equals(tx.execute(status -> {
+            int changed = jdbc.update("UPDATE transactions SET status='REFUNDING', final_status=?, final_reason=?, final_claimed_at=?, version=version+1 WHERE id=? AND status='PENDING_VERIFICATION' AND held_at IS NOT NULL", finalStatus.name(), reason, claimedAt, id);
+            if (changed == 1) auditStatus(transactionRepository.findById(id).orElseThrow(), TransactionStatus.PENDING_VERIFICATION, TransactionStatus.REFUNDING);
+            return changed == 1;
+        }));
+    }
+
+    public void recoverFinalizationClaims() {
+        LocalDateTime cutoff = LocalDateTime.now().minus(CLAIM_SETTLE_TIME);
+        for (Transaction transaction : transactionRepository.findTop50ByStatusInAndFinalClaimedAtBefore(
+                List.of(TransactionStatus.SETTLING, TransactionStatus.REFUNDING), cutoff)) {
+            try {
+                finishClaim(transaction.getId());
+            } catch (RuntimeException e) {
+                log.error("Finalization recovery failed for transaction {}: {}", transaction.getId(), e.getMessage(), e);
+            }
+        }
+    }
+
+    private void finishClaim(String id) {
+        Transaction transaction = transactionRepository.findById(id).orElse(null);
+        if (transaction == null) return;
+        if (transaction.getStatus() == TransactionStatus.SETTLING) {
+            postSettlement(transaction);
+            transaction.setCompletedAt(LocalDateTime.now());
+            Transaction claimed = transaction;
+            finalizeClaim(claimed, TransactionStatus.SETTLING, TransactionStatus.COMPLETED, () -> transaction_outbox.append(
+                    TRANSACTION_COMPLETED_TOPIC, id, id,
+                    KafkaEventEnvelope.wrap(TRANSACTION_COMPLETED_TOPIC, completedPayload(claimed), RequestIdContext.current().orElse(null))));
+        } else if (transaction.getStatus() == TransactionStatus.REFUNDING) {
+            TransactionStatus end = transaction.getFinalStatus();
+            if (end != TransactionStatus.FLAGGED && end != TransactionStatus.EXPIRED) {
+                throw new IllegalStateException("REFUNDING transaction has invalid final status: " + id);
+            }
+            String reason = transaction.getFinalReason();
+            postRefund(transaction);
+            transaction.setFailureReason(reason + " | Refunded at " + LocalDateTime.now());
+            Transaction claimed = transaction;
+            finalizeClaim(claimed, TransactionStatus.REFUNDING, end, () -> appendRefundEvents(claimed, reason, end));
+        }
+    }
+
+    private void postSettlement(Transaction transaction) {
+        ledger.post(entry("TRANSFER_SETTLE", transaction, "tx-" + transaction.getId() + "-final",
+                system(IN_FLIGHT, "DEBIT", transaction.getAmount()),
+                account(transaction.getReceiverAccountNumber(), "CREDIT", transaction.getAmount())));
+    }
+
+    private void postRefund(Transaction transaction) {
+        ledger.post(entry("TRANSFER_RELEASE", transaction, "tx-" + transaction.getId() + "-final",
                 system(IN_FLIGHT, "DEBIT", transaction.getAmount()),
                 account(transaction.getSenderAccountNumber(), "CREDIT", transaction.getAmount())));
+    }
 
-        transaction.setFailureReason(reason + " | Refunded at " + LocalDateTime.now());
+    private Map<String, Object> completedPayload(Transaction transaction) {
+        Map<String, Object> payload = new HashMap<>();
+        payload.put("transactionId", transaction.getId());
+        payload.put("userId", transaction.getSenderUserId());
+        payload.put("senderAccountNumber", transaction.getSenderAccountNumber());
+        payload.put("receiverAccountNumber", transaction.getReceiverAccountNumber());
+        payload.put("amount", transaction.getAmount());
+        payload.put("description", transaction.getDescription());
+        return payload;
+    }
 
+    private void appendRefundEvents(Transaction transaction, String reason, TransactionStatus end) {
         Map<String, Object> refundEvent = new HashMap<>();
         refundEvent.put("transactionId", transaction.getId());
         refundEvent.put("userId", transaction.getSenderUserId());
         refundEvent.put("senderAccountNumber", transaction.getSenderAccountNumber());
         refundEvent.put("amount", transaction.getAmount());
         refundEvent.put("reason", reason);
+        transaction_outbox.append(TRANSACTION_REFUNDED_TOPIC, transaction.getId(), transaction.getId(),
+                KafkaEventEnvelope.wrap(TRANSACTION_REFUNDED_TOPIC, refundEvent, RequestIdContext.current().orElse(null)));
+        if (end == TransactionStatus.FLAGGED) {
+            Map<String, Object> fraud = new HashMap<>();
+            fraud.put("transactionId", transaction.getId());
+            fraud.put("userId", transaction.getSenderUserId());
+            fraud.put("accountNumber", transaction.getSenderAccountNumber());
+            fraud.put("reason", reason);
+            transaction_outbox.append(FRAUD_DETECTED_TOPIC, transaction.getId(), transaction.getId(),
+                    KafkaEventEnvelope.wrap(FRAUD_DETECTED_TOPIC, fraud, RequestIdContext.current().orElse(null)));
+        }
+    }
 
-        updateStatus(transaction, endState, () -> {
-            transaction_outbox.append(TRANSACTION_REFUNDED_TOPIC, transaction.getId(), transaction.getId(),
-                    KafkaEventEnvelope.wrap(TRANSACTION_REFUNDED_TOPIC, refundEvent,
-                            RequestIdContext.current().orElse(null)));
-            if (endState == TransactionStatus.FLAGGED) {
-                Map<String, Object> fraudEvent = new HashMap<>();
-                fraudEvent.put("transactionId", transaction.getId());
-                fraudEvent.put("userId", transaction.getSenderUserId());
-                fraudEvent.put("accountNumber", transaction.getSenderAccountNumber());
-                fraudEvent.put("reason", reason);
-                transaction_outbox.append(FRAUD_DETECTED_TOPIC, transaction.getId(), transaction.getId(),
-                        KafkaEventEnvelope.wrap(FRAUD_DETECTED_TOPIC, fraudEvent,
-                                RequestIdContext.current().orElse(null)));
+    private void finalizeClaim(Transaction transaction, TransactionStatus claimed, TransactionStatus end, Runnable appendEvents) {
+        tx.executeWithoutResult(status -> {
+        int changed = jdbc.update("UPDATE transactions SET status=?, completed_at=?, failure_reason=?, version=version+1 WHERE id=? AND status=?", end.name(), transaction.getCompletedAt(), transaction.getFailureReason(), transaction.getId(), claimed.name());
+            if (changed == 1) {
+                transaction.setStatus(end);
+                auditStatus(transaction, claimed, end);
+                appendEvents.run();
             }
         });
-        log.info("Compensation completed for transaction: {}", transaction.getId());
-    }
-
-    private void blockAccountAndCompensate(Transaction transaction, String reason) {
-        log.warn("fraud.detected will be published from the transaction transaction_outbox - account: {} blocked",
-                transaction.getSenderAccountNumber());
-
-        compensateTransaction(transaction, reason);
-    }
-
-    private void completeTransaction(Transaction transaction) {
-        // The receiver is credited from the amount held in TRANSFER_IN_FLIGHT. The key makes a repeat a no-op, and the callers
-        // only settle a PROCESSING or PENDING_VERIFICATION transfer, so a completed one is never settled twice.
-        ledger.post(entry("TRANSFER_SETTLE", transaction, "tx-" + transaction.getId() + "-settle",
-                system(IN_FLIGHT, "DEBIT", transaction.getAmount()),
-                account(transaction.getReceiverAccountNumber(), "CREDIT", transaction.getAmount())));
-        transaction.setCompletedAt(LocalDateTime.now());
-        TransactionCompleteEvent completeEvent = new TransactionCompleteEvent(
-                transaction.getId(),
-                transaction.getSenderAccountNumber(),
-                transaction.getReceiverAccountNumber(),
-                transaction.getAmount(),
-                transaction.getDescription()
-        );
-
-        Map<String, Object> completed = new HashMap<>();
-        completed.put("transactionId", completeEvent.getTransactionId());
-        completed.put("userId", transaction.getSenderUserId());
-        completed.put("senderAccountNumber", completeEvent.getSenderAccountNumber());
-        completed.put("receiverAccountNumber", completeEvent.getReceiverAccountNumber());
-        completed.put("amount", completeEvent.getAmount());
-        completed.put("description", completeEvent.getDescription());
-        updateStatus(transaction, TransactionStatus.COMPLETED, () -> transaction_outbox.append(
-                TRANSACTION_COMPLETED_TOPIC, transaction.getId(), transaction.getId(),
-                KafkaEventEnvelope.wrap(TRANSACTION_COMPLETED_TOPIC, completed,
-                        RequestIdContext.current().orElse(null))));
-        log.info("COMPLETE - Transaction {} completed successfully", transaction.getId());
     }
 
     public void processCleanResult(String transactionId) {
@@ -512,17 +572,32 @@ public class TransactionalService {
             log.warn("Transaction {} not PROCESSING - skipping", transactionId);
             return;
         }
+        if (transaction.getHeldAt() == null) {
+            throw new IllegalStateException("Clean result arrived before transfer hold: " + transactionId);
+        }
 
         // Fixed: Clean fraud check should complete or progress the transaction, not refund it
-        completeTransaction(transaction);
+        completeTransaction(transaction, TransactionStatus.PROCESSING);
     }
 
     /** The verification event changes the transaction and audit row atomically in transaction_db. */
     public void markPendingVerification(Transaction transaction, Map<String, Object> otpEvent) {
-        updateStatus(transaction, TransactionStatus.PENDING_VERIFICATION, () -> transaction_outbox.append(
-                OtpTopicConfig.NOTIFICATION_OTP_TOPIC, transaction.getId(), transaction.getId(),
+        Transaction current = transactionRepository.findById(transaction.getId()).orElseThrow();
+        tx.executeWithoutResult(status -> {
+            transaction_outbox.append(
+                OtpTopicConfig.NOTIFICATION_OTP_TOPIC, current.getId(), current.getId(),
                 KafkaEventEnvelope.wrap(OtpTopicConfig.NOTIFICATION_OTP_TOPIC, otpEvent,
-                        RequestIdContext.current().orElse(null))));
+                        RequestIdContext.current().orElse(null)));
+        });
+    }
+
+    public boolean claimPendingVerification(String transactionId) {
+        LocalDateTime startedAt = LocalDateTime.now();
+        return Boolean.TRUE.equals(tx.execute(status -> {
+            int claimed = jdbc.update("UPDATE transactions SET status='PENDING_VERIFICATION', verification_started_at=?, version=version+1 WHERE id=? AND status='PROCESSING' AND held_at IS NOT NULL", startedAt, transactionId);
+            if (claimed == 1) auditStatus(transactionRepository.findById(transactionId).orElseThrow(), TransactionStatus.PROCESSING, TransactionStatus.PENDING_VERIFICATION);
+            return claimed == 1;
+        }));
     }
 
     private void updateStatus(Transaction transaction, TransactionStatus next) {
@@ -579,7 +654,9 @@ public class TransactionalService {
         response.setReceiverAccountNumber(transaction.getReceiverAccountNumber());
         response.setAmount(transaction.getAmount());
         response.setType(transaction.getType());
-        response.setStatus(transaction.getStatus());
+        response.setStatus(transaction.getStatus() == TransactionStatus.SETTLING
+                || transaction.getStatus() == TransactionStatus.REFUNDING
+                ? TransactionStatus.PROCESSING : transaction.getStatus());
         response.setDescription(transaction.getDescription());
         response.setReferenceNumber(transaction.getReferenceNumber());
         response.setFailureReason(transaction.getFailureReason());

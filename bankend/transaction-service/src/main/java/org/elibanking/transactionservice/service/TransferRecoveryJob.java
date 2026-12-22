@@ -31,5 +31,10 @@ public class TransferRecoveryJob {
         } catch (RuntimeException e) {
             log.error("Abandoned-transfer recovery failed: {}", e.getMessage(), e);
         }
+        try {
+            transfers.recoverFinalizationClaims();
+        } catch (RuntimeException e) {
+            log.error("Finalization recovery failed: {}", e.getMessage(), e);
+        }
     }
 }

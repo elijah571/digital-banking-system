@@ -145,7 +145,7 @@ class OtpTest {
         assertEquals(1, outboxCount("fraud.detected", id));
         ArgumentCaptor<LedgerEntryRequest> posted = ArgumentCaptor.forClass(LedgerEntryRequest.class);
         verify(ledger, times(1)).post(posted.capture());
-        assertEquals("tx-" + id + "-release", posted.getValue().idempotencyKey(), "the refund is a release");
+        assertEquals("tx-" + id + "-final", posted.getValue().idempotencyKey(), "the refund is a release");
     }
 
     @Test
@@ -296,6 +296,7 @@ class OtpTest {
         transaction.setReferenceNumber("REF-OTP-" + UUID.randomUUID());
         transaction.setType(TransactionType.TRANSFER);
         transaction.setStatus(TransactionStatus.PROCESSING);
+        transaction.setHeldAt(java.time.LocalDateTime.now());
         transaction.setAmount(new BigDecimal("250.00"));
         return transactions.saveAndFlush(transaction).getId();
     }

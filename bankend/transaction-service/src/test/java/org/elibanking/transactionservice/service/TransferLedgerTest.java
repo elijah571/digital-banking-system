@@ -93,7 +93,7 @@ class TransferLedgerTest {
         ArgumentCaptor<LedgerEntryRequest> both = ArgumentCaptor.forClass(LedgerEntryRequest.class);
         verify(ledger, times(2)).post(both.capture());
         LedgerEntryRequest settle = both.getAllValues().get(1);
-        assertEquals("tx-" + id + "-settle", settle.idempotencyKey());
+        assertEquals("tx-" + id + "-final", settle.idempotencyKey());
         assertLine(settle.lines().get(0), null, "TRANSFER_IN_FLIGHT:NGN", "DEBIT", "100.00");
         assertLine(settle.lines().get(1), receiver, null, "CREDIT", "100.00");
         assertEquals(TransactionStatus.COMPLETED, transactions.findById(id).orElseThrow().getStatus());
@@ -109,8 +109,13 @@ class TransferLedgerTest {
         String id = transfers.transfer(request(sender, receiver, "100.00"), new Caller(null, null, null)).getId();
         transfers.processCleanResult(id);
 
-        assertEquals(2, jdbc.queryForObject("SELECT COUNT(*) FROM transaction_audit_log WHERE entity_id = ? " +
+        assertEquals(3, jdbc.queryForObject("SELECT COUNT(*) FROM transaction_audit_log WHERE entity_id = ? " +
                 "AND action = 'TRANSACTION_STATUS_CHANGED'", Integer.class, id));
+        assertEquals(java.util.List.of("null->PROCESSING", "PROCESSING->SETTLING", "SETTLING->COMPLETED"),
+                jdbc.query("SELECT CONCAT(COALESCE(JSON_UNQUOTE(JSON_EXTRACT(details, '$.from')), 'null'), '->', " +
+                                "JSON_UNQUOTE(JSON_EXTRACT(details, '$.to'))) FROM transaction_audit_log " +
+                                "WHERE entity_id = ? AND action = 'TRANSACTION_STATUS_CHANGED' ORDER BY id",
+                        (rs, rowNum) -> rs.getString(1), id));
         assertEquals(2, jdbc.queryForObject("SELECT COUNT(*) FROM transaction_outbox WHERE aggregate_id = ? " +
                 "AND topic IN ('transaction.initiated', 'transaction.completed')", Integer.class, id));
         assertEquals("COMPLETED", transactions.findById(id).orElseThrow().getStatus().name());
@@ -177,7 +182,7 @@ class TransferLedgerTest {
         ArgumentCaptor<LedgerEntryRequest> posted = ArgumentCaptor.forClass(LedgerEntryRequest.class);
         verify(ledger, times(2)).post(posted.capture());
         LedgerEntryRequest release = posted.getAllValues().get(1);
-        assertEquals("tx-" + id + "-release", release.idempotencyKey());
+        assertEquals("tx-" + id + "-final", release.idempotencyKey());
         assertLine(release.lines().get(0), null, "TRANSFER_IN_FLIGHT:NGN", "DEBIT", "250.00");
         assertLine(release.lines().get(1), sender, null, "CREDIT", "250.00");
         assertEquals(TransactionStatus.FLAGGED, transactions.findById(id).orElseThrow().getStatus());
@@ -202,9 +207,129 @@ class TransferLedgerTest {
         ArgumentCaptor<LedgerEntryRequest> posted = ArgumentCaptor.forClass(LedgerEntryRequest.class);
         verify(ledger, times(2)).post(posted.capture());
         LedgerEntryRequest release = posted.getAllValues().get(1);
-        assertEquals("tx-" + id + "-release", release.idempotencyKey(), "a blocked sender still gets the refund");
+        assertEquals("tx-" + id + "-final", release.idempotencyKey(), "a blocked sender still gets the refund");
         assertLine(release.lines().get(1), sender, null, "CREDIT", "250.00");
         assertEquals(TransactionStatus.FLAGGED, transactions.findById(id).orElseThrow().getStatus());
+    }
+
+    @Test
+    void cleanAndVerificationRaceHasOneDatabaseOutcomeForFiftyTransfers() throws Exception {
+        when(ledger.post(any())).thenReturn(new LedgerClient.LedgerEntryResponse(1L, false));
+        for (int round = 0; round < 50; round++) {
+            String sender = randomAccount();
+            String receiver = randomAccount();
+            stubAccounts(sender, receiver, "ACTIVE");
+            String id = transfers.transfer(request(sender, receiver, "10.00"), new Caller(null, null, null)).getId();
+            org.mockito.Mockito.clearInvocations(ledger);
+
+            Concurrently.together(
+                    () -> { transfers.processCleanResult(id); return null; },
+                    () -> transfers.claimPendingVerification(id));
+
+            TransactionStatus finalStatus = transactions.findById(id).orElseThrow().getStatus();
+            assertTrue(finalStatus == TransactionStatus.COMPLETED || finalStatus == TransactionStatus.PENDING_VERIFICATION,
+                    "only settlement or verification claim may win");
+            ArgumentCaptor<LedgerEntryRequest> posts = ArgumentCaptor.forClass(LedgerEntryRequest.class);
+            verify(ledger, times(finalStatus == TransactionStatus.COMPLETED ? 1 : 0)).post(posts.capture());
+            if (finalStatus == TransactionStatus.COMPLETED) {
+                assertEquals("tx-" + id + "-final", posts.getValue().idempotencyKey());
+            }
+        }
+    }
+
+    @Test
+    void completionPersistsItsTimestampAndOtpReturnsReloadedCompletedState() {
+        when(ledger.post(any())).thenReturn(new LedgerClient.LedgerEntryResponse(1L, false));
+        String sender = randomAccount();
+        String receiver = randomAccount();
+        stubAccounts(sender, receiver, "ACTIVE");
+        String id = transfers.transfer(request(sender, receiver, "25.00"), new Caller(null, null, null)).getId();
+        assertTrue(transfers.claimPendingVerification(id));
+        armOtp(id, "123456");
+
+        var response = transfers.verifyOTP(id, "123456", new Caller(null, null, null));
+
+        assertEquals(TransactionStatus.COMPLETED, response.getStatus());
+        assertEquals(TransactionStatus.COMPLETED, transactions.findById(id).orElseThrow().getStatus());
+        assertTrue(transactions.findById(id).orElseThrow().getCompletedAt() != null);
+    }
+
+    @Test
+    void refundPersistsFailureReasonWithItsFinalStatus() {
+        when(ledger.post(any())).thenReturn(new LedgerClient.LedgerEntryResponse(1L, false));
+        String sender = randomAccount();
+        String receiver = randomAccount();
+        stubAccounts(sender, receiver, "ACTIVE");
+        String id = transfers.transfer(request(sender, receiver, "15.00"), new Caller(null, null, null)).getId();
+        assertTrue(transfers.claimPendingVerification(id));
+        armOtp(id, "123456");
+
+        wrongOtpUntilFlagged(id);
+
+        Transaction refunded = transactions.findById(id).orElseThrow();
+        assertEquals(TransactionStatus.FLAGGED, refunded.getStatus());
+        assertTrue(refunded.getFailureReason().contains("Wrong OTP entered"));
+    }
+
+    @Test
+    void oldSettlementClaimIsFinishedByRecoveryAndWritesItsOutboxEventOnce() {
+        when(ledger.post(any())).thenReturn(new LedgerClient.LedgerEntryResponse(1L, false));
+        String sender = randomAccount();
+        String receiver = randomAccount();
+        stubAccounts(sender, receiver, "ACTIVE");
+        String id = transfers.transfer(request(sender, receiver, "30.00"), new Caller(null, null, null)).getId();
+        jdbc.update("UPDATE transactions SET status='SETTLING', final_status='COMPLETED', final_claimed_at=? WHERE id=?",
+                java.time.LocalDateTime.now().minusMinutes(2), id);
+
+        transfers.recoverFinalizationClaims();
+        transfers.recoverFinalizationClaims();
+
+        assertEquals(TransactionStatus.COMPLETED, transactions.findById(id).orElseThrow().getStatus());
+        assertTrue(transactions.findById(id).orElseThrow().getCompletedAt() != null);
+        assertEquals(1L, jdbc.queryForObject("SELECT COUNT(*) FROM transaction_outbox WHERE aggregate_id=? AND topic='transaction.completed'", Long.class, id));
+    }
+
+    @Test
+    void cleanResultForUnheldProcessingTransferThrowsForKafkaRetry() {
+        String id = unheldProcessingTransfer();
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class, () -> transfers.processCleanResult(id));
+    }
+
+    private String unheldProcessingTransfer() {
+        Transaction transaction = new Transaction();
+        transaction.setSenderAccountNumber(randomAccount());
+        transaction.setSenderUserId("unheld-user");
+        transaction.setReceiverAccountNumber(randomAccount());
+        transaction.setReferenceNumber(java.util.UUID.randomUUID().toString());
+        transaction.setType(TransactionType.TRANSFER);
+        transaction.setStatus(TransactionStatus.PROCESSING);
+        transaction.setAmount(new BigDecimal("10.00"));
+        return transactions.saveAndFlush(transaction).getId();
+    }
+
+    @Test
+    void recoveryAfterLedgerPostRetriesTheSameFinalKeyAndWritesOneEvent() {
+        when(ledger.post(any())).thenReturn(new LedgerClient.LedgerEntryResponse(1L, false));
+        String sender = randomAccount();
+        String receiver = randomAccount();
+        stubAccounts(sender, receiver, "ACTIVE");
+        String id = transfers.transfer(request(sender, receiver, "31.00"), new Caller(null, null, null)).getId();
+        jdbc.update("UPDATE transactions SET status='SETTLING', final_status='COMPLETED', final_claimed_at=? WHERE id=?",
+                java.time.LocalDateTime.now().minusMinutes(2), id);
+        LedgerEntryRequest alreadyPosted = new LedgerEntryRequest("TRANSFER_SETTLE", "tx-" + id + "-final", id,
+                "tx-" + id, "transaction-service", java.util.List.of(
+                new LedgerLine(null, "TRANSFER_IN_FLIGHT:NGN", "DEBIT", "31.00", "NGN"),
+                new LedgerLine(receiver, null, "CREDIT", "31.00", "NGN")));
+        ledger.post(alreadyPosted); // simulate the ledger commit before the service crashed
+        org.mockito.Mockito.clearInvocations(ledger);
+
+        transfers.recoverFinalizationClaims();
+
+        ArgumentCaptor<LedgerEntryRequest> retry = ArgumentCaptor.forClass(LedgerEntryRequest.class);
+        verify(ledger).post(retry.capture());
+        assertEquals(alreadyPosted.idempotencyKey(), retry.getValue().idempotencyKey());
+        assertEquals(TransactionStatus.COMPLETED, transactions.findById(id).orElseThrow().getStatus());
+        assertEquals(1L, jdbc.queryForObject("SELECT COUNT(*) FROM transaction_outbox WHERE aggregate_id=? AND topic='transaction.completed'", Long.class, id));
     }
 
     // ------------------------------------------------------------------ helpers

@@ -104,7 +104,7 @@ class AbandonedTransferTest {
         assertEquals(TransactionStatus.EXPIRED, statusOf(id));
         ArgumentCaptor<LedgerClient.LedgerEntryRequest> posted = ArgumentCaptor.forClass(LedgerClient.LedgerEntryRequest.class);
         verify(ledger, times(1)).post(posted.capture());
-        assertEquals("tx-" + id + "-release", posted.getValue().idempotencyKey());
+        assertEquals("tx-" + id + "-final", posted.getValue().idempotencyKey());
 
         // The code arrives late: it is refused, and nothing is released again.
         assertThrows(IllegalStateException.class, () -> transfers.verifyOTP(id, otp, CALLER));
@@ -127,7 +127,7 @@ class AbandonedTransferTest {
         assertEquals(TransactionStatus.COMPLETED, statusOf(id));
         ArgumentCaptor<LedgerClient.LedgerEntryRequest> posted = ArgumentCaptor.forClass(LedgerClient.LedgerEntryRequest.class);
         verify(ledger, times(1)).post(posted.capture());
-        assertEquals("tx-" + id + "-settle", posted.getValue().idempotencyKey());
+        assertEquals("tx-" + id + "-final", posted.getValue().idempotencyKey());
         assertThrows(IllegalStateException.class, () -> transfers.verifyOTP(id, otp, CALLER));
         verify(ledger, times(1)).post(any());
     }
@@ -214,6 +214,15 @@ class AbandonedTransferTest {
                 + Concurrently.count(outcomes, IllegalStateException.class), "the late code got one answer");
     }
 
+    @Test
+    void verificationResultForUnheldProcessingTransferThrowsForKafkaRetry() {
+        String id = processingTransfer();
+        jdbc.update("UPDATE transactions SET held_at = NULL WHERE id = ?", id);
+
+        assertThrows(IllegalStateException.class, () -> consumer.consumeVerificationRequired(Map.of(
+                "transactionId", id, "accountNumber", "1000000001", "reason", "review", "amount", "250.00")));
+    }
+
     // ------------------------------------------------------------------ helpers
 
     private String processingTransfer() {
@@ -226,6 +235,7 @@ class AbandonedTransferTest {
         transaction.setReferenceNumber("REF-ABANDON-" + UUID.randomUUID());
         transaction.setType(TransactionType.TRANSFER);
         transaction.setStatus(TransactionStatus.PROCESSING);
+        transaction.setHeldAt(LocalDateTime.now());
         transaction.setAmount(new BigDecimal("250.00"));
         return transactions.saveAndFlush(transaction).getId();
     }
@@ -251,7 +261,8 @@ class AbandonedTransferTest {
 
     /** Puts the transfer's creation far enough back that it is past the code's lifetime and the margin. */
     private void leaveItAbandoned(String id) {
-        jdbc.update("UPDATE transactions SET created_at = ? WHERE id = ?", LocalDateTime.now().minusHours(1), id);
+        LocalDateTime abandonedAt = LocalDateTime.now().minusHours(1);
+        jdbc.update("UPDATE transactions SET created_at = ?, verification_started_at = ? WHERE id = ?", abandonedAt, abandonedAt, id);
     }
 
     /** The code's five minutes are over. */

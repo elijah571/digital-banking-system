@@ -55,6 +55,11 @@ public class TransactionEventConsumer {
                         transactionId, transaction.getStatus());
                 return;
             }
+            if (transaction.getHeldAt() == null) {
+                throw new IllegalStateException("Verification result arrived before transfer hold: " + transactionId);
+            }
+
+            if (!transactionalService.claimPendingVerification(transactionId)) return;
 
             // Only a keyed hash is kept in Redis. The code itself goes once, to notification-service, on its own topic.
             String otp = otps.generate();
@@ -76,6 +81,7 @@ public class TransactionEventConsumer {
 
         } catch (Exception e) {
             log.error("Error handling verification required: {}", e.getMessage(), e);
+            throw new IllegalStateException("Failed to process transaction.verification.required event", e);
         }
     }
 
@@ -91,6 +97,7 @@ public class TransactionEventConsumer {
             transactionalService.processCleanResult(transactionId);
         } catch (Exception e) {
             log.error("Error processing fraud check result: {}", e.getMessage(), e);
+            throw new IllegalStateException("Failed to process fraud.check.clean event", e);
         }
     }
 }
