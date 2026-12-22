@@ -21,7 +21,7 @@ import java.util.UUID;
  *   <li><b>Same cost for every user.</b> A user that does not exist is compared against a dummy hash, so the answer's
  *       timing does not say whether the account exists.</li>
  *   <li><b>Fail closed.</b> If Redis is down, the exception propagates before any comparison.</li>
- *   <li><b>Audited.</b> Each verdict and each refusal writes one audit_log row. The password is never written anywhere.</li>
+ *   <li><b>Audited.</b> Each verdict and each refusal writes one auth_audit_log row. The password is never written anywhere.</li>
  * </ul>
  */
 @Service
@@ -73,7 +73,7 @@ public class PasswordCheckService {
     }
 
     private void audit(String actor, String userId, String action, String detail) {
-        jdbc.update("INSERT INTO audit_log (actor, action, entity_type, entity_id, details) "
+        jdbc.update("INSERT INTO auth_audit_log (actor, action, entity_type, entity_id, details) "
                 + "VALUES (?, ?, 'USER', ?, JSON_OBJECT('detail', ?))", actor, action, userId, detail);
     }
 }

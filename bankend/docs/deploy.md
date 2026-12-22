@@ -1,6 +1,6 @@
 # Deployment configuration
 
-Compose reads configuration from `bankend/.env`; never commit that file. Keep credentials in a deployment secrets manager in production. The checked-in `.env.example` is user-owned and is not changed by this phase.
+Compose reads configuration from `bankend/prod.env` when deployed with `--env-file`; never commit that file. Keep credentials in a deployment secrets manager in production.
 
 ## Bank payouts
 
@@ -33,7 +33,10 @@ The following variables are read by the Compose files. Required values have no p
 
 | Variable | Purpose |
 | --- | --- |
-| `MYSQL_ROOT_PASSWORD` | Local MySQL root credential. Use a managed database credential in production. |
+| `MYSQL_HOST`, `MYSQL_PORT`, `MYSQL_USER`, `MYSQL_PASSWORD`, `MYSQL_DATABASE` | Managed MySQL endpoint and shared database credentials. The shared user needs runtime DML and Flyway DDL privileges, including `TRIGGER`. |
+| `MYSQL_SSL_MODE` | MySQL Connector/J TLS mode; production defaults to `VERIFY_IDENTITY`. |
+| `KAFKA_BROKER`, `KAFKA_CA_CERT`, `KAFKA_ACCESS_CERT`, `KAFKA_ACCESS_KEY` | Managed Kafka bootstrap address and mutual-TLS credentials. |
+| `REDIS_URL`, `REDIS_SSL_ENABLED` | Managed Redis URI and TLS setting. Set the URI to `redis://default:<URL-encoded-password>@<host>:6379` (omit the `redis-cli --tls -u` wrapper); TLS is enabled by default. |
 | `JWT_SECRET` | User access-token signing and verification. |
 | `INTERNAL_JWT_SECRET` | Service-to-service token signing. |
 | `PIN_PEPPER` | Secret pepper for wallet PIN hashing. |
@@ -51,7 +54,7 @@ Money configuration also includes `CARD_DEPOSIT_MIN`, `WITHDRAWAL_MIN`, `WITHDRA
 
 ## Production Compose
 
-Run `docker compose -f compose.yaml -f compose.prod.yaml up -d` after providing the production configuration. The production override enables the `prod` Spring profile, suppresses the internal service host ports, and leaves only the API gateway published. The payment-service rejects a test key under `prod`; use the simulator until the Flutterwave live integration is explicitly enabled for production.
+Create an empty shared database in managed MySQL, provide the managed Kafka TLS credentials, and set `REDIS_URL` to the managed Redis connection URI. Then run `docker compose --env-file prod.env -f compose.yaml -f compose.prod.yaml up -d --build`. The MySQL app user needs privileges for each service's Flyway migrations. Bundled MySQL, Redis, and Kafka containers are opt-in profiles (`local-mysql`, `local-redis`, and `local-kafka`); normal production startup uses managed infrastructure. The production override enables the `prod` Spring profile, verifies MySQL server identity, suppresses internal service host ports, and leaves only the API gateway published. The payment-service rejects a test key under `prod`; use the simulator until a live payout integration is configured.
 
 For local Flutterwave sandbox development, set `PAYOUT_PROVIDER=flutterwave` with a test secret key (`FLWSECK_TEST-...`), the test webhook secret hash, and the default base URL. Start with bank listing and account resolution, then run one small transfer to a Flutterwave test account. Verify the payout through the API (`GET /api/v1/wallet/payouts/{id}`) and confirm the webhook is delivered to `/webhooks/flutterwave`. Because the gateway never routes `/webhooks/**`, expose payment-service (port 8085) with ngrok and set the public `https://<id>.ngrok-free.app/webhooks/flutterwave` URL and the matching secret hash in the Flutterwave dashboard; the ngrok URL changes per session and never belongs in source or Compose. Keep this separate from the throwaway simulator smoke test.
 

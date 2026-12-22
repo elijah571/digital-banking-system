@@ -137,7 +137,7 @@ public class PinOtpService {
     }
 
     private void audit(String actor, String userId, String action, String detail) {
-        jdbc.update("INSERT INTO audit_log (actor, action, entity_type, entity_id, details) "
+        jdbc.update("INSERT INTO wallet_audit_log (actor, action, entity_type, entity_id, details) "
                 + "VALUES (?, ?, 'PIN_OTP', ?, JSON_OBJECT('detail', ?))", actor, action, userId, detail);
     }
 

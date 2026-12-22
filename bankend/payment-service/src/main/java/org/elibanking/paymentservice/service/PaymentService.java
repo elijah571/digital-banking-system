@@ -114,14 +114,14 @@ public class PaymentService {
 
         log.info("Received Stripe webhook: {}", event.getType());
 
-        // A wallet deposit (wallet-plan 3.5) is recorded in the outbox. A failure throws, so Stripe retries the event.
+        // A wallet deposit (wallet-plan 3.5) is recorded in the payment_outbox. A failure throws, so Stripe retries the event.
         PaymentIntent depositIntent = depositIntentOf(event);
         if (depositIntent != null) {
             deposits.record(event, depositIntent, payload);
             return;
         }
 
-        // The legacy (non-wallet) payment path records the status change and the event in the outbox in one transaction, and the
+        // The legacy (non-wallet) payment path records the status change and the event in the payment_outbox in one transaction, and the
         // Stripe event id guards against a redelivery. A failure throws, so the webhook answers 500 and Stripe retries the event.
         switch (event.getType()) {
             case "payment_intent.succeeded" -> {

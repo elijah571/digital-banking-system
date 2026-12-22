@@ -167,11 +167,11 @@ class IdempotencyTest {
 
         // The first attempt saves the transfer, and then the ledger is down.
         assertThrows(FeignException.class, () -> transfers.transfer(key, request, INTERNAL));
-        String savedId = jdbc.queryForObject("SELECT transaction_id FROM idempotency_record WHERE idem_key = ?", String.class, key);
+        String savedId = jdbc.queryForObject("SELECT transaction_id FROM transaction_idempotency_record WHERE idem_key = ?", String.class, key);
         assertEquals(1, transactions.findBySenderAccountNumberOrderByCreatedAtDesc(sender).size());
 
         // The first attempt is gone (its lease ends), and the retry takes over.
-        jdbc.update("UPDATE idempotency_record SET lease_until = CURRENT_TIMESTAMP(6) - INTERVAL 1 MINUTE WHERE idem_key = ?", key);
+        jdbc.update("UPDATE transaction_idempotency_record SET lease_until = CURRENT_TIMESTAMP(6) - INTERVAL 1 MINUTE WHERE idem_key = ?", key);
         TransactionResponse resumed = transfers.transfer(key, request, INTERNAL);
 
         assertEquals(savedId, resumed.getId(), "the retry resumes the transfer the first attempt saved");

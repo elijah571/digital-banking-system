@@ -161,7 +161,7 @@ public class PinService {
     /** One audit row, in the same transaction as the change it records. The PIN is never written. */
     private void audit(String actor, String userId, String action, String detail) {
         // A failed write throws, and the operation fails with it: a change must not happen without its audit row.
-        jdbc.update("INSERT INTO audit_log (actor, action, entity_type, entity_id, details) "
+        jdbc.update("INSERT INTO wallet_audit_log (actor, action, entity_type, entity_id, details) "
                 + "VALUES (?, ?, 'PIN_CREDENTIAL', ?, JSON_OBJECT('detail', ?))", actor, action, userId, detail);
     }
 }

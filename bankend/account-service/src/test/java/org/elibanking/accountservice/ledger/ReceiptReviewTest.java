@@ -47,7 +47,7 @@ class ReceiptReviewTest {
         assertTrue(jdbc.queryForObject("SELECT JSON_EXTRACT(payload, '$.currency') FROM receipt_review"
                         + " WHERE provider_reference = ?", String.class, reference).contains("usd"),
                 "the whole receipt is kept");
-        assertEquals(1L, count("SELECT COUNT(*) FROM outbox WHERE event_type = 'ledger.receipt.quarantined'"
+        assertEquals(1L, count("SELECT COUNT(*) FROM account_outbox WHERE event_type = 'ledger.receipt.quarantined'"
                 + " AND JSON_UNQUOTE(JSON_EXTRACT(payload, '$.payload.providerReference')) = '" + reference + "'"));
         assertEquals(entriesBefore, count("SELECT COUNT(*) FROM journal_entry"), "nothing is posted to the ledger");
     }
@@ -61,7 +61,7 @@ class ReceiptReviewTest {
         assertFalse(receipts.quarantine("STRIPE", reference, null, "CURRENCY_MISMATCH", "USD", "10.00", payload));
 
         assertEquals(1L, count("SELECT COUNT(*) FROM receipt_review WHERE provider_reference = '" + reference + "'"));
-        assertEquals(1L, count("SELECT COUNT(*) FROM outbox WHERE event_type = 'ledger.receipt.quarantined'"
+        assertEquals(1L, count("SELECT COUNT(*) FROM account_outbox WHERE event_type = 'ledger.receipt.quarantined'"
                 + " AND aggregate_id = 'receipt:STRIPE:" + reference + "'"));
     }
 

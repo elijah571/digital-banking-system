@@ -103,8 +103,8 @@ class ReconciliationTest {
     void theJobWritesAnAuditRowAndAnOutboxAlertWhenTheLedgerIsWrong() {
         long wallet = wallet();
         fund(wallet, "10.00");
-        long auditBefore = count("SELECT COUNT(*) FROM audit_log WHERE action = 'LEDGER_RECONCILIATION_FAILED'");
-        long alertsBefore = count("SELECT COUNT(*) FROM outbox WHERE event_type = 'ledger.reconciliation.failed'");
+        long auditBefore = count("SELECT COUNT(*) FROM account_audit_log WHERE action = 'LEDGER_RECONCILIATION_FAILED'");
+        long alertsBefore = count("SELECT COUNT(*) FROM account_outbox WHERE event_type = 'ledger.reconciliation.failed'");
 
         jdbc.update("UPDATE ledger_account SET balance = balance + 1 WHERE id = ?", wallet);
         try {
@@ -112,9 +112,9 @@ class ReconciliationTest {
 
             assertFalse(report.clean());
             assertEquals(auditBefore + 1,
-                    count("SELECT COUNT(*) FROM audit_log WHERE action = 'LEDGER_RECONCILIATION_FAILED'"));
+                    count("SELECT COUNT(*) FROM account_audit_log WHERE action = 'LEDGER_RECONCILIATION_FAILED'"));
             assertEquals(alertsBefore + 1,
-                    count("SELECT COUNT(*) FROM outbox WHERE event_type = 'ledger.reconciliation.failed'"));
+                    count("SELECT COUNT(*) FROM account_outbox WHERE event_type = 'ledger.reconciliation.failed'"));
         } finally {
             jdbc.update("UPDATE ledger_account SET balance = balance - 1 WHERE id = ?", wallet);
         }

@@ -30,15 +30,15 @@ public class PayoutEventConsumer {
     private final ObjectMapper mapper;
     private final OutboundPayoutRepository payouts;
     private final PayoutProcessor processor;
-    private final OutboxWriter outbox;
+    private final OutboxWriter wallet_outbox;
 
     public PayoutEventConsumer(JdbcTemplate jdbc, ObjectMapper mapper, OutboundPayoutRepository payouts,
-                               PayoutProcessor processor, OutboxWriter outbox) {
+                               PayoutProcessor processor, OutboxWriter wallet_outbox) {
         this.jdbc = jdbc;
         this.mapper = mapper;
         this.payouts = payouts;
         this.processor = processor;
-        this.outbox = outbox;
+        this.wallet_outbox = wallet_outbox;
     }
 
     @KafkaListener(topics = {"payment.payout.success", "payment.payout.failed", "payment.payout.reversed",
@@ -59,7 +59,7 @@ public class PayoutEventConsumer {
             throw new IllegalArgumentException("payout event is missing its event id or payout key");
         }
         try {
-            jdbc.update("INSERT INTO processed_event (consumer, event_id) VALUES (?, ?)", CONSUMER, eventId);
+            jdbc.update("INSERT INTO wallet_processed_event (consumer, event_id) VALUES (?, ?)", CONSUMER, eventId);
         } catch (DuplicateKeyException duplicate) {
             log.info("payout event {} was already applied", eventId);
             return;
@@ -117,6 +117,6 @@ public class PayoutEventConsumer {
         envelope.put("occurredAt", Instant.now().toString());
         envelope.put("correlationId", RequestIdContext.current().orElse(null));
         envelope.put("payload", payload);
-        outbox.append(ALERT_TOPIC, payoutKey, payoutKey, envelope);
+        wallet_outbox.append(ALERT_TOPIC, payoutKey, payoutKey, envelope);
     }
 }

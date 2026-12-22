@@ -60,7 +60,7 @@ class DepositWebhookTest {
 
         assertEquals(1, outboxRows(deposit, "payment.intent.succeeded"), "the replay adds no second row");
         assertEquals(1, processedEvents(eventId), "the event id is recorded once");
-        String payload = jdbc.queryForObject("SELECT payload FROM outbox WHERE aggregate_id = ?", String.class, deposit);
+        String payload = jdbc.queryForObject("SELECT payload FROM payment_outbox WHERE aggregate_id = ?", String.class, deposit);
         // MySQL stores a JSON column with a space after ':' and ',', so compare the parsed fields, not the text.
         JsonNode body = new ObjectMapper().readTree(payload).get("payload");
         assertEquals("20000.00", body.get("amountReceived").asText());
@@ -75,7 +75,7 @@ class DepositWebhookTest {
         deliver(failed("evt_" + UUID.randomUUID(), deposit)).andExpect(status().isOk());
 
         assertEquals(1, outboxRows(deposit, "payment.intent.failed"));
-        String payload = jdbc.queryForObject("SELECT payload FROM outbox WHERE aggregate_id = ?", String.class, deposit);
+        String payload = jdbc.queryForObject("SELECT payload FROM payment_outbox WHERE aggregate_id = ?", String.class, deposit);
         assertTrue(payload.contains("Card declined"), payload);
     }
 
@@ -112,12 +112,12 @@ class DepositWebhookTest {
     /** How many times this Stripe event id is recorded. The table is shared by the tests in this class, so count by id. */
     private int processedEvents(String eventId) {
         return jdbc.queryForObject(
-                "SELECT COUNT(*) FROM processed_event WHERE consumer = 'stripe-webhook' AND event_id = ?",
+                "SELECT COUNT(*) FROM payment_processed_event WHERE consumer = 'stripe-webhook' AND event_id = ?",
                 Integer.class, eventId);
     }
 
     private int outboxRows(String deposit, String topic) {
-        return jdbc.queryForObject("SELECT COUNT(*) FROM outbox WHERE aggregate_id = ? AND topic = ?",
+        return jdbc.queryForObject("SELECT COUNT(*) FROM payment_outbox WHERE aggregate_id = ? AND topic = ?",
                 Integer.class, deposit, topic);
     }
 

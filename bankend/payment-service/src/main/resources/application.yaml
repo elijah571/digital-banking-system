@@ -6,12 +6,13 @@ spring:
     import: optional:file:../.env[.properties]
 
   datasource:
-    url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3306}/payment_db?createDatabaseIfNotExist=${MYSQL_CREATE_DB:true}&useSSL=${MYSQL_USE_SSL:false}&allowPublicKeyRetrieval=true&serverTimezone=UTC
+    url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3306}/${MYSQL_DATABASE:payment_db}?createDatabaseIfNotExist=${MYSQL_CREATE_DB:true}&sslMode=${MYSQL_SSL_MODE:DISABLED}&serverTimezone=UTC
     username: ${MYSQL_USER:root}
     password: ${MYSQL_PASSWORD:root}
     driver-class-name: com.mysql.cj.jdbc.Driver
 
   flyway:
+    table: payment_flyway_schema_history
     # Databases created by Hibernate before Flyway existed have tables but no history table:
     # mark them as version 1 (= V1__baseline_schema.sql) instead of failing.
     baseline-on-migrate: true

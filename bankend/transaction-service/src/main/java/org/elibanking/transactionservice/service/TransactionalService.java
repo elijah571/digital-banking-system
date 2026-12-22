@@ -61,7 +61,7 @@ public class TransactionalService {
     private final TransactionRepository transactionRepository;
     private final AccountService accountService;
     private final LedgerClient ledger;
-    private final OutboxWriter outbox;
+    private final OutboxWriter transaction_outbox;
     private final JdbcTemplate jdbc;
     private final TransactionTemplate tx;
     private final RedisTemplate<String, String> redisTemplate;
@@ -118,7 +118,7 @@ public class TransactionalService {
             initiated.put("receiverAccountNumber", saved.getReceiverAccountNumber());
             initiated.put("amount", saved.getAmount());
             initiated.put("description", saved.getDescription());
-            outbox.append(TRANSACTION_INITIATED_TOPIC, saved.getId(), saved.getId(),
+            transaction_outbox.append(TRANSACTION_INITIATED_TOPIC, saved.getId(), saved.getId(),
                     KafkaEventEnvelope.wrap(TRANSACTION_INITIATED_TOPIC, initiated, RequestIdContext.current().orElse(null)));
             return saved;
         });
@@ -449,7 +449,7 @@ public class TransactionalService {
         refundEvent.put("reason", reason);
 
         updateStatus(transaction, endState, () -> {
-            outbox.append(TRANSACTION_REFUNDED_TOPIC, transaction.getId(), transaction.getId(),
+            transaction_outbox.append(TRANSACTION_REFUNDED_TOPIC, transaction.getId(), transaction.getId(),
                     KafkaEventEnvelope.wrap(TRANSACTION_REFUNDED_TOPIC, refundEvent,
                             RequestIdContext.current().orElse(null)));
             if (endState == TransactionStatus.FLAGGED) {
@@ -458,7 +458,7 @@ public class TransactionalService {
                 fraudEvent.put("userId", transaction.getSenderUserId());
                 fraudEvent.put("accountNumber", transaction.getSenderAccountNumber());
                 fraudEvent.put("reason", reason);
-                outbox.append(FRAUD_DETECTED_TOPIC, transaction.getId(), transaction.getId(),
+                transaction_outbox.append(FRAUD_DETECTED_TOPIC, transaction.getId(), transaction.getId(),
                         KafkaEventEnvelope.wrap(FRAUD_DETECTED_TOPIC, fraudEvent,
                                 RequestIdContext.current().orElse(null)));
             }
@@ -467,7 +467,7 @@ public class TransactionalService {
     }
 
     private void blockAccountAndCompensate(Transaction transaction, String reason) {
-        log.warn("fraud.detected will be published from the transaction outbox - account: {} blocked",
+        log.warn("fraud.detected will be published from the transaction transaction_outbox - account: {} blocked",
                 transaction.getSenderAccountNumber());
 
         compensateTransaction(transaction, reason);
@@ -495,7 +495,7 @@ public class TransactionalService {
         completed.put("receiverAccountNumber", completeEvent.getReceiverAccountNumber());
         completed.put("amount", completeEvent.getAmount());
         completed.put("description", completeEvent.getDescription());
-        updateStatus(transaction, TransactionStatus.COMPLETED, () -> outbox.append(
+        updateStatus(transaction, TransactionStatus.COMPLETED, () -> transaction_outbox.append(
                 TRANSACTION_COMPLETED_TOPIC, transaction.getId(), transaction.getId(),
                 KafkaEventEnvelope.wrap(TRANSACTION_COMPLETED_TOPIC, completed,
                         RequestIdContext.current().orElse(null))));
@@ -519,7 +519,7 @@ public class TransactionalService {
 
     /** The verification event changes the transaction and audit row atomically in transaction_db. */
     public void markPendingVerification(Transaction transaction, Map<String, Object> otpEvent) {
-        updateStatus(transaction, TransactionStatus.PENDING_VERIFICATION, () -> outbox.append(
+        updateStatus(transaction, TransactionStatus.PENDING_VERIFICATION, () -> transaction_outbox.append(
                 OtpTopicConfig.NOTIFICATION_OTP_TOPIC, transaction.getId(), transaction.getId(),
                 KafkaEventEnvelope.wrap(OtpTopicConfig.NOTIFICATION_OTP_TOPIC, otpEvent,
                         RequestIdContext.current().orElse(null))));
@@ -541,7 +541,7 @@ public class TransactionalService {
     }
 
     private void auditStatus(Transaction transaction, TransactionStatus previous, TransactionStatus next) {
-        jdbc.update("INSERT INTO audit_log (actor, action, entity_type, entity_id, correlation_id, details) " +
+        jdbc.update("INSERT INTO transaction_audit_log (actor, action, entity_type, entity_id, correlation_id, details) " +
                         "VALUES (?, 'TRANSACTION_STATUS_CHANGED', 'transaction', ?, ?, JSON_OBJECT('from', ?, 'to', ?))",
                 transaction.getSenderUserId() == null ? "transaction-service" : transaction.getSenderUserId(),
                 transaction.getId(), RequestIdContext.current().orElse(null),

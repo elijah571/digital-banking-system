@@ -21,7 +21,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * Records a legacy (non-wallet) Stripe payment event. The payment status update and the outbox row commit in one transaction, and
+ * Records a legacy (non-wallet) Stripe payment event. The payment status update and the payment_outbox row commit in one transaction, and
  * the Stripe event id is marked processed in the same unit so a redelivery changes nothing. A failure throws, so the webhook
  * answers 500 and Stripe retries. This mirrors {@link DepositEvents}; it is a separate bean so {@code @Transactional} applies when
  * {@link org.elibanking.paymentservice.service.PaymentService} delegates to it (a self-call would bypass the proxy).
@@ -32,7 +32,7 @@ import java.util.Map;
 public class PaymentEvents {
 
     /**
-     * The legacy payment path's own processed_event namespace, so a Stripe redelivery is recorded once. It is distinct from the
+     * The legacy payment path's own payment_processed_event namespace, so a Stripe redelivery is recorded once. It is distinct from the
      * deposit path's "stripe-webhook" namespace: the two never handle the same event (a deposit intent carries a depositId and is
      * routed away before reaching here), and a separate namespace keeps each path's dedup rows cleanly its own.
      */
@@ -41,7 +41,7 @@ public class PaymentEvents {
     static final String FAILED_TOPIC = "payment.failed";
 
     private final JdbcTemplate jdbc;
-    private final OutboxWriter outbox;
+    private final OutboxWriter payment_outbox;
     private final PaymentRepository paymentRepository;
     private final AccountClient accountClient;
 
@@ -98,12 +98,12 @@ public class PaymentEvents {
     }
 
     /**
-     * Records the Stripe event id in processed_event. Returns true if it was already there, so the caller stops without
+     * Records the Stripe event id in payment_processed_event. Returns true if it was already there, so the caller stops without
      * re-publishing. A database error throws, so the transaction rolls back and Stripe retries.
      */
     private boolean alreadyProcessed(Event event) {
         try {
-            jdbc.update("INSERT INTO processed_event (consumer, event_id) VALUES (?, ?)", CONSUMER, event.getId());
+            jdbc.update("INSERT INTO payment_processed_event (consumer, event_id) VALUES (?, ?)", CONSUMER, event.getId());
             return false;
         } catch (DuplicateKeyException alreadyProcessed) {
             log.info("Stripe event {} was already recorded; nothing to do", event.getId());
@@ -113,7 +113,7 @@ public class PaymentEvents {
         }
     }
 
-    /** Writes the payment event to the transactional outbox, keyed and aggregated by the payment id; the relay publishes it. */
+    /** Writes the payment event to the transactional payment_outbox, keyed and aggregated by the payment id; the relay publishes it. */
     private void appendToOutbox(String topic, String eventId, String paymentId, Map<String, Object> payload) {
         Map<String, Object> envelope = new LinkedHashMap<>();
         envelope.put("eventId", eventId);
@@ -122,7 +122,7 @@ public class PaymentEvents {
         envelope.put("occurredAt", Instant.now().toString());
         envelope.put("payload", payload);
         try {
-            outbox.append(topic, paymentId, paymentId, envelope);
+            payment_outbox.append(topic, paymentId, paymentId, envelope);
         } catch (RuntimeException e) {
             throw new WebhookNotRecordedException(eventId, e);
         }

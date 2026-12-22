@@ -70,8 +70,8 @@ class DepositOutboxRelayTest {
 
         verify(kafka, org.mockito.Mockito.times(1)).send(argThat((ProducerRecord<String, Object> record) ->
                 "payment.intent.succeeded".equals(record.topic()) && deposit.equals(record.key())));
-        assertNotNull(jdbc.queryForObject("SELECT sent_at FROM outbox WHERE aggregate_id = ?", java.sql.Timestamp.class, deposit));
-        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM outbox WHERE aggregate_id = ?", Integer.class, deposit));
+        assertNotNull(jdbc.queryForObject("SELECT sent_at FROM payment_outbox WHERE aggregate_id = ?", java.sql.Timestamp.class, deposit));
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM payment_outbox WHERE aggregate_id = ?", Integer.class, deposit));
     }
 
     @SuppressWarnings({"unchecked", "rawtypes"})

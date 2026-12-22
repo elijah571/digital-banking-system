@@ -38,7 +38,7 @@ public class FlutterwaveWebhookService {
     static final String REVERSED_TOPIC = "payment.payout.reversed";
 
     private final JdbcTemplate jdbc;
-    private final OutboxWriter outbox;
+    private final OutboxWriter payment_outbox;
     private final ObjectMapper mapper;
     @Value("${payout.flutterwave.webhook-secret:}")
     private String webhookSecret;
@@ -85,7 +85,7 @@ public class FlutterwaveWebhookService {
         }
         String eventId = "transfer.completed:" + reference + ":" + statusRaw.toLowerCase(Locale.ROOT);
         try {
-            jdbc.update("INSERT INTO processed_event (consumer, event_id) VALUES (?, ?)", CONSUMER, eventId);
+            jdbc.update("INSERT INTO payment_processed_event (consumer, event_id) VALUES (?, ?)", CONSUMER, eventId);
         } catch (DuplicateKeyException duplicate) {
             log.info("Flutterwave event {} was already recorded", eventId);
             return;
@@ -106,7 +106,7 @@ public class FlutterwaveWebhookService {
         envelope.put("occurredAt", Instant.now().toString());
         envelope.put("payload", payload);
         try {
-            outbox.append(topic, payoutKey, payoutKey, envelope);
+            payment_outbox.append(topic, payoutKey, payoutKey, envelope);
         } catch (RuntimeException failure) {
             throw new WebhookNotRecordedException(eventId, failure);
         }

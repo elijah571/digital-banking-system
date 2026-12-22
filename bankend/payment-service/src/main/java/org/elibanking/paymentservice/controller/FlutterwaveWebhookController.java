@@ -8,7 +8,7 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Public Flutterwave webhook endpoint. It acknowledges only after the event is durably recorded in the outbox (wallet-plan 9.6). */
+/** Public Flutterwave webhook endpoint. It acknowledges only after the event is durably recorded in the payment_outbox (wallet-plan 9.6). */
 @RestController
 @RequestMapping("/webhooks/flutterwave")
 public class FlutterwaveWebhookController {

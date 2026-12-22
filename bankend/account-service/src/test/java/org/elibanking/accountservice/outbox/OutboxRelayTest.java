@@ -32,7 +32,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class OutboxRelayTest {
 
     @Autowired
-    OutboxWriter outbox;
+    OutboxWriter account_outbox;
 
     @Autowired
     OutboxRelay relay;
@@ -53,7 +53,7 @@ class OutboxRelayTest {
 
         try (KafkaConsumer<String, String> consumer = consumer()) {
             consumer.subscribe(List.of(topic));
-            String eventId = tx.execute(status -> outbox.append(topic, "TEST_EVENT", aggregate, null, "{\"n\":1}"));
+            String eventId = tx.execute(status -> account_outbox.append(topic, "TEST_EVENT", aggregate, null, "{\"n\":1}"));
 
             // The scheduled relay may publish the row before this call. Either way it must go out exactly once.
             relay.publishPending(100);
@@ -66,7 +66,7 @@ class OutboxRelayTest {
             assertEquals(aggregate, delivered.getFirst().key());
 
             assertEquals(0L, jdbc.queryForObject(
-                    "SELECT COUNT(*) FROM outbox WHERE aggregate_id = ? AND sent_at IS NULL", Long.class, aggregate));
+                    "SELECT COUNT(*) FROM account_outbox WHERE aggregate_id = ? AND sent_at IS NULL", Long.class, aggregate));
         }
     }
 
@@ -78,8 +78,8 @@ class OutboxRelayTest {
         try (KafkaConsumer<String, String> consumer = consumer()) {
             consumer.subscribe(List.of(topic));
             tx.executeWithoutResult(status -> {
-                outbox.append(topic, "TEST_EVENT", aggregate, null, "{\"n\":1}");
-                outbox.append(topic, "TEST_EVENT", aggregate, null, "{\"n\":2}");
+                account_outbox.append(topic, "TEST_EVENT", aggregate, null, "{\"n\":1}");
+                account_outbox.append(topic, "TEST_EVENT", aggregate, null, "{\"n\":2}");
             });
 
             relay.publishPending(1);
@@ -89,7 +89,7 @@ class OutboxRelayTest {
             List<ConsumerRecord<String, String>> delivered = pollFor(consumer, aggregate, 2);
             assertEquals(2, delivered.size(), "two events, each delivered once");
             assertEquals(0L, jdbc.queryForObject(
-                    "SELECT COUNT(*) FROM outbox WHERE aggregate_id = ? AND sent_at IS NULL", Long.class, aggregate));
+                    "SELECT COUNT(*) FROM account_outbox WHERE aggregate_id = ? AND sent_at IS NULL", Long.class, aggregate));
         }
     }
 
@@ -106,7 +106,7 @@ class OutboxRelayTest {
             consumer.subscribe(List.of(topic));
             tx.executeWithoutResult(status -> {
                 for (int i = 0; i < events; i++) {
-                    outbox.append(topic, "TEST_EVENT", aggregate, null, "{\"n\":" + i + "}");
+                    account_outbox.append(topic, "TEST_EVENT", aggregate, null, "{\"n\":" + i + "}");
                 }
             });
 
@@ -138,7 +138,7 @@ class OutboxRelayTest {
             assertEquals(events, delivered.stream().map(ConsumerRecord::value).distinct().count(),
                     "no envelope was delivered twice");
             assertEquals(0L, jdbc.queryForObject(
-                    "SELECT COUNT(*) FROM outbox WHERE aggregate_id = ? AND sent_at IS NULL", Long.class, aggregate));
+                    "SELECT COUNT(*) FROM account_outbox WHERE aggregate_id = ? AND sent_at IS NULL", Long.class, aggregate));
         }
     }
 

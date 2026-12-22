@@ -1,7 +1,7 @@
 -- V4: idempotency records for POST /api/v1/transactions (wallet-plan 3.6). Expand only: a new table, nothing existing changes.
 -- transaction_id is written in the same local transaction that saves the transfer, so a retry after a crash finds the transfer
 -- its first attempt made, and never makes a second one.
-CREATE TABLE idempotency_record (
+CREATE TABLE transaction_idempotency_record (
   id              BIGINT       NOT NULL AUTO_INCREMENT,
   scope           VARCHAR(255) NOT NULL,                    -- user id (or "internal") plus the route
   idem_key        VARCHAR(255) NOT NULL,

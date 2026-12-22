@@ -22,15 +22,15 @@ public class PayoutDispatchService {
     private final JdbcTemplate jdbc;
     private final ObjectMapper mapper;
     private final PayoutProvider provider;
-    private final OutboxWriter outbox;
+    private final OutboxWriter payment_outbox;
     private final TransactionTemplate tx;
 
     public PayoutDispatchService(JdbcTemplate jdbc, ObjectMapper mapper, PayoutProvider provider,
-                                 OutboxWriter outbox, TransactionTemplate tx) {
+                                 OutboxWriter payment_outbox, TransactionTemplate tx) {
         this.jdbc = jdbc;
         this.mapper = mapper;
         this.provider = provider;
-        this.outbox = outbox;
+        this.payment_outbox = payment_outbox;
         this.tx = tx;
     }
 
@@ -62,7 +62,7 @@ public class PayoutDispatchService {
         payload.put("preferredProvider", p.path("provider").asText("flutterwave"));
         tx.executeWithoutResult(s -> {
             try {
-                jdbc.update("INSERT INTO processed_event (consumer,event_id) VALUES ('payment-payout-dispatch',?)", eventId);
+                jdbc.update("INSERT INTO payment_processed_event (consumer,event_id) VALUES ('payment-payout-dispatch',?)", eventId);
             } catch (DuplicateKeyException duplicate) {
                 return;
             }
@@ -213,7 +213,7 @@ public class PayoutDispatchService {
         event.put("version", 1);
         event.put("occurredAt", Instant.now().toString());
         event.put("payload", payload);
-        outbox.append(topic, key, key, event);
+        payment_outbox.append(topic, key, key, event);
     }
 
     private static String safeReason(Exception e) {

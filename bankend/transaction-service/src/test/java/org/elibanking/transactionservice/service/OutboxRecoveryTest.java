@@ -40,7 +40,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * The outbox and the hold (wallet-plan 3.8, slice 3c.4): the row and its event commit before the hold, the relay publishes the event
+ * The transaction_outbox and the hold (wallet-plan 3.8, slice 3c.4): the row and its event commit before the hold, the relay publishes the event
  * only once the transfer is held, a crash before the hold is completed by recovery exactly once, and a refused hold is never published.
  * The scheduled jobs are off in this context; the test calls the relay and the recovery itself.
  */
@@ -75,7 +75,7 @@ class OutboxRecoveryTest {
         AtomicInteger outboxRowsAtTheHold = new AtomicInteger(-1);
         when(ledger.post(any())).thenAnswer(invocation -> {
             LedgerEntryRequest request = invocation.getArgument(0);
-            outboxRowsAtTheHold.set(count("SELECT COUNT(*) FROM outbox WHERE aggregate_id = ?", request.correlationId()));
+            outboxRowsAtTheHold.set(count("SELECT COUNT(*) FROM transaction_outbox WHERE aggregate_id = ?", request.correlationId()));
             return new LedgerClient.LedgerEntryResponse(1L, false);
         });
 
@@ -137,7 +137,7 @@ class OutboxRecoveryTest {
     }
 
     private long sent(String transactionId) {
-        Long n = jdbc.queryForObject("SELECT COUNT(*) FROM outbox WHERE aggregate_id = ? AND sent_at IS NOT NULL",
+        Long n = jdbc.queryForObject("SELECT COUNT(*) FROM transaction_outbox WHERE aggregate_id = ? AND sent_at IS NOT NULL",
                 Long.class, transactionId);
         return n == null ? -1 : n;
     }
@@ -157,7 +157,7 @@ class OutboxRecoveryTest {
         request.setReceiverAccountNumber(receiver);
         request.setAmount(new BigDecimal(amount));
         request.setType(TransactionType.TRANSFER);
-        request.setDescription("outbox test");
+        request.setDescription("transaction_outbox test");
         return request;
     }
 

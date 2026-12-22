@@ -40,7 +40,7 @@ class InternalTokenConfig {
                 new JwtClaimValidator<List<String>>(JwtClaimNames.AUD,
                         aud -> aud != null && aud.contains(audience)),
                 new JwtClaimValidator<String>("role", "SERVICE"::equals),
-                // The subject is the audit actor (wallet-plan 3.9); audit_log.actor is VARCHAR(100).
+                // The subject is the audit actor (wallet-plan 3.9); auth_audit_log.actor is VARCHAR(100).
                 new JwtClaimValidator<String>(JwtClaimNames.SUB,
                         sub -> sub != null && !sub.isBlank() && sub.length() <= 100)));
         return decoder;

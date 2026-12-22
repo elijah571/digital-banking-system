@@ -6,7 +6,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 /**
- * Runs the outbox relay on a schedule. The switch is read on each run, not when the bean is created: a test context that turns it
+ * Runs the wallet_outbox relay on a schedule. The switch is read on each run, not when the bean is created: a test context that turns it
  * off must never publish to the broker it did not start (the dev broker is localhost:9092). Tests call the relay themselves.
  */
 @Component

@@ -63,7 +63,7 @@ flowchart LR
     Wallet --> Kafka
     Kafka --> Fraud[Fraud detection service]
     Kafka --> Notify[Notification service]
-    Auth --> MySQL[(MySQL per-service schemas)]
+    Auth --> MySQL[(Managed MySQL shared database)]
     Account --> MySQL
     Tx --> MySQL
     Wallet --> MySQL
@@ -74,7 +74,7 @@ flowchart LR
     Wallet --> Redis
 ```
 
-The diagram is a logical view. Each service owns its persistence schema and migrations; services communicate through HTTP for synchronous decisions and Kafka events for asynchronous work. The checked-in local Kafka configuration is a single broker and should not be treated as a highly available production cluster.
+The diagram is a logical view. Services share one production MySQL database but use distinct table names and Flyway history tables. Services communicate through HTTP for synchronous decisions and Kafka events for asynchronous work. The checked-in local Kafka configuration is a single broker and should not be treated as a highly available production cluster.
 
 | Component | Responsibility |
 |---|---|

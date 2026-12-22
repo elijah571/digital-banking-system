@@ -94,7 +94,7 @@ public class AdminAuditController {
         java.sql.Timestamp cutoff = before == null ? null : java.sql.Timestamp.from(before.occurredAt());
         Long beforeId = before == null ? null : before.id();
         return jdbc.query("SELECT id, occurred_at, actor, action, entity_type, entity_id, correlation_id, " +
-                        "CAST(details AS CHAR) details FROM audit_log WHERE (? IS NULL OR occurred_at < ? " +
+                        "CAST(details AS CHAR) details FROM wallet_audit_log WHERE (? IS NULL OR occurred_at < ? " +
                         "OR (occurred_at = ? AND id < ?)) ORDER BY occurred_at DESC, id DESC LIMIT 100",
                 (rs, n) -> new AuditEntry(rs.getLong("id"), rs.getTimestamp("occurred_at").toInstant(),
                         rs.getString("actor"), rs.getString("action"), rs.getString("entity_type"),

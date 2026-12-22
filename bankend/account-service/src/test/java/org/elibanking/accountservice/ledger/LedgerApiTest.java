@@ -191,7 +191,7 @@ class LedgerApiTest {
         assertEquals(requestId, first.requestId(), "the response echoes X-Request-Id");
 
         Map<String, Object> row = jdbc.queryForMap(
-                "SELECT actor, action, correlation_id FROM audit_log WHERE entity_type = 'JOURNAL_ENTRY' AND entity_id = ?",
+                "SELECT actor, action, correlation_id FROM account_audit_log WHERE entity_type = 'JOURNAL_ENTRY' AND entity_id = ?",
                 String.valueOf(entryId));
         assertEquals("transaction-service", row.get("actor"), "the actor is the service token's subject");
         assertEquals("LEDGER_ENTRY_POSTED", row.get("action"));
@@ -216,7 +216,7 @@ class LedgerApiTest {
         Map<String, Object> row = jdbc.queryForMap("""
                 SELECT action, actor, correlation_id,
                        JSON_UNQUOTE(JSON_EXTRACT(details, '$.reverses')) AS reverses
-                FROM audit_log WHERE entity_type = 'JOURNAL_ENTRY' AND entity_id = ?
+                FROM account_audit_log WHERE entity_type = 'JOURNAL_ENTRY' AND entity_id = ?
                 """, String.valueOf(entryId(reversal.body())));
         assertEquals("LEDGER_ENTRY_REVERSED", row.get("action"));
         assertEquals("transaction-service", row.get("actor"));
@@ -234,7 +234,7 @@ class LedgerApiTest {
         assertEquals(201, generated.status());
         assertNotNull(generated.requestId(), "a generated X-Request-Id is returned");
         assertEquals(generated.requestId(), jdbc.queryForObject(
-                "SELECT correlation_id FROM audit_log WHERE entity_type = 'JOURNAL_ENTRY' AND entity_id = ?",
+                "SELECT correlation_id FROM account_audit_log WHERE entity_type = 'JOURNAL_ENTRY' AND entity_id = ?",
                 String.class, String.valueOf(entryId(generated.body()))), "the audit row carries the generated id");
 
         Response rejected = post("/internal/v1/ledger/entries",
@@ -260,7 +260,7 @@ class LedgerApiTest {
 
     private long auditRowsFor(long entryId) {
         return jdbc.queryForObject(
-                "SELECT COUNT(*) FROM audit_log WHERE entity_type = 'JOURNAL_ENTRY' AND entity_id = ?",
+                "SELECT COUNT(*) FROM account_audit_log WHERE entity_type = 'JOURNAL_ENTRY' AND entity_id = ?",
                 Long.class, String.valueOf(entryId));
     }
 

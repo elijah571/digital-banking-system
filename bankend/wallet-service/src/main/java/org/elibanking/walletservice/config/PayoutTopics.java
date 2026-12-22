@@ -5,7 +5,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.kafka.config.TopicBuilder;
 
-/** Creates the wallet payout outbox topics before payout events are published. */
+/** Creates the wallet payout topics before payout events are published. */
 @Configuration
 public class PayoutTopics {
     @Bean NewTopic payoutRequestedTopic() { return topic("payout.requested"); }

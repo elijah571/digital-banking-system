@@ -61,7 +61,7 @@ public class UserAdminService {
             }
         }
         if (previousRole != user.getRole() || previousEnabled != user.isEnabled()) {
-            jdbc.update("INSERT INTO audit_log (actor, action, entity_type, entity_id, details) "
+            jdbc.update("INSERT INTO auth_audit_log (actor, action, entity_type, entity_id, details) "
                             + "VALUES (?, 'ADMIN_USER_ACCESS_UPDATED', 'USER', ?, "
                             + "JSON_OBJECT('previousRole', ?, 'role', ?, 'previousEnabled', ?, 'enabled', ?))",
                     adminId, id, previousRole.name(), user.getRole().name(), previousEnabled, user.isEnabled());

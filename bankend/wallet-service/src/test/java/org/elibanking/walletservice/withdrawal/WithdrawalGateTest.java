@@ -217,7 +217,7 @@ class WithdrawalGateTest {
     }
 
     private int approvalEvents(long id) {
-        return jdbc.queryForObject("SELECT COUNT(*) FROM outbox WHERE message_key = ? AND topic = 'wallet.payout.approval-required'",
+        return jdbc.queryForObject("SELECT COUNT(*) FROM wallet_outbox WHERE message_key = ? AND topic = 'wallet.payout.approval-required'",
                 Integer.class, "out-" + id);
     }
 

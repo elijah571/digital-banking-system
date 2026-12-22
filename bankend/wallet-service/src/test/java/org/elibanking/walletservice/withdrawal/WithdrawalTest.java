@@ -386,12 +386,12 @@ class WithdrawalTest {
     }
 
     private int auditRows(long payoutId, String action) {
-        return jdbc.queryForObject("SELECT COUNT(*) FROM audit_log WHERE entity_type = 'outbound_payout' AND entity_id = ?"
+        return jdbc.queryForObject("SELECT COUNT(*) FROM wallet_audit_log WHERE entity_type = 'outbound_payout' AND entity_id = ?"
                 + " AND action = ?", Integer.class, String.valueOf(payoutId), action);
     }
 
     private int payoutEvents(long payoutId, String topic) {
-        return jdbc.queryForObject("SELECT COUNT(*) FROM outbox WHERE message_key = ? AND topic = ?",
+        return jdbc.queryForObject("SELECT COUNT(*) FROM wallet_outbox WHERE message_key = ? AND topic = ?",
                 Integer.class, "out-" + payoutId, topic);
     }
 

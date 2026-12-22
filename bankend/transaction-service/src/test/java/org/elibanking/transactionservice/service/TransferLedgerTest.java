@@ -109,9 +109,9 @@ class TransferLedgerTest {
         String id = transfers.transfer(request(sender, receiver, "100.00"), new Caller(null, null, null)).getId();
         transfers.processCleanResult(id);
 
-        assertEquals(2, jdbc.queryForObject("SELECT COUNT(*) FROM audit_log WHERE entity_id = ? " +
+        assertEquals(2, jdbc.queryForObject("SELECT COUNT(*) FROM transaction_audit_log WHERE entity_id = ? " +
                 "AND action = 'TRANSACTION_STATUS_CHANGED'", Integer.class, id));
-        assertEquals(2, jdbc.queryForObject("SELECT COUNT(*) FROM outbox WHERE aggregate_id = ? " +
+        assertEquals(2, jdbc.queryForObject("SELECT COUNT(*) FROM transaction_outbox WHERE aggregate_id = ? " +
                 "AND topic IN ('transaction.initiated', 'transaction.completed')", Integer.class, id));
         assertEquals("COMPLETED", transactions.findById(id).orElseThrow().getStatus().name());
     }

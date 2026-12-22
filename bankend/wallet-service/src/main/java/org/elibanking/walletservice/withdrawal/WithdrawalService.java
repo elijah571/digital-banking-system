@@ -83,7 +83,7 @@ public class WithdrawalService {
     private final BigDecimal max;
     private final BigDecimal dailyMax;
     private final BigDecimal fee;
-    private final OutboxWriter outbox;
+    private final OutboxWriter wallet_outbox;
     private final FraudClient fraudClient;
     private final BigDecimal approvalThreshold;
     private final String payoutProvider;
@@ -91,10 +91,10 @@ public class WithdrawalService {
     public WithdrawalService(OutboundPayoutRepository payouts, IdempotencyService idempotency, AccountServiceClient accounts,
                              NameEnquiryService enquiries, PinService pins, PayoutTransitions transitions, TransactionTemplate tx,
                              JdbcTemplate jdbc, ObjectMapper mapper, String ownBankCode, BigDecimal min, BigDecimal max,
-                             BigDecimal dailyMax, BigDecimal fee, OutboxWriter outbox, FraudClient fraudClient,
+                             BigDecimal dailyMax, BigDecimal fee, OutboxWriter wallet_outbox, FraudClient fraudClient,
                              BigDecimal approvalThreshold) {
         this(payouts, idempotency, accounts, enquiries, pins, transitions, tx, jdbc, mapper, ownBankCode, min, max,
-                dailyMax, fee, outbox, fraudClient, approvalThreshold, "simulator");
+                dailyMax, fee, wallet_outbox, fraudClient, approvalThreshold, "simulator");
     }
 
     @Autowired
@@ -105,10 +105,10 @@ public class WithdrawalService {
                              @Value("${wallet.withdrawals.min}") BigDecimal min,
                              @Value("${wallet.withdrawals.max}") BigDecimal max,
                              @Value("${wallet.withdrawals.daily-max}") BigDecimal dailyMax,
-                             @Value("${wallet.outbound-fee}") BigDecimal fee, OutboxWriter outbox, FraudClient fraudClient,
+                             @Value("${wallet.outbound-fee}") BigDecimal fee, OutboxWriter wallet_outbox, FraudClient fraudClient,
                              @Value("${wallet.withdrawals.approval-threshold}") BigDecimal approvalThreshold,
                              @Value("${payout.provider:simulator}") String payoutProvider) {
-        this.outbox = outbox;
+        this.wallet_outbox = wallet_outbox;
         this.fraudClient = fraudClient;
         this.approvalThreshold = approvalThreshold;
         this.payoutProvider = payoutProvider;
@@ -414,7 +414,7 @@ public class WithdrawalService {
                 prepareExternalDispatch(current);
             } else {
                 transitions.move(current, PayoutState.PENDING_APPROVAL, reason);
-                outbox.append("wallet.payout.approval-required", key, key, event("wallet.payout.approval-required", Map.of(
+                wallet_outbox.append("wallet.payout.approval-required", key, key, event("wallet.payout.approval-required", Map.of(
                         "payoutId", id,
                         "amount", current.getAmount().toPlainString(),
                         "reason", reason)));
@@ -461,7 +461,7 @@ public class WithdrawalService {
             payout.setNextRetryAt(null);
             payout.setFailureReason(null);
             transitions.move(payout, PayoutState.PENDING_PROVIDER, "rerouted by " + operator.userId());
-            jdbc.update("INSERT INTO audit_log (actor, action, entity_type, entity_id, details) VALUES (?, 'PAYOUT_REROUTED', 'outbound_payout', ?, JSON_OBJECT('provider', ?))",
+            jdbc.update("INSERT INTO wallet_audit_log (actor, action, entity_type, entity_id, details) VALUES (?, 'PAYOUT_REROUTED', 'outbound_payout', ?, JSON_OBJECT('provider', ?))",
                     operator.userId(), String.valueOf(id), provider.toLowerCase(java.util.Locale.ROOT));
         });
     }
@@ -478,7 +478,7 @@ public class WithdrawalService {
             }
             release(payout);
             transitions.move(payout, PayoutState.FAILED, "cancelled by " + operator.userId() + ": " + reason);
-            jdbc.update("INSERT INTO audit_log (actor, action, entity_type, entity_id, details) VALUES (?, 'PAYOUT_CANCELLED_AND_REFUNDED', 'outbound_payout', ?, JSON_OBJECT('reason', ?))",
+            jdbc.update("INSERT INTO wallet_audit_log (actor, action, entity_type, entity_id, details) VALUES (?, 'PAYOUT_CANCELLED_AND_REFUNDED', 'outbound_payout', ?, JSON_OBJECT('reason', ?))",
                     operator.userId(), String.valueOf(id), reason);
         });
     }

@@ -1,8 +1,8 @@
--- 3c.4 (wallet-plan 3.8, section 4): transaction-service's outbox, and the moment a transfer's amount is held.
+-- 3c.4 (wallet-plan 3.8, section 4): transaction-service's transaction_outbox, and the moment a transfer's amount is held.
 -- Expand-only. Transfers that exist before this migration went through the old path, which moved the money without the
 -- ledger, so they are marked as held: the recovery job must never hold them again.
 
-CREATE TABLE outbox (
+CREATE TABLE transaction_outbox (
   id           BIGINT       NOT NULL AUTO_INCREMENT,
   aggregate_id VARCHAR(255) NOT NULL,
   topic        VARCHAR(100) NOT NULL,

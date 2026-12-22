@@ -88,7 +88,7 @@ class DepositControllerTest {
         assertEquals("pi_test_open", jdbc.queryForObject(
                 "SELECT payment_intent_id FROM deposit WHERE id = ?", String.class, depositId));
         assertEquals(1, jdbc.queryForObject(
-                "SELECT COUNT(*) FROM audit_log WHERE entity_type = 'deposit' AND entity_id = ? AND action = 'DEPOSIT_REQUESTED'",
+                "SELECT COUNT(*) FROM wallet_audit_log WHERE entity_type = 'deposit' AND entity_id = ? AND action = 'DEPOSIT_REQUESTED'",
                 Integer.class, depositId));
         verify(payments).createIntent(depositId, "20000.00", "NGN");
     }

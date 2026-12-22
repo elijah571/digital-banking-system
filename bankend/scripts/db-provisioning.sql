@@ -1,4 +1,8 @@
 -- Least-privilege MySQL provisioning for production (audit finding #7).
+-- OBSOLETE for the current shared-schema production configuration. Do not run
+-- this script for the current deployment: it provisions separate databases and
+-- users. Provision MYSQL_DATABASE and a migration-capable MYSQL_USER in the
+-- managed database provider instead. This remains as a reference for older installs.
 --
 -- In dev/Compose the services connect as root and auto-create their schema
 -- (createDatabaseIfNotExist=true). In PRODUCTION that is inappropriate: each
@@ -9,7 +13,7 @@
 -- How to use (run once as an admin user against the production MySQL):
 --   mysql -h <host> -u <admin> -p < db-provisioning.sql
 -- then set, per service, MYSQL_USER / MYSQL_PASSWORD to the matching
--- credentials below and MYSQL_CREATE_DB=false, MYSQL_USE_SSL=true.
+-- credentials below and MYSQL_CREATE_DB=false, MYSQL_SSL_MODE=VERIFY_IDENTITY.
 --
 -- Replace every 'CHANGE_ME_*' password before running. Do NOT commit real
 -- passwords; inject them from your secret store.

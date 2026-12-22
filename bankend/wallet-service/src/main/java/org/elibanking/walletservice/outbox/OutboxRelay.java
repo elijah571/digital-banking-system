@@ -14,7 +14,7 @@ import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Publishes outbox events in order (wallet-plan 3.8). Rows are locked with SKIP LOCKED, so two relays never send the same row. A
+ * Publishes wallet_outbox events in order (wallet-plan 3.8). Rows are locked with SKIP LOCKED, so two relays never send the same row. A
  * row that fails stays unsent, and the batch stops there, so the order holds. Delivery is at least once: consumers deduplicate by
  * the event id.
  */
@@ -43,7 +43,7 @@ public class OutboxRelay {
     /** Publishes the unsent events in one batch. Returns how many were sent. */
     public int publishPending() {
         List<Map<String, Object>> rows = jdbc.queryForList(
-                "SELECT id, topic, message_key, payload FROM outbox WHERE sent_at IS NULL "
+                "SELECT id, topic, message_key, payload FROM wallet_outbox WHERE sent_at IS NULL "
                         + "ORDER BY id LIMIT ? FOR UPDATE SKIP LOCKED", BATCH);
         int sent = 0;
         for (Map<String, Object> row : rows) {
@@ -54,7 +54,7 @@ public class OutboxRelay {
                 KafkaEventHeaders.apply((Map<?, ?>) event,
                         (name, value) -> record.headers().add(name, value));
                 kafka.send(record).get(10, TimeUnit.SECONDS);
-                jdbc.update("UPDATE outbox SET sent_at = NOW(6) WHERE id = ?", row.get("id"));
+                jdbc.update("UPDATE wallet_outbox SET sent_at = NOW(6) WHERE id = ?", row.get("id"));
                 sent++;
             } catch (Exception e) {
                 log.warn("Outbox row {} not sent, will retry: {}", row.get("id"), e.getClass().getSimpleName());

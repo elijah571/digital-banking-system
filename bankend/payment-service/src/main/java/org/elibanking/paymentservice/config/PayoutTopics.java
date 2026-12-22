@@ -5,7 +5,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.kafka.config.TopicBuilder;
 
-/** Provision payout command and lifecycle topics before listeners/outbox relays use them. */
+/** Provision payout command and lifecycle topics before listeners and outbox relays use them. */
 @Configuration
 public class PayoutTopics {
     @Bean NewTopic payoutRequestedTopic() { return topic("payout.requested"); }

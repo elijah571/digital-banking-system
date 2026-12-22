@@ -179,14 +179,14 @@ class InternalAuthTest {
         mvc.perform(check(wallet(), user, PASSWORD)).andExpect(status().isTooManyRequests());
 
         Integer rows = jdbc.queryForObject(
-                "SELECT COUNT(*) FROM audit_log WHERE entity_type = 'USER' AND entity_id = ?", Integer.class, user);
+                "SELECT COUNT(*) FROM auth_audit_log WHERE entity_type = 'USER' AND entity_id = ?", Integer.class, user);
         Integer refused = jdbc.queryForObject(
-                "SELECT COUNT(*) FROM audit_log WHERE entity_id = ? AND action = 'PASSWORD_CHECK_LIMITED'",
+                "SELECT COUNT(*) FROM auth_audit_log WHERE entity_id = ? AND action = 'PASSWORD_CHECK_LIMITED'",
                 Integer.class, user);
         assertEquals(6, rows, "five verdicts and one refusal, one row each");
         assertEquals(1, refused);
         Integer rejected = jdbc.queryForObject(
-                "SELECT COUNT(*) FROM audit_log WHERE entity_id = ? AND action = 'PASSWORD_REJECTED'", Integer.class, user);
+                "SELECT COUNT(*) FROM auth_audit_log WHERE entity_id = ? AND action = 'PASSWORD_REJECTED'", Integer.class, user);
         assertEquals(1, rejected);
     }
 

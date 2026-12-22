@@ -239,12 +239,12 @@ class AbandonedTransferTest {
     }
 
     private long outboxCount(String topic, String aggregateId) {
-        return jdbc.queryForObject("SELECT COUNT(*) FROM outbox WHERE topic = ? AND aggregate_id = ?",
+        return jdbc.queryForObject("SELECT COUNT(*) FROM transaction_outbox WHERE topic = ? AND aggregate_id = ?",
                 Long.class, topic, aggregateId);
     }
 
     private JsonNode latestOutboxEvent(String topic, String aggregateId) {
-        String payload = jdbc.queryForObject("SELECT payload FROM outbox WHERE topic = ? AND aggregate_id = ? ORDER BY id DESC LIMIT 1",
+        String payload = jdbc.queryForObject("SELECT payload FROM transaction_outbox WHERE topic = ? AND aggregate_id = ? ORDER BY id DESC LIMIT 1",
                 String.class, topic, aggregateId);
         return mapper.readTree(payload);
     }

@@ -79,7 +79,7 @@ class DepositSettlementTest {
 
     @BeforeEach
     void theLedgerAccepts() {
-        jdbc.update("DELETE FROM outbox");
+        jdbc.update("DELETE FROM wallet_outbox");
         when(accounts.postEntry(anyString(), anyString(), anyString(), anyString(), anyList()))
                 .thenReturn(new PostResult(1L, false));
     }
@@ -257,7 +257,7 @@ class DepositSettlementTest {
         verify(kafka, times(1)).send(argThat((ProducerRecord<String, Object> record) ->
                 "wallet.deposit.completed".equals(record.topic()) && deposit.getId().equals(record.key())));
         assertNotNull(jdbc.queryForObject(
-                "SELECT sent_at FROM outbox WHERE aggregate_id = ? AND topic = 'wallet.deposit.completed'",
+                "SELECT sent_at FROM wallet_outbox WHERE aggregate_id = ? AND topic = 'wallet.deposit.completed'",
                 java.sql.Timestamp.class, deposit.getId()));
     }
 
@@ -304,17 +304,17 @@ class DepositSettlementTest {
     }
 
     private int processedEvents(String eventId) {
-        return jdbc.queryForObject("SELECT COUNT(*) FROM processed_event WHERE consumer = 'wallet-deposit' AND event_id = ?",
+        return jdbc.queryForObject("SELECT COUNT(*) FROM wallet_processed_event WHERE consumer = 'wallet-deposit' AND event_id = ?",
                 Integer.class, eventId);
     }
 
     private int outboxRows(String depositId, String topic) {
-        return jdbc.queryForObject("SELECT COUNT(*) FROM outbox WHERE aggregate_id = ? AND topic = ?",
+        return jdbc.queryForObject("SELECT COUNT(*) FROM wallet_outbox WHERE aggregate_id = ? AND topic = ?",
                 Integer.class, depositId, topic);
     }
 
     private int auditRows(String depositId, String action) {
-        return jdbc.queryForObject("SELECT COUNT(*) FROM audit_log WHERE entity_type = 'deposit' AND entity_id = ? AND action = ?",
+        return jdbc.queryForObject("SELECT COUNT(*) FROM wallet_audit_log WHERE entity_type = 'deposit' AND entity_id = ? AND action = ?",
                 Integer.class, depositId, action);
     }
 

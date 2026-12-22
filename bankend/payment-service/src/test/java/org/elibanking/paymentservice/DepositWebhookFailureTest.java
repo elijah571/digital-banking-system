@@ -21,7 +21,7 @@ import static org.springframework.http.MediaType.APPLICATION_JSON;
 
 /**
  * A deposit event that cannot be recorded is not swallowed: the webhook answers 500 over HTTP, so Stripe retries it, and the
- * failed attempt leaves no processed-event row and no outbox row (wallet-plan 3.5, 3.8).
+ * failed attempt leaves no processed-event row and no payment_outbox row (wallet-plan 3.5, 3.8).
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
         "auth.jwt-secret=" + UserTokens.SECRET,
@@ -38,12 +38,12 @@ class DepositWebhookFailureTest {
     JdbcTemplate jdbc;
 
     @MockitoBean
-    OutboxWriter outbox;
+    OutboxWriter payment_outbox;
 
     @Test
     void aRecordingFailureAnswersFiveHundredAndRecordsNothing() throws Exception {
-        doThrow(new IllegalStateException("outbox is unavailable"))
-                .when(outbox).append(anyString(), anyString(), anyString(), any());
+        doThrow(new IllegalStateException("payment_outbox is unavailable"))
+                .when(payment_outbox).append(anyString(), anyString(), anyString(), any());
         String eventId = "evt_" + UUID.randomUUID();
         String deposit = "dep-" + UUID.randomUUID();
         String event = "{\"id\":\"" + eventId + "\",\"object\":\"event\",\"api_version\":\"" + DepositWebhookTest.API_VERSION
@@ -61,10 +61,10 @@ class DepositWebhookFailureTest {
 
         assertEquals(500, status, "Stripe must see a 500 so it retries the event");
         assertEquals(0, jdbc.queryForObject(
-                "SELECT COUNT(*) FROM processed_event WHERE consumer = 'stripe-webhook' AND event_id = ?",
+                "SELECT COUNT(*) FROM payment_processed_event WHERE consumer = 'stripe-webhook' AND event_id = ?",
                 Integer.class, eventId), "the failed attempt rolls back its processed-event row");
         assertEquals(0, jdbc.queryForObject(
-                "SELECT COUNT(*) FROM outbox WHERE aggregate_id = ?", Integer.class, deposit),
-                "the failed attempt leaves no outbox row");
+                "SELECT COUNT(*) FROM payment_outbox WHERE aggregate_id = ?", Integer.class, deposit),
+                "the failed attempt leaves no payment_outbox row");
     }
 }
