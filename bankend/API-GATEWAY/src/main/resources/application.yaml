@@ -148,6 +148,20 @@ spring:
               predicates:
                 - Path=/api/v1/webhooks/monnify
                 - Method=POST
+              filters:
+                - name: RequestSize   # the short form "RequestSize=..." is ignored
+                  args:
+                    maxSize: 256KB
+            # Payout results from Flutterwave. payment-service checks the verif-hash header against FLUTTERWAVE_WEBHOOK_SECRET.
+            - id: payment-service-flutterwave-webhook
+              uri: ${PAYMENT_SERVICE_URL:http://localhost:8085}
+              predicates:
+                - Path=/webhooks/flutterwave
+                - Method=POST
+              filters:
+                - name: RequestSize   # the short form "RequestSize=..." is ignored
+                  args:
+                    maxSize: 256KB
 
             # OpenAPI specs of each service, exposed through the gateway for the combined Swagger UI
             - id: auth-service-docs

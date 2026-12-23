@@ -34,6 +34,7 @@ import java.util.Queue;
 import java.util.concurrent.ConcurrentLinkedQueue;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -57,7 +58,7 @@ class AdminRoutesTest {
     private static final HttpServer UPSTREAM = startUpstream();
 
     record Upstream(String method, String path, String query, String authorization, String userId, String userRole,
-                    String idempotencyKey, String requestId) {
+                    String idempotencyKey, String requestId, String verifHash, String body) {
     }
 
     record Response(int status, String body, String requestId) {
@@ -124,6 +125,50 @@ class AdminRoutesTest {
         Upstream seen = RECEIVED.poll();
         assertEquals("POST", seen.method());
         assertEquals(MONNIFY_WEBHOOK, seen.path());
+    }
+
+    /** Flutterwave has no login. payment-service checks verif-hash, so the header and the body must arrive unchanged (PAY-1). */
+    @Test
+    void theFlutterwaveWebhookIsPublicAndArrivesUnchanged() {
+        String event = "{\"event\":\"transfer.completed\", \"data\":{\"reference\":\"out-000000000042\",\"status\":\"SUCCESSFUL\"} }";
+        assertEquals(200, webhook("/webhooks/flutterwave", event, "verif-hash", "the-secret-hash", "X-User-Id", "admin-1").status());
+        Upstream seen = RECEIVED.poll();
+        assertEquals("POST", seen.method());
+        assertEquals("/webhooks/flutterwave", seen.path());
+        assertEquals("the-secret-hash", seen.verifHash());
+        assertEquals(event, seen.body());
+        assertNull(seen.userId(), "a caller cannot set a user id");
+    }
+
+    @Test
+    void onlyTheExactWebhookIsOpen() {
+        assertEquals(401, call(HttpMethod.GET, "/webhooks/flutterwave", null).status());
+        for (String path : List.of("/webhooks", "/webhooks/other", "/webhooks/flutterwave/more", "/internal/v1/payouts", "/webhooks/flutterwave/../../internal/v1/payouts")) {
+            int status = webhook(path, "{}").status();
+            assertTrue(status == 401 || status == 404 || status == 400, path + " " + status);
+        }
+        assertTrue(RECEIVED.isEmpty(), "nothing else reaches a service");
+    }
+
+    @Test
+    void aWebhookThatSaysItIsTooLargeIsRefused() throws Exception {
+        try (var http = java.net.http.HttpClient.newHttpClient()) {   // this client sends Content-Length
+            var request = java.net.http.HttpRequest.newBuilder(java.net.URI.create("http://localhost:" + port + "/webhooks/flutterwave"))
+                    .POST(java.net.http.HttpRequest.BodyPublishers.ofString("x".repeat(300 * 1024))).build();
+            assertEquals(413, http.send(request, java.net.http.HttpResponse.BodyHandlers.discarding()).statusCode());
+        }
+        assertTrue(RECEIVED.isEmpty(), "nothing else reaches a service");
+    }
+
+    private Response webhook(String path, String body, String... headers) {
+        ResponseEntity<String> entity = client.post().uri(path).contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                .headers(h -> {
+                    for (int i = 0; i < headers.length; i += 2) {
+                        h.set(headers[i], headers[i + 1]);
+                    }
+                })
+                .body(body).retrieve().onStatus(HttpStatusCode::isError, (req, res) -> { }).toEntity(String.class);
+        return new Response(entity.getStatusCode().value(), entity.getBody(), null);
     }
 
     @Test
@@ -286,7 +331,8 @@ class AdminRoutesTest {
     private static void record(HttpExchange exchange) throws IOException {
         RECEIVED.add(new Upstream(exchange.getRequestMethod(), exchange.getRequestURI().getPath(),
                 exchange.getRequestURI().getRawQuery(), header(exchange, "Authorization"), header(exchange, "X-User-Id"),
-                header(exchange, "X-User-Role"), header(exchange, "Idempotency-Key"), header(exchange, "X-Request-Id")));
+                header(exchange, "X-User-Role"), header(exchange, "Idempotency-Key"), header(exchange, "X-Request-Id"),
+                header(exchange, "verif-hash"), new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8)));
         byte[] body = "{\"upstream\":true}".getBytes(StandardCharsets.UTF_8);
         exchange.getResponseHeaders().set("Content-Type", "application/json");
         exchange.sendResponseHeaders(200, body.length);

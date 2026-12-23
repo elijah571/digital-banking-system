@@ -11,6 +11,7 @@ spring:
     password: ${MYSQL_PASSWORD:${AUTH_DB_PASSWORD:}}
 
   flyway:
+    connect-retries: 5   # MySQL can be slow while everything starts: wait 1, 2, 4, 8 and 16 seconds, then give up
     table: auth_flyway_schema_history
     # Databases created by Hibernate before Flyway existed have tables but no history table:
     # mark them as version 1 (= V1__baseline_schema.sql) instead of failing.
