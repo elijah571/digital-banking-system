@@ -66,6 +66,12 @@ public class PayoutDispatchService {
             } catch (DuplicateKeyException duplicate) {
                 return;
             }
+            if (p.path("recovery").asBoolean(false)) {
+                // The wallet asks again because it heard nothing. When the payout is here already, in any state, nothing changes.
+                jdbc.update("INSERT IGNORE INTO payout_dispatch (payout_key,event_id,request_payload,active_provider,state) VALUES (?,?,?,?,'PENDING_PROVIDER')",
+                        key, eventId, mapper.writeValueAsString(payload), p.path("provider").asText("flutterwave"));
+                return;
+            }
             jdbc.update("INSERT INTO payout_dispatch (payout_key,event_id,request_payload,active_provider,state) VALUES (?,?,?,?,'PENDING_PROVIDER') "
                             + "ON DUPLICATE KEY UPDATE request_payload=IF(state='REQUIRES_MANUAL_REVIEW',VALUES(request_payload),request_payload), "
                             + "event_id=IF(state='REQUIRES_MANUAL_REVIEW',VALUES(event_id),event_id), "

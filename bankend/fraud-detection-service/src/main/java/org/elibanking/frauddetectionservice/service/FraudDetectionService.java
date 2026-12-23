@@ -1,5 +1,6 @@
 package org.elibanking.frauddetectionservice.service;
 
+import org.elibanking.common.web.Mask;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.elibanking.frauddetectionservice.client.AccountServiceClient;
@@ -60,7 +61,7 @@ public class FraudDetectionService {
 
     private FraudCheckResult decide(String transactionId, String accountNumber, BigDecimal amount) {
         BigDecimal balance = accountServiceClient.getBalance(accountNumber);
-        log.info("Checking transaction: {} account: {} amount: {} balance: {}", transactionId, accountNumber, amount, balance);
+        log.info("Checking transaction: {} account: {}", transactionId, Mask.account(accountNumber));
 
         boolean velocityExceeded = isOverVelocity(accountNumber, countOnce(transactionId, accountNumber));
         String average = velocityExceeded ? null : redisTemplate.opsForValue().get(averageKey(accountNumber));
@@ -87,7 +88,7 @@ public class FraudDetectionService {
         event.put("reason", verdict.getReason());
         String topic;
         if (verdict.isFraud()) {
-            log.info("Suspicious activity detected - account: {} reason: {} - requesting OTP verification", accountNumber, verdict.getReason());
+            log.info("Suspicious activity detected - account: {} reason: {} - requesting OTP verification", Mask.account(accountNumber), verdict.getReason());
             topic = VERIFICATION_REQUIRED_TOPIC;
             event.put("accountNumber", accountNumber);
             event.put("amount", amount);
@@ -143,7 +144,7 @@ public class FraudDetectionService {
     public FraudCheckResult checkWithdrawal(String accountNumber, BigDecimal amount) {
         BigDecimal balance = accountServiceClient.getBalance(accountNumber);
         FraudCheckResult result = performFraudChecks(accountNumber, amount, balance);
-        log.info("Payout fraud check - account: {} amount: {} fraud: {}", accountNumber, amount, result.isFraud());
+        log.info("Payout fraud check - account: {} fraud: {}", Mask.account(accountNumber), result.isFraud());
         return result;
     }
 
@@ -194,7 +195,7 @@ public class FraudDetectionService {
     }
 
     private boolean isOverVelocity(String accountNumber, Long count) {
-        log.info("Velocity check - account: {} count: {}/{}", accountNumber, count, maxTransactionPerMinute);
+        log.info("Velocity check - account: {} count: {}/{}", Mask.account(accountNumber), count, maxTransactionPerMinute);
         return count != null && count > maxTransactionPerMinute;
     }
 
@@ -204,9 +205,7 @@ public class FraudDetectionService {
             return false;
         }
         BigDecimal threshold = new BigDecimal(average).multiply(suspiciousAmountMultiplier);
-        log.info("Amount check - amount: {} threshold: {} suspicious: {}",
-                amount, threshold, amount.compareTo(threshold) > 0
-        );
+        log.info("Amount check - suspicious: {}", amount.compareTo(threshold) > 0);
         return amount.compareTo(threshold) > 0;
     }
 
@@ -231,9 +230,7 @@ public class FraudDetectionService {
         // Calculate max allowed based on percentage (e.g., senderBalance * 0.90)
         BigDecimal maxAllowed = senderBalance.multiply(maxBalancePercentage);
 
-        log.info("Balance check - amount: {} maxAllowed: {} suspicious: {}",
-                amount, maxAllowed, amount.compareTo(maxAllowed) > 0
-        );
+        log.info("Balance check - suspicious: {}", amount.compareTo(maxAllowed) > 0);   // the limit would show the balance
         return amount.compareTo(maxAllowed) > 0;
     }
 }

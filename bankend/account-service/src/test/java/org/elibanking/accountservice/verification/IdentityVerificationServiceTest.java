@@ -62,6 +62,13 @@ class IdentityVerificationServiceTest {
     }
 
     @Test
+    void staffCannotApproveTheirOwnIdentity() {
+        Caller self = new Caller(caller.userId(), "me@example.test", "ADMIN");
+        org.junit.jupiter.api.Assertions.assertThrows(org.elibanking.accountservice.exception.AccountAccessDeniedException.class,
+                () -> verificationService.review(self, caller.userId(), "IDENTITY", true, null));
+    }
+
+    @Test
     void aReviewOfAnUnknownCustomerIsNotFound() {
         Caller admin = new Caller("admin-1", "admin@example.test", "ADMIN");
         org.junit.jupiter.api.Assertions.assertThrows(org.elibanking.accountservice.exception.AccountNotFoundException.class,

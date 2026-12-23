@@ -62,12 +62,18 @@ public class PayoutTransitions {
         audit(payout, from, to, reason);
         appendEvent(payout, from, to, reason);
         if (to == PayoutState.PENDING_PROVIDER) {
-            appendDispatchRequest(payout);
+            appendDispatchRequest(payout, false);
         }
     }
 
+    /** Sends the provider request again, in case the first one was lost. payment-service ignores it when it has the payout already. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void requestDispatchAgain(OutboundPayout payout) {
+        appendDispatchRequest(payout, true);
+    }
+
     /** The provider request is durable in the same transaction as the ledger hold and payout state. */
-    private void appendDispatchRequest(OutboundPayout payout) {
+    private void appendDispatchRequest(OutboundPayout payout, boolean recovery) {
         Map<String, Object> envelope = new LinkedHashMap<>();
         envelope.put("eventId", UUID.randomUUID().toString());
         envelope.put("type", "payout.requested");
@@ -82,6 +88,7 @@ public class PayoutTransitions {
         body.put("destinationAccountName", payout.getDestinationAccountName());
         body.put("narration", payout.getNarration());
         body.put("idempotencyKey", payout.ledgerKey());
+        if (recovery) body.put("recovery", true);
         body.put("provider", payout.getActiveProvider() == null ? payoutProvider : payout.getActiveProvider());
         envelope.put("payload", body);
         wallet_outbox.append("payout.requested", payout.ledgerKey(), payout.ledgerKey(), envelope);

@@ -433,7 +433,7 @@ public class WithdrawalService {
     /** An admin approves a payout that is waiting. The requester cannot approve their own (maker-checker, wallet-plan 8.3). */
     public WithdrawalResponse approve(Caller approver, long id) {
         requireAdmin(approver);
-        if (withdrawal(id).getUserId().equals(approver.userId())) {
+        if (anyPayout(id).getUserId().equals(approver.userId())) {
             throw new RequestRefusedException(HttpStatus.FORBIDDEN, "The requester cannot approve their own withdrawal");
         }
         tx.executeWithoutResult(status -> {
@@ -442,7 +442,7 @@ public class WithdrawalService {
             transitions.move(payout, PayoutState.APPROVED, "approved by " + approver.userId());
             prepareExternalDispatch(payout);
         });
-        return respond(withdrawal(id));
+        return respond(anyPayout(id));
     }
 
     private void prepareExternalDispatch(OutboundPayout payout) {
@@ -452,7 +452,8 @@ public class WithdrawalService {
         }
     }
 
-    public void rerouteForOperations(Caller operator, long id, String provider) {
+    /** Only {@link PayoutOperations} calls this: it asks the providers first. */
+    void rerouteForOperations(Caller operator, long id, String provider) {
         requirePermission(operator, org.elibanking.common.security.AdminRbac.PAYOUTS_APPROVE);
         if (!"flutterwave".equalsIgnoreCase(payoutProvider)) {
             throw new RequestRefusedException(HttpStatus.SERVICE_UNAVAILABLE, "Multi-rail payout routing is not enabled");
@@ -476,7 +477,8 @@ public class WithdrawalService {
         });
     }
 
-    public void cancelForOperations(Caller operator, long id, String reason) {
+    /** Only {@link PayoutOperations} calls this: it asks the providers first. */
+    void cancelForOperations(Caller operator, long id, String reason) {
         requirePermission(operator, org.elibanking.common.security.AdminRbac.PAYOUTS_APPROVE);
         if (reason == null || reason.isBlank() || reason.length() > 500) {
             throw new RequestRefusedException(HttpStatus.BAD_REQUEST, "A cancellation reason of at most 500 characters is required");
@@ -506,7 +508,7 @@ public class WithdrawalService {
         tx.executeWithoutResult(status -> { OutboundPayout p = awaitingApproval(id); p.setReleasePending(true);
             transitions.move(p, PayoutState.REJECTED, "rejected by " + approver.userId() + ": " + reason); });
         finishRelease(id);
-        return respond(withdrawal(id));
+        return respond(anyPayout(id));
     }
 
     /** The user cancels their own payout while it is waiting. Its money is released. Another user's payout is 404. */
@@ -584,6 +586,11 @@ public class WithdrawalService {
 
     private static void refusePendingRelease(OutboundPayout payout) {
         if (payout.isReleasePending()) throw new RequestRefusedException(HttpStatus.CONFLICT, "Payout release is pending");
+    }
+
+    /** A withdrawal or a transfer to another bank: staff decide on both. */
+    private OutboundPayout anyPayout(long id) {
+        return payouts.findById(id).orElseThrow(() -> new RequestRefusedException(HttpStatus.NOT_FOUND, "Payout not found"));
     }
 
     private OutboundPayout withdrawal(long id) {

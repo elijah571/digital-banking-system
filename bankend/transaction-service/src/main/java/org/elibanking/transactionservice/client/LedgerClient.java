@@ -1,6 +1,8 @@
 package org.elibanking.transactionservice.client;
 
 import org.springframework.cloud.openfeign.FeignClient;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 
@@ -15,6 +17,10 @@ public interface LedgerClient {
 
     @PostMapping("/internal/v1/ledger/entries")
     LedgerEntryResponse post(@RequestBody LedgerEntryRequest request);
+
+    /** The entry under this key, or a 404 when nothing was posted. */
+    @GetMapping("/internal/v1/ledger/entries/by-key/{key}")
+    Object entryByKey(@PathVariable("key") String key);
 
     record LedgerEntryRequest(String type, String idempotencyKey, String reference, String correlationId,
                               String createdBy, List<LedgerLine> lines) {

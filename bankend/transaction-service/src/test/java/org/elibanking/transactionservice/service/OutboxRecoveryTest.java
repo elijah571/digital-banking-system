@@ -35,6 +35,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -130,7 +131,54 @@ class OutboxRecoveryTest {
         assertEquals(0L, sent(id), "a transfer that was not held is never published");
     }
 
+    /** The ledger took the hold, and the service stopped before it saved that. Then the sender was blocked. */
+    @Test
+    void aTransferThatTheLedgerHoldsIsNotFailedWhenItsSenderIsBlocked() {
+        String id = crashedTransfer();
+
+        transfers.holdStuckTransfers();   // the ledger mock answers entryByKey: the hold is there
+
+        Transaction row = transactions.findById(id).orElseThrow();
+        assertEquals(TransactionStatus.PROCESSING, row.getStatus(), "FAILED here would leave the money in flight for good");
+        assertNotNull(row.getHeldAt());
+    }
+
+    @Test
+    void aTransferThatWasNeverHeldFailsWhenItsSenderIsBlocked() {
+        String id = crashedTransfer();
+        when(ledger.entryByKey("tx-" + id + "-hold")).thenThrow(FeignException.errorStatus("LedgerClient#entryByKey", failure(503, "{}")));
+        transfers.holdStuckTransfers();
+        assertEquals(TransactionStatus.PROCESSING, transactions.findById(id).orElseThrow().getStatus(), "no answer: decide later");
+
+        doThrow(FeignException.errorStatus("LedgerClient#entryByKey", failure(404, "{}"))).when(ledger).entryByKey("tx-" + id + "-hold");
+        transfers.holdStuckTransfers();
+        assertEquals(TransactionStatus.FAILED, transactions.findById(id).orElseThrow().getStatus());
+    }
+
+    /** A 401 says nothing about the hold: an earlier try may have held it. */
+    @Test
+    void aRefusedLoginDoesNotFailTheTransfer() {
+        String sender = randomAccount();
+        String receiver = randomAccount();
+        stubAccounts(sender, receiver, "ACTIVE");
+        when(ledger.post(any())).thenThrow(FeignException.errorStatus("LedgerClient#post", failure(401, "{}")));
+        assertThrows(FeignException.class, () -> transfers.transfer(request(sender, receiver, "100.00"), new Caller(null, null, null)));
+        assertEquals(TransactionStatus.PROCESSING, transactions.findBySenderAccountNumberOrderByCreatedAtDesc(sender).get(0).getStatus());
+    }
+
     // ------------------------------------------------------------------ helpers
+
+    private String crashedTransfer() {
+        String sender = randomAccount();
+        String receiver = randomAccount();
+        stubAccounts(sender, receiver, "ACTIVE");
+        when(ledger.post(any())).thenThrow(new IllegalStateException("the process died"));
+        assertThrows(IllegalStateException.class, () -> transfers.transfer(request(sender, receiver, "100.00"), new Caller(null, null, null)));
+        String id = transactions.findBySenderAccountNumberOrderByCreatedAtDesc(sender).get(0).getId();
+        jdbc.update("UPDATE transactions SET created_at = created_at - INTERVAL 10 MINUTE WHERE id = ?", id);
+        stubAccounts(sender, receiver, "BLOCKED");
+        return id;
+    }
 
     private int count(String sql, String argument) {
         Long n = jdbc.queryForObject(sql, Long.class, argument);

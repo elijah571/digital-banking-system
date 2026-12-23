@@ -4,6 +4,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.elibanking.common.web.RequestIdContext;
 import org.elibanking.walletservice.outbox.OutboxWriter;
 import org.elibanking.walletservice.payout.OutboundPayoutRepository;
+import org.elibanking.walletservice.payout.OutboundPayoutStateMachine;
 import org.elibanking.walletservice.payout.OutboundPayout;
 import org.elibanking.walletservice.payout.PayoutState;
 import org.springframework.dao.DuplicateKeyException;
@@ -72,6 +73,12 @@ public class PayoutEventConsumer {
         try {
             String provider = event.path("payload").path("providerName").asText(null);
             OutboundPayout payout = payouts.findById(id).orElseThrow();
+            if (OutboundPayoutStateMachine.finished(payout.getState())) {
+                // The topics have no order between them, so an old message can arrive after the end. Only a bank reversal still counts.
+                if ("payment.payout.reversed".equals(type)) processor.reverseIfReversed(id);
+                else log.info("late event {} for payout {}, which is {}; nothing to do", type, id, payout.getState());
+                return;
+            }
             if (provider != null && !provider.isBlank()) {
                 payout.setActiveProvider(provider);
             }
@@ -102,6 +109,11 @@ public class PayoutEventConsumer {
     }
 
     private void txMove(long id, PayoutState to, String reason) {
+        PayoutState from = payouts.findById(id).orElseThrow().getState();
+        if (from != to && !OutboundPayoutStateMachine.allowed(from, to)) {
+            log.info("late event for payout {}: it is {} and does not go to {}", id, from, to);   // a retry would never succeed
+            return;
+        }
         processor.applyProviderTransition(id, to, reason);
     }
 

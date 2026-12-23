@@ -23,9 +23,9 @@ public final class TestImages {
     }
 
     public static MySQLContainer mysql() {
-        // Same server settings as compose.yaml
+        // Same server settings as compose.yaml, and room for the many test contexts that share one server
         return new MySQLContainer(DockerImageName.parse(MYSQL))
-                .withCommand("--log-bin-trust-function-creators=1");
+                .withCommand("--log-bin-trust-function-creators=1", "--max-connections=500");
     }
 
     public static KafkaContainer kafka() {

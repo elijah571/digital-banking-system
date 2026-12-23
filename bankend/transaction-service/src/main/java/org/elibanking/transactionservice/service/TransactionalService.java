@@ -11,6 +11,7 @@ import org.elibanking.transactionservice.exception.InvalidOtpException;
 import org.elibanking.transactionservice.exception.TransactionRejectedException;
 import org.elibanking.transactionservice.outbox.OutboxWriter;
 import org.elibanking.transactionservice.config.OtpTopicConfig;
+import org.elibanking.common.web.Mask;
 import org.elibanking.common.web.RequestIdContext;
 import org.elibanking.common.events.KafkaEventEnvelope;
 import org.elibanking.transactionservice.exception.TransactionAccessDeniedException;
@@ -58,6 +59,9 @@ public class TransactionalService {
     private static final java.time.Duration ABANDONED_MARGIN = java.time.Duration.ofMinutes(5);
     /** A claim younger than this belongs to a request that may still be running, so recovery leaves it alone. */
     private static final java.time.Duration CLAIM_SETTLE_TIME = java.time.Duration.ofMinutes(1);
+
+    /** The ledger looked at the hold and refused it: a bad entry, no such account, or not enough money. */
+    private static final java.util.Set<Integer> HOLD_REFUSED = java.util.Set.of(400, 404, 422);
 
     private final TransactionRepository transactionRepository;
     private final AccountService accountService;
@@ -135,8 +139,8 @@ public class TransactionalService {
     }
 
     /**
-     * Holds a transfer's amount: sender to TRANSFER_IN_FLIGHT (wallet-plan 3.4). A refusal by the ledger (4xx) fails the transfer and
-     * says why. Any other failure leaves the row PROCESSING and unheld, and the recovery job holds it later under the same key.
+     * Holds a transfer's amount: sender to TRANSFER_IN_FLIGHT (wallet-plan 3.4). A refusal of the hold itself fails the transfer and
+     * says why. Any other failure, also a refusal of our login (401, 403) or a limit (429), leaves the row PROCESSING and unheld, and the recovery job holds it later under the same key.
      */
     void holdFunds(Transaction transaction) {
         try {
@@ -144,7 +148,7 @@ public class TransactionalService {
                     account(transaction.getSenderAccountNumber(), "DEBIT", transaction.getAmount()),
                     system(IN_FLIGHT, "CREDIT", transaction.getAmount())));
         } catch (FeignException e) {
-            if (e.status() >= 400 && e.status() < 500) {
+            if (HOLD_REFUSED.contains(e.status())) {
                 transaction.setFailureReason("Hold refused by account-service (" + e.status() + ")");
                 updateStatus(transaction, TransactionStatus.FAILED);
             }
@@ -167,11 +171,28 @@ public class TransactionalService {
                 holdFunds(transaction);
                 log.info("Recovered the hold for transaction {}", transaction.getId());
             } catch (TransactionRejectedException e) {
-                transaction.setFailureReason(e.getMessage());
-                updateStatus(transaction, TransactionStatus.FAILED);
+                failUnlessHeld(transaction, e.getMessage());
             } catch (RuntimeException e) {
-                log.warn("Recovery of transaction {} failed, will retry: {}", transaction.getId(), e.getMessage());
+                log.warn("Recovery of transaction {} failed, will retry: {}", transaction.getId(), Mask.accounts(e.getMessage()));
             }
+        }
+    }
+
+    /**
+     * The sender is not active any more. A crash can come after the ledger took the hold and before we saved that, so the ledger is asked
+     * first. A held transfer goes on, and only one that was never held fails. Otherwise its money would stay in flight for good (MONEY-1).
+     */
+    private void failUnlessHeld(Transaction transaction, String reason) {
+        try {
+            ledger.entryByKey("tx-" + transaction.getId() + "-hold");
+            transaction.setHeldAt(LocalDateTime.now());
+            transactionRepository.save(transaction);
+            log.warn("Transaction {} was held before its sender became inactive, so it goes on", transaction.getId());
+        } catch (FeignException.NotFound neverHeld) {
+            transaction.setFailureReason(reason);
+            updateStatus(transaction, TransactionStatus.FAILED);
+        } catch (RuntimeException e) {
+            log.warn("Recovery of transaction {} failed, will retry: {}", transaction.getId(), Mask.accounts(e.getMessage()));
         }
     }
 
@@ -374,7 +395,7 @@ public class TransactionalService {
             try {
                 resolveAbandoned(transaction.getId());
             } catch (RuntimeException e) {
-                log.warn("Recovery of abandoned transfer {} failed, will retry: {}", transaction.getId(), e.getMessage());
+                log.warn("Recovery of abandoned transfer {} failed, will retry: {}", transaction.getId(), Mask.accounts(e.getMessage()));
             }
         }
     }
@@ -450,7 +471,7 @@ public class TransactionalService {
 
     private boolean blockAccountAndCompensate(Transaction transaction, String reason) {
         log.warn("fraud.detected will be published from the transaction transaction_outbox - account: {} blocked",
-                transaction.getSenderAccountNumber());
+                Mask.account(transaction.getSenderAccountNumber()));
 
         return compensateTransaction(transaction, reason);
     }
@@ -486,7 +507,7 @@ public class TransactionalService {
             try {
                 finishClaim(transaction.getId());
             } catch (RuntimeException e) {
-                log.error("Finalization recovery failed for transaction {}: {}", transaction.getId(), e.getMessage(), e);
+                log.error("Finalization recovery failed for transaction {}: {}", transaction.getId(), Mask.accounts(e.toString()));
             }
         }
     }

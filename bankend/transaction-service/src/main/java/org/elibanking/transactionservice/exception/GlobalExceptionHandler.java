@@ -4,6 +4,7 @@ import feign.FeignException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.elibanking.common.web.ErrorAnswers;
+import org.elibanking.common.web.Mask;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
@@ -98,7 +99,7 @@ public class GlobalExceptionHandler {
         if (e.status() >= 400 && e.status() < 500) {
             return ProblemDetail.forStatusAndDetail(HttpStatus.valueOf(e.status()), downstreamDetail(e));
         }
-        log.error("account-service call failed: {}", e.getMessage());
+        log.error("account-service call failed: {}", Mask.accounts(e.getMessage()));
         return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_GATEWAY, "Account service unavailable, please retry");
     }
 

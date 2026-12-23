@@ -4,6 +4,7 @@ import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
 import org.elibanking.accountservice.entity.Account;
 import org.elibanking.accountservice.entity.AccountTier;
+import org.elibanking.accountservice.exception.AccountAccessDeniedException;
 import org.elibanking.accountservice.exception.AccountNotFoundException;
 import org.elibanking.accountservice.exception.AccountOperationException;
 import org.elibanking.accountservice.repository.AccountRepository;
@@ -132,6 +133,7 @@ public class IdentityVerificationService {
     @Transactional
     public VerificationStatusResponse review(Caller caller, String ownerId, String type, boolean approve, String reason) {
         requireAdmin(caller);
+        if (ownerId.equals(caller.userId())) throw new AccountAccessDeniedException("This is your own request, so another person must review it");
         String column = "IDENTITY".equals(type) ? "identity_status" : "UPGRADE".equals(type) ? "upgrade_status" : null;
         if (column == null) throw new AccountOperationException("Review type must be IDENTITY or UPGRADE");
         List<String> found = jdbc.queryForList("SELECT " + column + " FROM account_verification WHERE owner_id=?", String.class, ownerId);

@@ -35,6 +35,14 @@ import java.util.List;
 public class PayoutProcessor {
 
     static final int BATCH = 50;
+    static final Duration NO_NEWS_AFTER = Duration.ofMinutes(10);
+    /** The two providers that payment-service can use when PAYOUT_PROVIDER is flutterwave (ResilientPayoutRouter). */
+    private static final List<String> EXTERNAL_PROVIDERS = List.of("flutterwave", "monnify");
+
+    public enum Answer {
+        NOT_PAID, PAID, UNSURE
+    }
+
     private final OutboundPayoutRepository payouts;
     private final PaymentServiceClient payments;
     private final AccountServiceClient accounts;
@@ -60,8 +68,14 @@ public class PayoutProcessor {
 
     /** Advances the payouts that are waiting to be sent, or for the provider's answer. One that fails is left for the next run. */
     public int processDue() {
-        List<Long> ids = payouts.findIdsInStates(List.of(PayoutState.REQUESTED, PayoutState.APPROVED, PayoutState.PROCESSING),
-                PageRequest.of(0, BATCH));
+        // Each step has its own batch. Payouts that wait for a slow bank must not keep new ones from being sent.
+        List<Long> ids = new ArrayList<>(payouts.findIdsInStates(List.of(PayoutState.APPROVED), PageRequest.of(0, BATCH)));
+        ids.addAll(payouts.findIdsInStates(List.of(PayoutState.REQUESTED), PageRequest.of(0, BATCH)));
+        ids.addAll(payouts.findIdsInStates(List.of(PayoutState.PROCESSING), PageRequest.of(0, BATCH)));
+        // payment-service reports on these two. After a while without news, a message may be lost, so the provider is asked (MONEY-1).
+        Instant quiet = Instant.now().minus(NO_NEWS_AFTER);
+        ids.addAll(payouts.findIdsInStateSince(PayoutState.PENDING_PROVIDER, quiet, PageRequest.of(0, BATCH)));
+        ids.addAll(payouts.findIdsInStateSince(PayoutState.AMBIGUOUS, quiet, PageRequest.of(0, BATCH)));
         int looked = 0;
         for (long id : ids) {
             try {
@@ -159,21 +173,64 @@ public class PayoutProcessor {
             case FAILED -> endWithRelease(id, PayoutState.FAILED, "the provider failed the transfer");
             case REVERSED -> endWithRelease(id, PayoutState.REVERSED, "the provider reversed the transfer before it settled");
             case NOT_FOUND -> {
-                if (!"flutterwave".equalsIgnoreCase(defaultProvider)) sendToProvider(payout);
-                // In external-rail mode payment-service owns safe retries and ambiguity reconciliation.
+                if (!"flutterwave".equalsIgnoreCase(defaultProvider)) {
+                    sendToProvider(payout);
+                } else {
+                    // In external-rail mode payment-service owns safe retries and ambiguity reconciliation.
+                    waitAgain(id, true);
+                }
             }
-            default -> {
-                // PENDING: the provider is still working on it. The next run asks again.
-            }
+            default -> waitAgain(id, false);   // PENDING: the provider is still working on it. A later run asks again.
         }
+    }
+
+    /** To the back of the line, so the others get their turn. A request that payment-service may never have seen is sent again. */
+    private void waitAgain(long id, boolean providerDoesNotKnowIt) {
+        tx.executeWithoutResult(status -> {
+            OutboundPayout payout = current(id);
+            boolean quiet = payout.getUpdatedAt().isBefore(Instant.now().minus(NO_NEWS_AFTER));
+            if (providerDoesNotKnowIt && quiet && payout.getState() == PayoutState.PENDING_PROVIDER) {
+                transitions.requestDispatchAgain(payout);
+            }
+            if (payout.getState() == PayoutState.PROCESSING || quiet) payout.setUpdatedAt(Instant.now());
+        });
+    }
+
+    /**
+     * Asks every provider that may have sent this payout. A send whose answer was lost, or a payout that changed provider, can be paid
+     * by one that is not the active one. When one paid it, the payout is settled here.
+     */
+    Answer checkEveryProvider(long id) {
+        OutboundPayout payout = current(id);
+        List<String> providers = "flutterwave".equalsIgnoreCase(defaultProvider) ? EXTERNAL_PROVIDERS : List.of(defaultProvider);
+        Answer answer = Answer.NOT_PAID;
+        for (String provider : providers) {
+            ProviderStatus status;
+            try {
+                status = statusFor(payout, provider);
+            } catch (ProviderStatusMismatchException mismatch) {
+                return Answer.UNSURE;
+            }
+            if (status == ProviderStatus.SUCCESS) {
+                tx.executeWithoutResult(ignored -> current(id).setActiveProvider(provider));
+                settle(current(id));
+                return Answer.PAID;
+            }
+            if (status == ProviderStatus.PENDING) answer = Answer.UNSURE;
+        }
+        return answer;
     }
 
     /** A provider answer must match our payout before it can settle or release held funds. */
     private ProviderStatus statusFor(OutboundPayout payout) {
+        return statusFor(payout, payout.getActiveProvider());
+    }
+
+    private ProviderStatus statusFor(OutboundPayout payout, String provider) {
         org.elibanking.walletservice.client.PaymentServiceClient.PayoutStatus result =
-                payout.getActiveProvider() == null || payout.getActiveProvider().isBlank()
+                provider == null || provider.isBlank()
                         ? payments.payoutStatusDetails(payout.ledgerKey())
-                        : payments.payoutStatusDetails(payout.ledgerKey(), payout.getActiveProvider());
+                        : payments.payoutStatusDetails(payout.ledgerKey(), provider);
         // Existing service-level mocks return null for unstubbed methods; the real client returns a complete record or throws.
         if (result == null) {
             return ProviderStatus.valueOf(payments.payoutStatus(payout.ledgerKey()));

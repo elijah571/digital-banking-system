@@ -1,5 +1,6 @@
 package org.elibanking.paymentservice.service;
 
+import org.elibanking.common.web.Mask;
 import com.stripe.Stripe;
 import com.stripe.exception.EventDataObjectDeserializationException;
 import com.stripe.exception.SignatureVerificationException;
@@ -60,7 +61,7 @@ public class PaymentService {
                 throw new PaymentAccessDeniedException("You can only make payments to your own accounts");
             }
         }
-        log.info("Creating payment intent for account: {} amount: {}", request.getAccountNumber(), request.getAmount());
+        log.info("Creating payment intent for account: {}", Mask.account(request.getAccountNumber()));
 
         // Convert amount to smallest currency unit (e.g., cents)
         long convertedAmount = request.getAmount()

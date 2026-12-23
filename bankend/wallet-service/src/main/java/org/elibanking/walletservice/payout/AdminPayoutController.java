@@ -13,7 +13,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import org.elibanking.walletservice.security.Caller;
-import org.elibanking.walletservice.withdrawal.WithdrawalService;
+import org.elibanking.walletservice.withdrawal.PayoutOperations;
 
 import java.util.List;
 
@@ -28,11 +28,11 @@ public class AdminPayoutController {
     public record CancelRequest(@NotBlank @Size(max = 500) String reason) { }
 
     private final OutboundPayoutRepository payouts;
-    private final WithdrawalService withdrawals;
+    private final PayoutOperations operations;
 
-    public AdminPayoutController(OutboundPayoutRepository payouts, WithdrawalService withdrawals) {
+    public AdminPayoutController(OutboundPayoutRepository payouts, PayoutOperations operations) {
         this.payouts = payouts;
-        this.withdrawals = withdrawals;
+        this.operations = operations;
     }
 
     @GetMapping
@@ -49,11 +49,11 @@ public class AdminPayoutController {
 
     @PostMapping("/{id}/reroute")
     public void reroute(@PathVariable long id, @RequestParam String provider, Caller caller) {
-        withdrawals.rerouteForOperations(caller, id, provider);
+        operations.reroute(caller, id, provider);
     }
 
     @PostMapping("/{id}/cancel-and-refund")
     public void cancelAndRefund(@PathVariable long id, @Valid @RequestBody CancelRequest body, Caller caller) {
-        withdrawals.cancelForOperations(caller, id, body.reason());
+        operations.cancelAndRefund(caller, id, body.reason());
     }
 }

@@ -1,5 +1,6 @@
 package org.elibanking.accountservice.service;
 
+import org.elibanking.common.web.Mask;
 import org.elibanking.common.events.KafkaEventEnvelope;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -27,7 +28,7 @@ public class AccountEventConsumer {
         if (!(value instanceof String accountNumber) || accountNumber.isBlank()) {
             throw new InvalidAccountEventException("fraud.detected event has no accountNumber");
         }
-        log.info("Fraud detected - blocking account: {}", accountNumber);
+        log.info("Fraud detected - blocking account: {}", Mask.account(accountNumber));
         accountService.blockAccount(accountNumber);
     }
 }
