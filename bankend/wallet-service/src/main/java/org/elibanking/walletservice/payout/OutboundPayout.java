@@ -70,6 +70,9 @@ public class OutboundPayout {
     @Column(name = "failure_reason", length = 500)
     private String failureReason;
 
+    @Column(name = "release_pending", nullable = false)
+    private boolean releasePending;
+
     @Column(name = "provider_reference", length = 100)
     private String providerReference;
 

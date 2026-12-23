@@ -155,7 +155,7 @@ class WithdrawalRecoveryTest {
         verify(payments, times(1)).sendPayout(eq(key), anyString(), anyString(), anyString(), anyString(), any());
         verify(payments, times(1)).payoutStatus(key);
         verify(accounts, times(1)).postEntry(eq("OUTBOUND_HOLD"), eq(key + "-hold"), anyString(), anyString(), anyList());
-        verify(accounts, times(1)).postEntry(eq("OUTBOUND_SETTLE"), eq(key + "-settle"), anyString(), anyString(), anyList());
+        verify(accounts, times(1)).postEntry(eq("OUTBOUND_SETTLE"), eq(key + "-final"), anyString(), anyString(), anyList());
 
         InOrder recoveryOrder = inOrder(payments);
         recoveryOrder.verify(payments).sendPayout(eq(key), anyString(), anyString(), anyString(), anyString(), any());
@@ -193,7 +193,7 @@ class WithdrawalRecoveryTest {
         verify(payments, times(2)).sendPayout(eq(key), anyString(), anyString(), anyString(), anyString(), any());
         verify(payments, times(2)).payoutStatus(key);
         verify(accounts, times(1)).postEntry(eq("OUTBOUND_HOLD"), eq(key + "-hold"), anyString(), anyString(), anyList());
-        verify(accounts, times(1)).postEntry(eq("OUTBOUND_SETTLE"), eq(key + "-settle"), anyString(), anyString(), anyList());
+        verify(accounts, times(1)).postEntry(eq("OUTBOUND_SETTLE"), eq(key + "-final"), anyString(), anyString(), anyList());
 
         InOrder recoveryOrder = inOrder(payments);
         recoveryOrder.verify(payments).sendPayout(eq(key), anyString(), anyString(), anyString(), anyString(), any());

@@ -77,6 +77,7 @@ public class PayoutProcessor {
     /** One step for one payout. A payout in any other state is left alone. */
     public void advance(long id) {
         OutboundPayout payout = current(id);
+        if (payout.isReleasePending()) return;
         switch (payout.getState()) {
             case APPROVED -> send(id);
             case REQUESTED -> recoverIfStale(payout);
@@ -208,14 +209,19 @@ public class PayoutProcessor {
                         WithdrawalService.CURRENCY),
                 new LedgerLine(null, clearingAccount(payout), "CREDIT", payout.getAmount().toPlainString(),
                         WithdrawalService.CURRENCY));
-        accounts.postEntry("OUTBOUND_SETTLE", payout.ledgerKey() + "-settle", String.valueOf(id), "payout-" + id, lines);
+        accounts.postEntry("OUTBOUND_SETTLE", payout.ledgerKey() + "-final", String.valueOf(id), "payout-" + id, lines);
         tx.executeWithoutResult(status -> transitions.move(current(id), PayoutState.COMPLETED, "the provider confirmed success"));
     }
 
     /** Releases the hold, then ends the payout. A release that is repeated is a replay on the ledger. */
     private void endWithRelease(long id, PayoutState to, String reason) {
-        withdrawals.release(current(id));
-        tx.executeWithoutResult(status -> transitions.move(current(id), to, reason));
+        tx.executeWithoutResult(status -> {
+            OutboundPayout payout = current(id);
+            if (payout.isReleasePending()) return;
+            payout.setReleasePending(true);
+            transitions.move(payout, to, reason);
+        });
+        withdrawals.finishRelease(id);
     }
 
     private OutboundPayout current(long id) {

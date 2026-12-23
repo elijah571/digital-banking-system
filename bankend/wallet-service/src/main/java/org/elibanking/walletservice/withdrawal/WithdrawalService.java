@@ -24,7 +24,11 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.TransactionDefinition;
 import tools.jackson.databind.ObjectMapper;
 
 import java.math.BigDecimal;
@@ -52,6 +56,7 @@ import java.util.function.Supplier;
  * reached leaves the payout REQUESTED, and the retry holds it again. The hold key makes that safe: it is posted once.
  */
 @Service
+@Slf4j
 public class WithdrawalService {
 
     static final String ROUTE = "POST /api/v1/wallet/withdrawals";
@@ -76,6 +81,7 @@ public class WithdrawalService {
     private final PinService pins;
     private final PayoutTransitions transitions;
     private final TransactionTemplate tx;
+    private final TransactionTemplate releaseTx;
     private final JdbcTemplate jdbc;
     private final ObjectMapper mapper;
     private final String ownBankCode;
@@ -119,6 +125,8 @@ public class WithdrawalService {
         this.pins = pins;
         this.transitions = transitions;
         this.tx = tx;
+        this.releaseTx = new TransactionTemplate(tx.getTransactionManager());
+        this.releaseTx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         this.jdbc = jdbc;
         this.mapper = mapper;
         this.ownBankCode = ownBankCode;
@@ -430,6 +438,7 @@ public class WithdrawalService {
         }
         tx.executeWithoutResult(status -> {
             OutboundPayout payout = awaitingApproval(id);
+            refusePendingRelease(payout);
             transitions.move(payout, PayoutState.APPROVED, "approved by " + approver.userId());
             prepareExternalDispatch(payout);
         });
@@ -456,6 +465,7 @@ public class WithdrawalService {
             if (payout.getState() != PayoutState.REQUIRES_MANUAL_REVIEW) {
                 throw new RequestRefusedException(HttpStatus.CONFLICT, "Only payouts in manual review can be rerouted");
             }
+            refusePendingRelease(payout);
             payout.setActiveProvider(provider.toLowerCase(java.util.Locale.ROOT));
             payout.setRetryCount(0);
             payout.setNextRetryAt(null);
@@ -476,11 +486,12 @@ public class WithdrawalService {
             if (payout.getState() != PayoutState.REQUIRES_MANUAL_REVIEW) {
                 throw new RequestRefusedException(HttpStatus.CONFLICT, "Only payouts in manual review can be cancelled");
             }
-            release(payout);
+            payout.setReleasePending(true);
             transitions.move(payout, PayoutState.FAILED, "cancelled by " + operator.userId() + ": " + reason);
             jdbc.update("INSERT INTO wallet_audit_log (actor, action, entity_type, entity_id, details) VALUES (?, 'PAYOUT_CANCELLED_AND_REFUNDED', 'outbound_payout', ?, JSON_OBJECT('reason', ?))",
                     operator.userId(), String.valueOf(id), reason);
         });
+        finishRelease(id);
     }
 
     private static void requirePermission(Caller caller, String permission) {
@@ -492,9 +503,9 @@ public class WithdrawalService {
     /** An admin rejects a payout that is waiting. Its money is released to the user. */
     public WithdrawalResponse reject(Caller approver, long id, String reason) {
         requireAdmin(approver);
-        release(awaitingApproval(id));
-        tx.executeWithoutResult(status -> transitions.move(awaitingApproval(id), PayoutState.REJECTED,
-                "rejected by " + approver.userId() + ": " + reason));
+        tx.executeWithoutResult(status -> { OutboundPayout p = awaitingApproval(id); p.setReleasePending(true);
+            transitions.move(p, PayoutState.REJECTED, "rejected by " + approver.userId() + ": " + reason); });
+        finishRelease(id);
         return respond(withdrawal(id));
     }
 
@@ -503,8 +514,8 @@ public class WithdrawalService {
         OutboundPayout payout = payouts.findById(id)
                 .filter(found -> found.getType() == PayoutType.WITHDRAWAL && found.getUserId().equals(userId))
                 .orElseThrow(() -> new RequestRefusedException(HttpStatus.NOT_FOUND, "Withdrawal not found"));
-        release(awaitingApproval(payout.getId()));
-        tx.executeWithoutResult(status -> transitions.move(awaitingApproval(id), PayoutState.CANCELLED, "cancelled by the user"));
+        tx.executeWithoutResult(status -> { OutboundPayout p = awaitingApproval(id); p.setReleasePending(true); transitions.move(p, PayoutState.CANCELLED, "cancelled by the user"); });
+        finishRelease(id);
         return respond(withdrawal(id));
     }
 
@@ -517,8 +528,8 @@ public class WithdrawalService {
         if (payout == null || payout.getState() != PayoutState.PENDING_APPROVAL) {
             return false;
         }
-        release(payout);
-        tx.executeWithoutResult(status -> transitions.move(awaitingApproval(id), PayoutState.EXPIRED, "no decision in time"));
+        tx.executeWithoutResult(status -> { OutboundPayout p = awaitingApproval(id); p.setReleasePending(true); transitions.move(p, PayoutState.EXPIRED, "no decision in time"); });
+        finishRelease(id);
         return true;
     }
 
@@ -531,8 +542,48 @@ public class WithdrawalService {
         }
         lines.add(new LedgerLine(payout.getAccountNumber(), null, "CREDIT",
                 payout.getAmount().add(payout.getFee()).toPlainString(), CURRENCY));
-        accounts.postEntry("OUTBOUND_RELEASE", payout.ledgerKey() + "-release", String.valueOf(payout.getId()),
-                "payout-" + payout.getId(), lines);
+        try {
+            accounts.postEntry("OUTBOUND_RELEASE", payout.ledgerKey() + "-final", String.valueOf(payout.getId()), "payout-" + payout.getId(), lines);
+        } catch (RuntimeException conflict) {
+            if (conflict instanceof RequestRefusedException refused && refused.status().value() == 409) {
+                log.error("Payout release ledger conflict for payout {}", payout.getId(), conflict);
+            } else {
+                log.warn("Payout release failed and will retry for payout {}", payout.getId(), conflict);
+            }
+            throw conflict;
+        }
+    }
+
+    void finishRelease(long id) {
+        OutboundPayout payout = payouts.findById(id).orElseThrow();
+        if (!payout.isReleasePending()) return;
+        if (TransactionSynchronizationManager.isActualTransactionActive()
+                && TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override public void afterCommit() { finishReleaseNow(id); }
+            });
+            return;
+        }
+        finishReleaseNow(id);
+    }
+
+    private void finishReleaseNow(long id) {
+        OutboundPayout payout = releaseTx.execute(status -> payouts.findById(id).orElseThrow());
+        if (payout == null) throw new IllegalStateException("payout " + id + " does not exist");
+        if (!payout.isReleasePending()) return;
+        try {
+            release(payout);
+            releaseTx.executeWithoutResult(status -> payouts.findById(id).orElseThrow().setReleasePending(false));
+        } catch (RuntimeException failure) {
+            log.warn("Payout {} remains release_pending for recovery", id, failure);
+            // The Java clock, like every other write to updated_at. MySQL's clock can be in another time zone.
+            releaseTx.executeWithoutResult(status -> payouts.findById(id).filter(OutboundPayout::isReleasePending)
+                    .ifPresent(pending -> pending.setUpdatedAt(Instant.now())));
+        }
+    }
+
+    private static void refusePendingRelease(OutboundPayout payout) {
+        if (payout.isReleasePending()) throw new RequestRefusedException(HttpStatus.CONFLICT, "Payout release is pending");
     }
 
     private OutboundPayout withdrawal(long id) {

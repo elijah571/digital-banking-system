@@ -20,4 +20,7 @@ public interface OutboundPayoutRepository extends JpaRepository<OutboundPayout, 
     /** The ids of payouts in any of these states, oldest update first. The processor works through them. */
     @Query("select p.id from OutboundPayout p where p.state in :states order by p.updatedAt")
     List<Long> findIdsInStates(@Param("states") List<PayoutState> states, Pageable page);
+
+    @Query("select p.id from OutboundPayout p where p.releasePending = true and p.updatedAt < :cutoff order by p.updatedAt")
+    List<Long> findOldReleasePendingIds(@Param("cutoff") Instant cutoff, Pageable page);
 }
