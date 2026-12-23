@@ -14,6 +14,7 @@ import org.springframework.stereotype.Service;
 import java.util.HashMap;
 import java.util.Map;
 
+/** Applies the fraud results. A failure is thrown, so the event is retried, and then kept in a dead-letter topic (KafkaRetryConfig). */
 @Service
 @Slf4j
 public class TransactionEventConsumer {
@@ -40,49 +41,41 @@ public class TransactionEventConsumer {
     }
 
     private void handleVerificationRequired(Map<String, Object> payload) {
-        try {
-            String transactionId = (String) payload.get("transactionId");
-            String accountNumber = (String) payload.get("accountNumber");
-            String reason = (String) payload.get("reason");
+        String transactionId = transactionIdOf(payload);
+        String reason = (String) payload.get("reason");
+        log.info("Verification required - transaction: {} reason: {}", transactionId, reason);
 
-            log.info("Verification required - transaction: {} reason: {}", transactionId, reason);
+        Transaction transaction = transactionRepository.findById(transactionId)
+                .orElseThrow(() -> new TransactionNotFoundException("Transaction not found: " + transactionId));
+        if (transaction.getStatus() != TransactionStatus.PROCESSING) {
+            log.info("Transaction {} is not in PROCESSING state (Current: {}) - skipping",
+                    transactionId, transaction.getStatus());
+            return;
+        }
+        if (transaction.getHeldAt() == null) {
+            throw new IllegalStateException("Verification result arrived before transfer hold: " + transactionId);
+        }
 
-            Transaction transaction = transactionRepository.findById(transactionId)
-                    .orElseThrow(() -> new TransactionNotFoundException("Transaction not found: " + transactionId));
-
-            if (transaction.getStatus() != TransactionStatus.PROCESSING) {
-                log.info("Transaction {} is not in PROCESSING state (Current: {}) - skipping",
-                        transactionId, transaction.getStatus());
-                return;
-            }
-            if (transaction.getHeldAt() == null) {
-                throw new IllegalStateException("Verification result arrived before transfer hold: " + transactionId);
-            }
-
-            if (!transactionalService.claimPendingVerification(transactionId)) return;
-
-            // Only a keyed hash is kept in Redis. The code itself goes once, to notification-service, on its own topic.
-            String otp = otps.generate();
-            redisTemplate.delete(OtpCodes.decisionKey(transactionId)); // a decision from an earlier round must not block this one
-            redisTemplate.opsForValue().set(OtpCodes.codeKey(transactionId), otps.hash(transactionId, otp), OtpCodes.TTL);
-            redisTemplate.opsForValue().set(OtpCodes.attemptsKey(transactionId), "0", OtpCodes.TTL);
-
-            log.info("OTP generated for transaction: {} expires in {} minutes", transactionId, OtpCodes.TTL.toMinutes());
-
+        transactionalService.startVerification(transactionId, () -> {
             Map<String, Object> otpEvent = new HashMap<>();
             otpEvent.put("transactionId", transactionId);
             otpEvent.put("userId", transaction.getSenderUserId());
-            otpEvent.put("accountNumber", accountNumber);
+            otpEvent.put("accountNumber", payload.get("accountNumber"));
             otpEvent.put("reason", reason);
-            otpEvent.put("otp", otp);
+            otpEvent.put("otp", newCode(transactionId));
             otpEvent.put("amount", payload.get("amount"));
+            return otpEvent;
+        });
+    }
 
-            transactionalService.markPendingVerification(transaction, otpEvent);
-
-        } catch (Exception e) {
-            log.error("Error handling verification required: {}", e.getMessage(), e);
-            throw new IllegalStateException("Failed to process transaction.verification.required event", e);
-        }
+    /** Only a keyed hash is kept in Redis. The code itself goes once, to notification-service, on its own topic. */
+    private String newCode(String transactionId) {
+        String otp = otps.generate();
+        redisTemplate.delete(OtpCodes.decisionKey(transactionId)); // a decision from an earlier round must not block this one
+        redisTemplate.opsForValue().set(OtpCodes.codeKey(transactionId), otps.hash(transactionId, otp), OtpCodes.TTL);
+        redisTemplate.opsForValue().set(OtpCodes.attemptsKey(transactionId), "0", OtpCodes.TTL);
+        log.info("OTP generated for transaction: {} expires in {} minutes", transactionId, OtpCodes.TTL.toMinutes());
+        return otp;
     }
 
     @KafkaListener(topics = "fraud.check.clean", groupId = "transaction-service-group")
@@ -92,12 +85,13 @@ public class TransactionEventConsumer {
     }
 
     private void handleFraudCheckCleanResult(Map<String, Object> payload) {
-        try {
-            String transactionId = (String) payload.get("transactionId");
-            transactionalService.processCleanResult(transactionId);
-        } catch (Exception e) {
-            log.error("Error processing fraud check result: {}", e.getMessage(), e);
-            throw new IllegalStateException("Failed to process fraud.check.clean event", e);
+        transactionalService.processCleanResult(transactionIdOf(payload));
+    }
+
+    private static String transactionIdOf(Map<String, Object> payload) {
+        if (!(payload.get("transactionId") instanceof String transactionId) || transactionId.isBlank()) {
+            throw new InvalidTransactionEventException("the event has no transactionId");
         }
+        return transactionId;
     }
 }

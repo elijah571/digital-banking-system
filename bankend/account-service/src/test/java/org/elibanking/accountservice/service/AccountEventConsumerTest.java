@@ -6,6 +6,8 @@ import java.util.Map;
 
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.doThrow;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class AccountEventConsumerTest {
 
@@ -32,5 +34,14 @@ class AccountEventConsumerTest {
         consumer.consumeFraudDetected(Map.of("accountNumber", "0123456780"));
 
         verify(accounts).blockAccount("0123456780");
+    }
+
+    @Test
+    void propagatesAccountFailureSoKafkaCanRetry() {
+        AccountService accounts = mock(AccountService.class);
+        doThrow(new IllegalStateException("database unavailable")).when(accounts).blockAccount("0123456789");
+        AccountEventConsumer consumer = new AccountEventConsumer(accounts);
+        assertThatThrownBy(() -> consumer.consumeFraudDetected(Map.of("accountNumber", "0123456789")))
+                .isInstanceOf(IllegalStateException.class);
     }
 }

@@ -17,6 +17,7 @@ import org.springframework.stereotype.Component;
 public class TransferRecoveryJob {
 
     private final TransactionalService transfers;
+    private final FraudCheckRecovery fraudChecks;
 
     @Scheduled(fixedDelayString = "${transfer.recovery.delay-ms:60000}")
     public void run() {
@@ -35,6 +36,11 @@ public class TransferRecoveryJob {
             transfers.recoverFinalizationClaims();
         } catch (RuntimeException e) {
             log.error("Finalization recovery failed: {}", e.getMessage(), e);
+        }
+        try {
+            fraudChecks.recover();
+        } catch (RuntimeException e) {
+            log.error("Fraud-check recovery failed: {}", e.getMessage(), e);
         }
     }
 }

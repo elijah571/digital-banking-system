@@ -38,6 +38,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 @Service
@@ -45,7 +46,7 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class TransactionalService {
 
-    private static final String TRANSACTION_INITIATED_TOPIC = "transaction.initiated";
+    static final String TRANSACTION_INITIATED_TOPIC = "transaction.initiated";
     private static final String TRANSACTION_COMPLETED_TOPIC = "transaction.completed";
     private static final String TRANSACTION_REFUNDED_TOPIC = "transaction.refunded";
     private static final String FRAUD_DETECTED_TOPIC = "fraud.detected";
@@ -112,20 +113,25 @@ public class TransactionalService {
             Transaction saved = transactionRepository.save(transaction);
             auditStatus(saved, null, TransactionStatus.PROCESSING);
             recordInSameTransaction.accept(saved.getId());
-            Map<String, Object> initiated = new HashMap<>();
-            initiated.put("transactionId", saved.getId());
-            initiated.put("senderAccountNumber", saved.getSenderAccountNumber());
-            initiated.put("receiverAccountNumber", saved.getReceiverAccountNumber());
-            initiated.put("amount", saved.getAmount());
-            initiated.put("description", saved.getDescription());
-            transaction_outbox.append(TRANSACTION_INITIATED_TOPIC, saved.getId(), saved.getId(),
-                    KafkaEventEnvelope.wrap(TRANSACTION_INITIATED_TOPIC, initiated, RequestIdContext.current().orElse(null)));
+            appendInitiated(saved);
             return saved;
         });
         log.info("Transaction saved: {}", savedTransaction.getId());
 
         holdFunds(savedTransaction);
         return mapToResponse(savedTransaction);
+    }
+
+    /** Asks for the fraud check. It must run inside a transaction. FraudCheckRecovery asks again with the same event. */
+    void appendInitiated(Transaction transaction) {
+        Map<String, Object> initiated = new HashMap<>();
+        initiated.put("transactionId", transaction.getId());
+        initiated.put("senderAccountNumber", transaction.getSenderAccountNumber());
+        initiated.put("receiverAccountNumber", transaction.getReceiverAccountNumber());
+        initiated.put("amount", transaction.getAmount());
+        initiated.put("description", transaction.getDescription());
+        transaction_outbox.append(TRANSACTION_INITIATED_TOPIC, transaction.getId(), transaction.getId(),
+                KafkaEventEnvelope.wrap(TRANSACTION_INITIATED_TOPIC, initiated, RequestIdContext.current().orElse(null)));
     }
 
     /**
@@ -580,15 +586,20 @@ public class TransactionalService {
         completeTransaction(transaction, TransactionStatus.PROCESSING);
     }
 
-    /** The verification event changes the transaction and audit row atomically in transaction_db. */
-    public void markPendingVerification(Transaction transaction, Map<String, Object> otpEvent) {
-        Transaction current = transactionRepository.findById(transaction.getId()).orElseThrow();
-        tx.executeWithoutResult(status -> {
-            transaction_outbox.append(
-                OtpTopicConfig.NOTIFICATION_OTP_TOPIC, current.getId(), current.getId(),
-                KafkaEventEnvelope.wrap(OtpTopicConfig.NOTIFICATION_OTP_TOPIC, otpEvent,
-                        RequestIdContext.current().orElse(null)));
-        });
+    /**
+     * Moves the transfer to PENDING_VERIFICATION and sends its code, all or nothing. If the code cannot be stored, for example because
+     * Redis is down, the move rolls back, and the retry of the event starts again. Returns false when another result was first.
+     */
+    public boolean startVerification(String transactionId, Supplier<Map<String, Object>> newCodeEvent) {
+        return Boolean.TRUE.equals(tx.execute(status -> {
+            if (!claimPendingVerification(transactionId)) {
+                return false;
+            }
+            transaction_outbox.append(OtpTopicConfig.NOTIFICATION_OTP_TOPIC, transactionId, transactionId,
+                    KafkaEventEnvelope.wrap(OtpTopicConfig.NOTIFICATION_OTP_TOPIC, newCodeEvent.get(),
+                            RequestIdContext.current().orElse(null)));
+            return true;
+        }));
     }
 
     public boolean claimPendingVerification(String transactionId) {
