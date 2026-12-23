@@ -651,8 +651,8 @@ function App() {
   const adjustAccount = async (account, action, amount, reason) => {
     setActionStatus({
       status: 'loading',
-      title: 'Posting ledger adjustment',
-      message: `Recording ${action} of ₦${amount} for account ending ${account.accountNumber.slice(-4)}...`,
+      title: 'Sending adjustment request',
+      message: `Requesting ${action} of ₦${amount} for account ending ${account.accountNumber.slice(-4)}...`,
     });
 
     try {
@@ -666,10 +666,10 @@ function App() {
 
       setActionStatus({
         status: 'success',
-        title: 'Adjustment posted',
-        message: 'Audited ledger entry recorded and balance updated.',
+        title: 'Waiting for approval',
+        message: 'No money has moved yet. Another admin must approve this adjustment.',
       });
-      notify(`Account adjustment recorded for account ending ${account.accountNumber.slice(-4)}.`, 'success');
+      notify(`Adjustment sent for approval, for account ending ${account.accountNumber.slice(-4)}.`, 'success');
     } catch (failure) {
       const err = failure?.data?.detail || failure?.data?.message || 'The adjustment could not be recorded.';
       setActionStatus({

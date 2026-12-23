@@ -61,6 +61,15 @@ Every service checks its own secrets before it takes a request (`SecretRules` in
 
 Stop all services, empty the two lines of that service in the env file, run `./scripts/generate-secrets.sh <file>`, and start all services again. Old and new keys do not work together. Service tokens last five minutes, so nothing else has to change.
 
+## Admin credit and deduct
+
+Adding money to an account, or taking it away, needs two super admins:
+
+1. The first admin asks: `PUT /api/v1/admin/accounts/{accountNumber}/credit` (or `/deduct`) with `amount`, `reason` and an `Idempotency-Key` header. The answer is `202` with an `id`. No money moves.
+2. A second admin looks at `GET /api/v1/admin/adjustments`, and calls `POST /api/v1/admin/adjustments/{id}/approve`, or `/reject?reason=...`. Only an approval moves the money.
+
+The requester and the owner of the account cannot approve. A request that nobody decides within `ADMIN_ADJUSTMENT_EXPIRES_AFTER` (24 hours) expires. Every step is in the audit log. So production needs at least two super admins, and each must be a different person.
+
 ## Changing the login key
 
 Stop all services, empty `LOGIN_PRIVATE_KEY` and `LOGIN_PUBLIC_KEY`, run `./scripts/generate-secrets.sh <file>`, and start all services again. Access tokens made with the old key stop working. Refresh tokens do not use this key, so customers stay logged in: the app gets a new access token.

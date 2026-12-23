@@ -127,6 +127,19 @@ class AdminRoutesTest {
         assertEquals(MONNIFY_WEBHOOK, seen.path());
     }
 
+    /** The approval of an admin credit or deduct goes to account-service, and only for a super admin (ADM-1). */
+    @Test
+    void adjustmentApprovalIsForSuperAdminsOnly() {
+        String approve = "/api/v1/admin/adjustments/7/approve";
+        assertEquals(401, call(HttpMethod.POST, approve, null).status());
+        assertEquals(403, call(HttpMethod.POST, approve, token("user-1", "USER")).status());
+        assertTrue(RECEIVED.isEmpty());
+        assertEquals(200, call(HttpMethod.POST, approve, token("admin-2", "ADMIN")).status());
+        Upstream seen = RECEIVED.poll();
+        assertEquals(approve, seen.path());
+        assertEquals("admin-2", seen.userId());
+    }
+
     /** Flutterwave has no login. payment-service checks verif-hash, so the header and the body must arrive unchanged (PAY-1). */
     @Test
     void theFlutterwaveWebhookIsPublicAndArrivesUnchanged() {

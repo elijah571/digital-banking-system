@@ -10,8 +10,10 @@ import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.web.bind.MissingRequestHeaderException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 /** Maps ledger rule violations on the internal API to HTTP statuses (wallet-plan 3.2). */
 @Slf4j
@@ -51,8 +53,13 @@ public class LedgerExceptionHandler {
                 "Required request header '" + e.getHeaderName() + "' is missing");
     }
 
-    @ExceptionHandler(AlreadyReversedException.class)
-    ProblemDetail conflict(AlreadyReversedException e) {
+    @ExceptionHandler({MissingServletRequestParameterException.class, MethodArgumentTypeMismatchException.class})
+    ProblemDetail badParameter(Exception e) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "A request parameter is missing or has the wrong type");
+    }
+
+    @ExceptionHandler({AlreadyReversedException.class, AdjustmentConflictException.class})
+    ProblemDetail conflict(RuntimeException e) {
         return problem(HttpStatus.CONFLICT, e);
     }
 

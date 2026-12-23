@@ -329,9 +329,24 @@ call GET "/accounts/0000000000" "" "$ADMIN_TOKEN";         check "GET  /accounts
 echo "== Accounts — admin operations"
 call PUT "/accounts/$B/credit?amount=100" "" "$Alice_TOKEN";  check "PUT  /accounts/{n}/credit (removed endpoint) -> 404" 404
 call PUT "/accounts/$B/credit?amount=100" "" "$ADMIN_TOKEN";  check "PUT  /accounts/{n}/credit (removed in 3c.3) as ADMIN -> 404" 404
-call PUT "/admin/accounts/$B/credit?amount=100&reason=smoke" "" "$ADMIN_TOKEN" "Idempotency-Key: smoke-credit-$RUN_ID"; check "PUT  /admin/accounts/{n}/credit as ADMIN" 201
-call PUT "/admin/accounts/$B/deduct?amount=100&reason=smoke" "" "$ADMIN_TOKEN" "Idempotency-Key: smoke-deduct-$RUN_ID"; check "PUT  /admin/accounts/{n}/deduct as ADMIN" 201
-call PUT "/admin/accounts/$B/deduct?amount=999999&reason=smoke" "" "$ADMIN_TOKEN" "Idempotency-Key: smoke-overdraw-$RUN_ID"; check "PUT  /admin/accounts/{n}/deduct insufficient -> 422" 422
+# An adjustment needs two admins (ADM-1): one asks, another approves. Second is made an admin only for these checks.
+signup Second
+call PATCH "/users/$Second_ID" '{"role":"ADMIN"}' "$ADMIN_TOKEN"; check "PATCH /users/{id} makes a second admin" 200 .role ADMIN
+call POST /auth/login "{\"email\":\"$Second_EMAIL\",\"password\":\"$PASSWORD\"}"; SECOND_ADMIN=$(jq -r .accessToken <<<"$BODY")
+call PUT "/admin/accounts/$B/credit?amount=100&reason=smoke" "" "$ADMIN_TOKEN" "Idempotency-Key: smoke-credit-$RUN_ID"; check "PUT  /admin/accounts/{n}/credit asks for approval" 202 .status PENDING
+ADJUSTMENT=$(jq -r .id <<<"$BODY")
+call GET "/accounts/$B/balance" "" "$Bob_TOKEN";              check "     no money moves before the approval" 200 '.=="500.00"' true
+call GET "/admin/adjustments" "" "$SECOND_ADMIN";             check "GET  /admin/adjustments shows the request" 200 "any(.[]; .id == $ADJUSTMENT)" true
+call POST "/admin/adjustments/$ADJUSTMENT/approve" "" "$ADMIN_TOKEN";  check "POST /admin/adjustments/{id}/approve by the requester -> 403" 403
+call POST "/admin/adjustments/$ADJUSTMENT/approve" "" "$SECOND_ADMIN"; check "POST /admin/adjustments/{id}/approve by another admin" 200 .status APPROVED
+call GET "/accounts/$B/balance" "" "$Bob_TOKEN";              check "     the approved credit arrived" 200 '.=="600.00"' true
+call PUT "/admin/accounts/$B/deduct?amount=100&reason=smoke" "" "$ADMIN_TOKEN" "Idempotency-Key: smoke-deduct-$RUN_ID"; check "PUT  /admin/accounts/{n}/deduct asks for approval" 202 .status PENDING
+call POST "/admin/adjustments/$(jq -r .id <<<"$BODY")/approve" "" "$SECOND_ADMIN"; check "     approved deduct" 200 .status APPROVED
+call PUT "/admin/accounts/$B/deduct?amount=999999&reason=smoke" "" "$ADMIN_TOKEN" "Idempotency-Key: smoke-overdraw-$RUN_ID"; check "     a deduct above the balance is only a request" 202
+ADJUSTMENT=$(jq -r .id <<<"$BODY")
+call POST "/admin/adjustments/$ADJUSTMENT/approve" "" "$SECOND_ADMIN"; check "     approving it, insufficient -> 422" 422
+call POST "/admin/adjustments/$ADJUSTMENT/reject?reason=smoke" "" "$SECOND_ADMIN"; check "POST /admin/adjustments/{id}/reject" 200 .status REJECTED
+call PATCH "/users/$Second_ID" '{"role":"USER"}' "$ADMIN_TOKEN"; check "     the second admin is a user again" 200 .role USER
 call GET "/accounts/$B/balance" "" "$Bob_TOKEN";              check "     balance unchanged after credit+deduct" 200 '.=="500.00"' true
 
 # ================================================================ transfer PIN (wallet-plan 3.5, D2)

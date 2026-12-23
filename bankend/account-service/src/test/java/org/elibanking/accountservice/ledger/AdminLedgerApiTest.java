@@ -9,19 +9,27 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
+import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.client.RestClient;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** Reconciliation, the statement and the admin adjustments, over HTTP with real tokens. */
@@ -32,7 +40,6 @@ class AdminLedgerApiTest {
     private static final Pattern LINE_ID = Pattern.compile("\"lineId\":(\\d+)");
     private static final Pattern NEXT = Pattern.compile("\"nextAfterLineId\":(\\d+)");
     private static final Pattern BALANCE = Pattern.compile("\"balance\":\"([^\"]+)\"");
-    private static final Pattern REPLAYED = Pattern.compile("\"replayed\":\\s*(true|false)");
     private static final Pattern ENTRY_ID = Pattern.compile("\"entryId\":\\s*(\\d+)");
 
     private static long entryIdOf(String body) {
@@ -113,64 +120,172 @@ class AdminLedgerApiTest {
     }
 
     @Test
-    void anAdminCreditIsAppliedOnceAndAuditedOnce() {
+    void aCreditMovesMoneyOnlyWhenAnotherAdminApprovesIt() {
         String account = wallet("owner-" + UUID.randomUUID(), "0.00");
         String key = "adj-" + UUID.randomUUID();
-        String admin = TestTokens.userToken("admin-1", "ADMIN");
 
-        Response first = send(HttpMethod.PUT, "/api/v1/admin/accounts/" + account + "/credit?amount=50.00&reason=bonus",
-                admin, key);
-        assertEquals(201, first.status());
-        assertTrue(first.body().contains("\"balance\":\"50.00\""), first.body());
+        Response asked = adjust(account, "credit", "50.00", "bonus", ADMIN_1, key);
+        assertEquals(202, asked.status(), asked.body());
+        assertTrue(asked.body().contains("\"status\":\"PENDING\""), asked.body());
+        assertEquals("0.00", balance(account), "a request moves no money");
+        long id = idOf(asked);
+        assertTrue(send(HttpMethod.GET, "/api/v1/admin/adjustments?limit=200", ADMIN_2, null).body().contains("\"id\":" + id + ","));
 
-        Response replay = send(HttpMethod.PUT, "/api/v1/admin/accounts/" + account + "/credit?amount=50.00&reason=bonus",
-                admin, key);
-        // A replay returns the stored response, with the status it had (wallet-plan 3.6). MySQL stores the body as JSON, so
-        // whitespace differs from the first answer; compare the content, not the bytes.
-        assertEquals(201, replay.status(), "a replay returns the stored response");
-        assertTrue(REPLAYED.matcher(replay.body()).find(), replay.body());
-        assertEquals(entryIdOf(first.body()), entryIdOf(replay.body()), "the same entry comes back");
+        assertEquals(id, idOf(adjust(account, "credit", "50.00", "bonus", ADMIN_1, key)), "the same key gives the same request");
+        assertEquals(422, adjust(account, "credit", "51.00", "bonus", ADMIN_1, key).status(), "the same key with a different amount");
+
+        Response approved = decide(id, "approve", ADMIN_2);
+        assertEquals(200, approved.status(), approved.body());
+        assertTrue(approved.body().contains("\"status\":\"APPROVED\""), approved.body());
+        assertEquals("50.00", balance(account));
+
+        assertEquals(entryIdOf(approved.body()), entryIdOf(decide(id, "approve", ADMIN_2).body()), "a second click changes nothing");
+        assertEquals(409, decide(id, "approve", ADMIN_3).status());
+        assertEquals(409, decide(id, "reject?reason=late", ADMIN_3).status());
         assertEquals("50.00", balance(account), "the credit is applied once");
 
-        assertEquals(422, send(HttpMethod.PUT, "/api/v1/admin/accounts/" + account + "/credit?amount=51.00&reason=bonus",
-                admin, key).status(), "the same key with a different amount is a conflict");
-
-        assertEquals(1L, jdbc.queryForObject(
-                "SELECT COUNT(*) FROM account_audit_log WHERE entity_id = ? AND action = 'ADMIN_CREDIT' AND correlation_id = ?",
-                Long.class, account, key), "one audit row, from the first attempt only");
+        assertEquals("admin-1", auditActor(account, "ADMIN_CREDIT_REQUESTED"));
+        assertEquals("admin-2", auditActor(account, "ADMIN_CREDIT"));
         assertEquals(0L, jdbc.queryForObject(
                 "SELECT COUNT(*) FROM account_audit_log WHERE entity_type = 'JOURNAL_ENTRY' AND entity_id = ?",
-                Long.class, String.valueOf(entryIdOf(first.body()))),
-                "the admin credit has its ADMIN_CREDIT row and no posting row as well (no double rows)");
+                Long.class, String.valueOf(entryIdOf(approved.body()))), "no double audit rows");
+        assertTrue(send(HttpMethod.GET, "/api/v1/admin/ledger/reconciliation", ADMIN_1, null).body().contains("\"clean\":true"));
     }
 
     @Test
-    void anAdminDeductCannotTakeTheWalletBelowZero() {
-        String account = wallet("owner-" + UUID.randomUUID(), "50.00");
-        String admin = TestTokens.userToken("admin-1", "ADMIN");
+    void nobodyApprovesTheirOwnRequestOrTheirOwnAccount() {
+        String account = wallet("admin-2", "0.00");
+        long id = idOf(adjust(account, "credit", "1000000.00", "gift", ADMIN_1, "adj-" + UUID.randomUUID()));
 
-        assertEquals(422, send(HttpMethod.PUT, "/api/v1/admin/accounts/" + account + "/deduct?amount=60.00&reason=fee",
-                admin, "adj-" + UUID.randomUUID()).status());
-        assertEquals(201, send(HttpMethod.PUT, "/api/v1/admin/accounts/" + account + "/deduct?amount=20.00&reason=fee",
-                admin, "adj-" + UUID.randomUUID()).status());
+        assertEquals(403, decide(id, "approve", ADMIN_1).status(), "the requester");
+        assertEquals(403, decide(id, "approve", ADMIN_2).status(), "the owner of the account");
+        assertEquals("0.00", balance(account));
+        assertEquals(200, decide(id, "approve", ADMIN_3).status());
+        assertEquals("1000000.00", balance(account));
+    }
+
+    @Test
+    void onlyASuperAdminCanAskListApproveOrReject() {
+        String account = wallet("owner-" + UUID.randomUUID(), "0.00");
+        long id = idOf(adjust(account, "credit", "5.00", "bonus", ADMIN_1, "adj-" + UUID.randomUUID()));
+        for (String token : new String[]{TestTokens.userToken("user-1", "USER"), TestTokens.serviceToken()}) {
+            assertEquals(403, adjust(account, "credit", "5.00", "x", token, "adj-" + UUID.randomUUID()).status());
+            assertEquals(403, send(HttpMethod.GET, "/api/v1/admin/adjustments", token, null).status());
+            assertEquals(403, decide(id, "approve", token).status());
+            assertEquals(403, decide(id, "reject?reason=x", token).status());
+        }
+        assertEquals(401, decide(id, "approve", null).status());
+        assertEquals("0.00", balance(account));
+    }
+
+    @Test
+    void aRejectedOrOldRequestCannotBeApproved() {
+        String account = wallet("owner-" + UUID.randomUUID(), "0.00");
+        long rejected = idOf(adjust(account, "credit", "5.00", "typo", ADMIN_1, "adj-" + UUID.randomUUID()));
+        assertEquals(400, decide(rejected, "reject?reason=", ADMIN_1).status(), "a reason is required");
+        assertEquals(200, decide(rejected, "reject?reason=wrong+amount", ADMIN_1).status(), "the requester can take it back");
+        assertEquals(409, decide(rejected, "approve", ADMIN_2).status());
+
+        jdbc.update("""
+                INSERT INTO admin_adjustment_request (direction, account_number, amount, currency, reason, idempotency_key, requested_by,
+                                                      created_at, expires_at)
+                VALUES ('CREDIT', ?, 5, 'NGN', 'old', ?, 'admin-1', UTC_TIMESTAMP(6) - INTERVAL 25 HOUR, UTC_TIMESTAMP(6) - INTERVAL 1 HOUR)
+                """, account, "old-" + UUID.randomUUID());
+        long old = jdbc.queryForObject("SELECT id FROM admin_adjustment_request WHERE account_number = ? AND reason = 'old'", Long.class, account);
+        Response late = decide(old, "approve", ADMIN_2);
+        assertEquals(409, late.status());
+        assertTrue(late.body().contains("EXPIRED"), late.body());
+        assertFalse(send(HttpMethod.GET, "/api/v1/admin/adjustments?limit=200", ADMIN_2, null).body().contains("\"id\":" + old + ","));
+        assertTrue(send(HttpMethod.GET, "/api/v1/admin/adjustments?status=EXPIRED", ADMIN_2, null).body().contains("\"id\":" + old + ","));
+        assertEquals("0.00", balance(account));
+    }
+
+    @Test
+    void aDeductCannotTakeTheWalletBelowZeroAndStaysOpen() {
+        String account = wallet("owner-" + UUID.randomUUID(), "50.00");
+        long tooMuch = idOf(adjust(account, "deduct", "60.00", "fee", ADMIN_1, "adj-" + UUID.randomUUID()));
+        assertEquals(422, decide(tooMuch, "approve", ADMIN_2).status());
+        assertEquals("PENDING", jdbc.queryForObject("SELECT status FROM admin_adjustment_request WHERE id = ?", String.class, tooMuch));
+        assertEquals(200, decide(idOf(adjust(account, "deduct", "20.00", "fee", ADMIN_1, "adj-" + UUID.randomUUID())), "approve", ADMIN_2).status());
         assertEquals("30.00", balance(account));
     }
 
     @Test
-    void anAdjustmentNeedsAReasonAKeyAndAnAdmin() {
+    void whenTwoAdminsApproveAtTheSameMomentTheMoneyMovesOnce() throws Exception {
         String account = wallet("owner-" + UUID.randomUUID(), "0.00");
-        String admin = TestTokens.userToken("admin-1", "ADMIN");
+        long id = idOf(adjust(account, "credit", "10.00", "race", ADMIN_1, "adj-" + UUID.randomUUID()));
+        List<Callable<Integer>> clicks = new ArrayList<>();
+        for (int i = 0; i < 12; i++) {
+            String token = i % 2 == 0 ? ADMIN_2 : ADMIN_3;
+            clicks.add(() -> decide(id, "approve", token).status());
+        }
+        try (ExecutorService pool = Executors.newFixedThreadPool(12)) {
+            for (Future<Integer> click : pool.invokeAll(clicks)) {
+                assertTrue(List.of(200, 409).contains(click.get()), "status " + click.get());
+            }
+        }
+        assertEquals("10.00", balance(account));
+        assertEquals(1L, jdbc.queryForObject("SELECT COUNT(*) FROM account_audit_log WHERE entity_id = ? AND action = 'ADMIN_CREDIT'", Long.class, account));
+    }
 
-        assertEquals(400, send(HttpMethod.PUT, "/api/v1/admin/accounts/" + account + "/credit?amount=1.00&reason=",
-                admin, "adj-" + UUID.randomUUID()).status(), "a reason is required");
-        assertEquals(400, send(HttpMethod.PUT, "/api/v1/admin/accounts/" + account + "/credit?amount=1.00&reason=x",
-                admin, null).status(), "an Idempotency-Key is required");
-        assertEquals(403, send(HttpMethod.PUT, "/api/v1/admin/accounts/" + account + "/credit?amount=1.00&reason=x",
-                TestTokens.userToken("user-1", "USER"), "adj-" + UUID.randomUUID()).status());
+    /** The rules hold in the database too, so a mistake in the code cannot skip them. */
+    @Test
+    void theDatabaseRefusesAOneAdminApprovalAndAChangedRequest() {
+        String account = wallet("owner-" + UUID.randomUUID(), "0.00");
+        long id = idOf(adjust(account, "credit", "5.00", "bonus", ADMIN_1, "adj-" + UUID.randomUUID()));
+        String update = "UPDATE admin_adjustment_request SET ";
+        for (String change : new String[]{"status = 'APPROVED', decided_by = 'admin-1', entry_id = 1", "status = 'APPROVED', entry_id = 1",
+                "status = 'APPROVED', decided_by = 'admin-2'", "amount = 5000", "account_number = '1'", "requested_by = 'admin-9'",
+                "expires_at = expires_at + INTERVAL 1 YEAR", "reason = 'Bonus'"}) {
+            assertThrows(DataAccessException.class, () -> jdbc.update(update + change + " WHERE id = ?", id), change);
+        }
+        assertEquals(200, decide(id, "reject?reason=no", ADMIN_2).status());
+        assertThrows(DataAccessException.class, () -> jdbc.update(update + "status = 'PENDING' WHERE id = ?", id), "a decision is final");
+        assertThrows(DataAccessException.class, () -> jdbc.update("DELETE FROM admin_adjustment_request WHERE id = ?", id));
+    }
+
+    @Test
+    void anAdjustmentNeedsAReasonAKeyAValidAmountAndAnAccount() {
+        String account = wallet("owner-" + UUID.randomUUID(), "0.00");
+        String key = "adj-" + UUID.randomUUID();
+        assertEquals(400, adjust(account, "credit", "1.00", "", ADMIN_1, key).status(), "a reason is required");
+        assertEquals(400, adjust(account, "credit", "1.00", "x".repeat(201), ADMIN_1, key).status(), "a long reason");
+        assertEquals(400, adjust(account, "credit", "1.00", "x", ADMIN_1, null).status(), "an Idempotency-Key is required");
+        assertEquals(400, adjust(account, "credit", "1.00", "x", ADMIN_1, "k".repeat(101)).status(), "a long key");
+        assertEquals(400, adjust(account, "credit", "-1.00", "x", ADMIN_1, key).status());
+        assertEquals(400, adjust(account, "credit", "0", "x", ADMIN_1, key).status());
+        assertEquals(404, adjust("NO-SUCH-ACCOUNT", "credit", "1.00", "x", ADMIN_1, key).status());
+        assertEquals(400, send(HttpMethod.PUT, "/api/v1/admin/accounts/" + account + "/credit", ADMIN_1, key).status(), "no amount");
+        assertEquals(400, send(HttpMethod.GET, "/api/v1/admin/adjustments?status=nonsense", ADMIN_1, null).status());
+        assertEquals(404, decide(999_999_999L, "approve", ADMIN_1).status());
+        assertEquals(400, send(HttpMethod.POST, "/api/v1/admin/adjustments/abc/approve", ADMIN_1, null).status());
         assertEquals("0.00", balance(account));
     }
 
     // ------------------------------------------------------------------ helpers
+
+    private static final String ADMIN_1 = TestTokens.userToken("admin-1", "ADMIN");
+    private static final String ADMIN_2 = TestTokens.userToken("admin-2", "ADMIN");
+    private static final String ADMIN_3 = TestTokens.userToken("admin-3", "ADMIN");
+    private static final Pattern REQUEST_ID = Pattern.compile("\"id\":(\\d+)");
+
+    private Response adjust(String account, String direction, String amount, String reason, String token, String key) {
+        return send(HttpMethod.PUT, "/api/v1/admin/accounts/" + account + "/" + direction + "?amount=" + amount + "&reason=" + reason, token, key);
+    }
+
+    private Response decide(long id, String decision, String token) {
+        return send(HttpMethod.POST, "/api/v1/admin/adjustments/" + id + "/" + decision, token, null);
+    }
+
+    private static long idOf(Response response) {
+        Matcher m = REQUEST_ID.matcher(response.body());
+        assertTrue(m.find(), "no id in " + response.body());
+        return Long.parseLong(m.group(1));
+    }
+
+    private String auditActor(String account, String action) {
+        return jdbc.queryForObject("SELECT actor FROM account_audit_log WHERE entity_id = ? AND action = ?", String.class, account, action);
+    }
 
     private Response send(HttpMethod method, String uri, String bearer, String idempotencyKey) {
         ResponseEntity<String> entity = client.method(method).uri(uri)

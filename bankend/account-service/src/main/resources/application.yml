@@ -86,3 +86,8 @@ internal-auth:
   # The services that may call this one, each with its public key: service=key,service=key
   public-keys: ${INTERNAL_PUBLIC_KEYS:}
   audience: account-service
+
+# An admin credit or deduct waits this long for a second admin (ADM-1).
+admin:
+  adjustments:
+    expires-after: ${ADMIN_ADJUSTMENT_EXPIRES_AFTER:PT24H}

@@ -95,6 +95,9 @@ for spec in \
   'GET|/api/v1/admin/ledger/reconciliation|' \
   'PUT|/api/v1/admin/accounts/SWEEP-NOT-FOUND/credit|{"amount":"0.01"}' \
   'PUT|/api/v1/admin/accounts/SWEEP-NOT-FOUND/deduct|{"amount":"0.01"}' \
+  'GET|/api/v1/admin/adjustments|' \
+  'POST|/api/v1/admin/adjustments/SWEEP-NOT-FOUND/approve|' \
+  'POST|/api/v1/admin/adjustments/SWEEP-NOT-FOUND/reject|' \
   'GET|/api/v1/admin/audit|' \
   'GET|/api/v1/admin/merchants|' \
   'GET|/api/v1/admin/payouts|' \

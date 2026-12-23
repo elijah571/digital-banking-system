@@ -137,6 +137,7 @@ services:
       dockerfile: account-service/Dockerfile
     environment:
       <<: *app-env
+      ADMIN_ADJUSTMENT_EXPIRES_AFTER: ${ADMIN_ADJUSTMENT_EXPIRES_AFTER:-PT24H}
       MYSQL_DATABASE: account_db
       MYSQL_USER: account_svc
       MYSQL_PASSWORD: ${ACCOUNT_DB_PASSWORD:?run scripts/generate-secrets.sh}
