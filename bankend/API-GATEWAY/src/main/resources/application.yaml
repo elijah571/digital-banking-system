@@ -4,7 +4,7 @@ server:
 spring:
   application:
     name: API-GATEWAY
-  # Local runs: read JWT_SECRET from the project-root .env (ignored if absent, e.g. in Docker)
+  # Local runs: read LOGIN_PUBLIC_KEY from the project-root .env (ignored if absent, e.g. in Docker)
   config:
     import: optional:file:../.env[.properties]
 
@@ -182,7 +182,8 @@ spring:
                 - RewritePath=/docs/wallet-service/(?<path>.*), /$\{path}
 # Shared with auth-service: the gateway validates the JWTs it issues
 auth:
-  jwt-secret: ${JWT_SECRET:}
+  # Checks login tokens. Only auth-service has the private key that makes them.
+  public-key: ${LOGIN_PUBLIC_KEY:}
   jwt-issuer: elibanking-auth
 
 # Combined Swagger UI: http://localhost:8080/swagger-ui.html (service picker in the top-right dropdown)

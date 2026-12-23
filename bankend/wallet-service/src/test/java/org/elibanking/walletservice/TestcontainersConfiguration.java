@@ -50,7 +50,7 @@ public class TestcontainersConfiguration {
     @Bean
     DynamicPropertyRegistrar testSecrets() {
         return registry -> {
-            registry.add("auth.jwt-secret", () -> TestTokens.USER_SECRET);
+            registry.add("auth.public-key", () -> TestServiceKeys.LOGIN_PUBLIC);
             registry.add("internal-auth.private-key", () -> TestServiceKeys.WALLET);
             registry.add("internal-auth.public-keys", () -> TestServiceKeys.PUBLIC_KEYS);
             registry.add("pin.pepper", () -> "wallet-test-pepper-0123456789abcdefghij");

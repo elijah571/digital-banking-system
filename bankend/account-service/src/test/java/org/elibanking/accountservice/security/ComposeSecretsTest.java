@@ -49,11 +49,24 @@ class ComposeSecretsTest {
         }
     }
 
+    /** With the private login key, a service could make itself an admin login (SEC-2). */
     @Test
-    void notificationServiceDoesNotGetTheUserSecret() throws IOException {
+    void onlyAuthServiceCanMakeALogin() throws IOException {
         for (String file : List.of(BASE, PROD)) {
-            assertFalse(environment(file, "notification-service").containsKey("JWT_SECRET"),
-                    file + ": notification-service must not receive the user JWT secret");
+            for (String service : SERVICES) {
+                Map<String, Object> environment = environment(file, service);
+                assertFalse(environment.containsKey("JWT_SECRET"), file + ": " + service + " must not receive a shared login secret");
+                if (!service.equals("auth-service")) {
+                    assertFalse(environment.toString().contains("LOGIN_PRIVATE_KEY"), file + ": " + service + " must not receive LOGIN_PRIVATE_KEY");
+                }
+            }
+        }
+        assertTrue(environment(BASE, "auth-service").containsKey("LOGIN_PRIVATE_KEY"));
+        for (String service : List.of("auth-service", "account-service", "transaction-service", "wallet-service", "payment-service", "api-gateway")) {
+            assertTrue(environment(BASE, service).containsKey("LOGIN_PUBLIC_KEY"), service + " checks logins");
+        }
+        for (String service : List.of("fraud-detection-service", "notification-service")) {
+            assertFalse(environment(BASE, service).containsKey("LOGIN_PUBLIC_KEY"), service + " takes no logins");
         }
     }
 

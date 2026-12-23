@@ -23,7 +23,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  */
 @SpringBootTest(properties = {"stripe.secret-key=", "stripe.webhook-secret=",
         "internal-auth.private-key=" + TestServiceKeys.PAYMENT,
-        "internal-auth.public-keys=" + TestServiceKeys.PUBLIC_KEYS, "auth.jwt-secret=" + UserTokens.SECRET})
+        "internal-auth.public-keys=" + TestServiceKeys.PUBLIC_KEYS, "auth.public-key=" + TestServiceKeys.LOGIN_PUBLIC})
 @AutoConfigureMockMvc
 @Import(TestcontainersConfiguration.class)
 class PaymentAuthTest {

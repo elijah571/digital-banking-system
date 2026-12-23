@@ -9,7 +9,6 @@ import org.elibanking.transactionservice.dto.TransactionRequest;
 import org.elibanking.transactionservice.entity.TransactionStatus;
 import org.elibanking.transactionservice.entity.TransactionType;
 import org.elibanking.transactionservice.security.Caller;
-import org.elibanking.transactionservice.security.UserTokens;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -28,7 +27,7 @@ import static org.mockito.Mockito.when;
 /** TRANSFER_PIN_REQUIRED off (the default, wallet-plan 8.22): the PIN is not checked and the verifier is never reached. */
 @SpringBootTest(properties = {"transfer.pin-required=false", "internal-auth.private-key=" + TestServiceKeys.TRANSACTION,
         "internal-auth.public-keys=" + TestServiceKeys.PUBLIC_KEYS, "otp.hmac-key=transaction-service-test-otp-hmac-key-0123456789",
-        "auth.jwt-secret=" + UserTokens.SECRET, "outbox.relay.enabled=false", "transfer.recovery.enabled=false"})
+        "auth.public-key=" + TestServiceKeys.LOGIN_PUBLIC, "outbox.relay.enabled=false", "transfer.recovery.enabled=false"})
 @Import(TestcontainersConfiguration.class)
 class PinGateTest {
 

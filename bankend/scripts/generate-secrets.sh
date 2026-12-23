@@ -25,7 +25,7 @@ put() {
 
 missing() { case "$1" in ""|change-me*|replace-with*) return 0 ;; *) return 1 ;; esac; }
 
-for name in JWT_SECRET OTP_HMAC_KEY PIN_PEPPER PIN_OTP_HMAC_KEY; do
+for name in OTP_HMAC_KEY PIN_PEPPER PIN_OTP_HMAC_KEY; do
   if missing "$(value "$name")"; then
     put "$name" "$(openssl rand -hex 48)"
     echo "new    $name"
@@ -34,9 +34,8 @@ for name in JWT_SECRET OTP_HMAC_KEY PIN_PEPPER PIN_OTP_HMAC_KEY; do
   fi
 done
 
-# One P-256 key pair for each service that calls another one. The public key is always made from the private one, so they match.
-for service in TRANSACTION WALLET PAYMENT FRAUD NOTIFICATION; do
-  name="${service}_SERVICE"
+# P-256 key pairs: LOGIN signs the logins of customers and staff (auth-service), and each service that calls another one has its own. The public key is always made from the private one, so they match.
+for name in LOGIN TRANSACTION_SERVICE WALLET_SERVICE PAYMENT_SERVICE FRAUD_SERVICE NOTIFICATION_SERVICE; do
   private=$(value "${name}_PRIVATE_KEY")
   if missing "$private"; then
     private=$(openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 | openssl pkcs8 -topk8 -nocrypt -outform DER | openssl base64 -A)
@@ -48,6 +47,8 @@ for service in TRANSACTION WALLET PAYMENT FRAUD NOTIFICATION; do
   put "${name}_PUBLIC_KEY" "$(printf '%s' "$private" | openssl base64 -d -A | openssl pkey -inform DER -pubout -outform DER | openssl base64 -A)"
 done
 
-if grep -qE '^INTERNAL_JWT_SECRET=' "$FILE"; then
-  echo "note   INTERNAL_JWT_SECRET is not used any more. You can delete that line."
-fi
+for old in JWT_SECRET INTERNAL_JWT_SECRET; do
+  if grep -qE "^$old=" "$FILE"; then
+    echo "note   $old is not used any more. You can delete that line."
+  fi
+done

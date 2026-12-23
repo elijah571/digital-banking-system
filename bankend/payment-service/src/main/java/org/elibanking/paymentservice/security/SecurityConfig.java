@@ -8,18 +8,11 @@ import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
-import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
-import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
-import org.springframework.security.oauth2.jwt.JwtClaimNames;
-import org.springframework.security.oauth2.jwt.JwtClaimValidator;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
-import org.springframework.security.oauth2.jwt.JwtValidators;
-import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.elibanking.common.security.AuditorReadOnlyFilter;
+import org.elibanking.common.security.UserTokenDecoder;
 
-import javax.crypto.spec.SecretKeySpec;
-import java.nio.charset.StandardCharsets;
 
 /**
  * User endpoints need a user token from auth-service (wallet-plan 3.7, D8). This service checks the token itself: the gateway's
@@ -80,21 +73,9 @@ public class SecurityConfig {
         return http.build();
     }
 
-    /** HS256 tokens from auth-service: the issuer is checked, and so is the subject, which is the user id. */
+    /** Login tokens from auth-service: the issuer is checked, and so is the subject, which is the user id. */
     @Bean
-    JwtDecoder userTokens(@Value("${auth.jwt-secret:}") String secret, @Value("${auth.jwt-issuer}") String issuer) {
-        byte[] key = secret.getBytes(StandardCharsets.UTF_8);
-        if (key.length < 32) {
-            throw new IllegalStateException("JWT_SECRET must be set and at least 32 bytes long (same value as auth-service)");
-        }
-        NimbusJwtDecoder decoder = NimbusJwtDecoder
-                .withSecretKey(new SecretKeySpec(key, "HmacSHA256"))
-                .macAlgorithm(MacAlgorithm.HS256)
-                .build();
-        // A token with no subject would be read as an internal call, and internal calls skip ownership checks. Refuse it.
-        decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(
-                JwtValidators.createDefaultWithIssuer(issuer),
-                new JwtClaimValidator<String>(JwtClaimNames.SUB, sub -> sub != null && !sub.isBlank())));
-        return decoder;
+    JwtDecoder userTokens(@Value("${auth.public-key:}") String publicKey, @Value("${auth.jwt-issuer}") String issuer) {
+        return UserTokenDecoder.create(publicKey, issuer);
     }
 }

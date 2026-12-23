@@ -18,7 +18,6 @@ import org.elibanking.transactionservice.exception.InvalidOtpException;
 import org.elibanking.transactionservice.exception.TransactionRejectedException;
 import org.elibanking.transactionservice.repository.TransactionRepository;
 import org.elibanking.transactionservice.security.Caller;
-import org.elibanking.transactionservice.security.UserTokens;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -53,7 +52,7 @@ import static org.mockito.Mockito.when;
  */
 @SpringBootTest(properties = {"transfer.pin-required=false", "internal-auth.private-key=" + TestServiceKeys.TRANSACTION,
         "internal-auth.public-keys=" + TestServiceKeys.PUBLIC_KEYS, "otp.hmac-key=transaction-service-test-otp-hmac-key-0123456789",
-        "auth.jwt-secret=" + UserTokens.SECRET, "outbox.relay.enabled=false", "transfer.recovery.enabled=false"})
+        "auth.public-key=" + TestServiceKeys.LOGIN_PUBLIC, "outbox.relay.enabled=false", "transfer.recovery.enabled=false"})
 @Import(TestcontainersConfiguration.class)
 class TransferLedgerTest {
 

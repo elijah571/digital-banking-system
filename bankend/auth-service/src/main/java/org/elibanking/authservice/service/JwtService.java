@@ -3,36 +3,32 @@ package org.elibanking.authservice.service;
 import com.nimbusds.jose.JOSEException;
 import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.JWSHeader;
-import com.nimbusds.jose.crypto.MACSigner;
+import com.nimbusds.jose.crypto.ECDSASigner;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
 import org.elibanking.authservice.config.AuthProperties;
 import org.elibanking.authservice.entity.User;
 import org.elibanking.common.security.AdminRbac;
+import org.elibanking.common.security.ServiceKeys;
 import org.springframework.stereotype.Service;
 
-import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Date;
 import java.util.UUID;
 
-/** Issues HS256-signed access tokens. The API gateway validates them with the same JWT_SECRET. */
+/** Issues access tokens, signed with ES256. The other services check them with the public key ({@code UserTokenDecoder}). */
 @Service
 public class JwtService {
 
-    private final MACSigner signer;
+    private final ECDSASigner signer;
     private final AuthProperties props;
 
     public JwtService(AuthProperties props) {
         this.props = props;
-        byte[] secret = props.jwtSecret() == null ? new byte[0] : props.jwtSecret().getBytes(StandardCharsets.UTF_8);
-        if (secret.length < 32) {
-            throw new IllegalStateException("JWT_SECRET must be at least 32 bytes (256 bits); generate one with: openssl rand -base64 48");
-        }
         try {
-            this.signer = new MACSigner(secret);
+            this.signer = new ECDSASigner(ServiceKeys.privateKey("LOGIN_PRIVATE_KEY", props.privateKey()));
         } catch (JOSEException e) {
-            throw new IllegalStateException("Invalid JWT_SECRET", e);
+            throw new IllegalStateException("LOGIN_PRIVATE_KEY is not usable for ES256", e);
         }
     }
 
@@ -51,7 +47,7 @@ public class JwtService {
                 .claim("roles", user.getRole().isStaff() ? java.util.List.of(user.getRole().staffRoleClaim()) : java.util.List.of())
                 .claim("authorities", AdminRbac.permissionsFor(user.getRole().name()).stream().sorted().toList())
                 .build();
-        SignedJWT jwt = new SignedJWT(new JWSHeader(JWSAlgorithm.HS256), claims);
+        SignedJWT jwt = new SignedJWT(new JWSHeader(JWSAlgorithm.ES256), claims);
         try {
             jwt.sign(signer);
         } catch (JOSEException e) {

@@ -5,11 +5,9 @@ import org.elibanking.common.testsupport.TestServiceKeys;
 import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.JWSHeader;
 import com.nimbusds.jose.crypto.ECDSASigner;
-import com.nimbusds.jose.crypto.MACSigner;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
 
-import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Date;
@@ -18,9 +16,9 @@ import java.util.List;
 /** Mints tokens the way auth-service and the calling services do, for tests only. */
 public final class TestTokens {
 
-    /** Test values. Both are at least 32 bytes, as the application requires. WRONG_SECRET is one that no service knows. */
-    public static final String USER_SECRET = "user-secret-for-tests-0123456789abcdef";
-    public static final String WRONG_SECRET = "wrong-secret-for-tests-0123456789abcdef";
+    /** The key that signs logins, and a real key of another service, which must not work for a login. */
+    public static final String USER_KEY = TestServiceKeys.LOGIN;
+    public static final String WRONG_KEY = TestServiceKeys.WALLET;
 
     public static final String USER_ISSUER = "elibanking-auth";
     public static final String SERVICE_ISSUER = "elibanking-internal";
@@ -30,15 +28,15 @@ public final class TestTokens {
     }
 
     public static String userToken(String userId, String role) {
-        return sign(USER_SECRET, USER_ISSUER, null, userId, role, Duration.ofMinutes(10));
+        return sign(USER_KEY, USER_ISSUER, null, userId, role, Duration.ofMinutes(10));
     }
 
     public static String auditorToken(String userId) {
-        return signAuditor(USER_SECRET, USER_ISSUER, userId);
+        return signAuditor(USER_KEY, USER_ISSUER, userId);
     }
 
     public static String expiredUserToken(String userId) {
-        return sign(USER_SECRET, USER_ISSUER, null, userId, "USER", Duration.ofMinutes(-5));
+        return sign(USER_KEY, USER_ISSUER, null, userId, "USER", Duration.ofMinutes(-5));
     }
 
     /** A service token for account-service, the way a calling service would mint it. */
@@ -60,9 +58,9 @@ public final class TestTokens {
         return signAsService(AUDIENCE, null);
     }
 
-    /** A user-issuer token signed with a wrong secret: the signature does not match the user decoder. */
-    public static String userTokenWithTheWrongSecret(String userId) {
-        return sign(WRONG_SECRET, USER_ISSUER, null, userId, "ADMIN", Duration.ofMinutes(10));
+    /** A user-issuer token signed by wallet-service, which must not be able to make a login: the signature does not match the user decoder. */
+    public static String userTokenWithTheWrongKey(String userId) {
+        return sign(WRONG_KEY, USER_ISSUER, null, userId, "ADMIN", Duration.ofMinutes(10));
     }
 
     /** Signs with the private key of the service in {@code subject}, the way that service does. */
@@ -82,7 +80,7 @@ public final class TestTokens {
         }
     }
 
-    private static String sign(String secret, String issuer, String audience, String subject, String role,
+    private static String sign(String privateKey, String issuer, String audience, String subject, String role,
                                Duration lifetime) {
         Instant now = Instant.now();
         JWTClaimsSet.Builder claims = new JWTClaimsSet.Builder()
@@ -96,15 +94,15 @@ public final class TestTokens {
             claims.audience(audience);
         }
         try {
-            SignedJWT jwt = new SignedJWT(new JWSHeader(JWSAlgorithm.HS256), claims.build());
-            jwt.sign(new MACSigner(secret.getBytes(StandardCharsets.UTF_8)));
+            SignedJWT jwt = new SignedJWT(new JWSHeader(JWSAlgorithm.ES256), claims.build());
+            jwt.sign(new ECDSASigner(ServiceKeys.privateKey("test key", privateKey)));
             return jwt.serialize();
         } catch (Exception e) {
             throw new IllegalStateException("could not sign a test token", e);
         }
     }
 
-    private static String signAuditor(String secret, String issuer, String subject) {
+    private static String signAuditor(String privateKey, String issuer, String subject) {
         Instant now = Instant.now();
         try {
             JWTClaimsSet claims = new JWTClaimsSet.Builder()
@@ -118,8 +116,8 @@ public final class TestTokens {
                             "audit.logs.read"))
                     .claim("email", subject + "@example.test")
                     .build();
-            SignedJWT jwt = new SignedJWT(new JWSHeader(JWSAlgorithm.HS256), claims);
-            jwt.sign(new MACSigner(secret.getBytes(StandardCharsets.UTF_8)));
+            SignedJWT jwt = new SignedJWT(new JWSHeader(JWSAlgorithm.ES256), claims);
+            jwt.sign(new ECDSASigner(ServiceKeys.privateKey("test key", privateKey)));
             return jwt.serialize();
         } catch (Exception e) {
             throw new IllegalStateException("could not sign an auditor token", e);

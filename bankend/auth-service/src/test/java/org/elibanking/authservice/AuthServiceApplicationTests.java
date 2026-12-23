@@ -22,7 +22,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest(properties = {
-        "auth.jwt-secret=test-secret-test-secret-test-secret-0123456789",
+        "auth.private-key=" + TestServiceKeys.LOGIN,
+        "auth.public-key=" + TestServiceKeys.LOGIN_PUBLIC,
         "internal-auth.public-keys=" + TestServiceKeys.PUBLIC_KEYS,
         "auth.admin-email=",
         "auth.admin-password="

@@ -23,7 +23,6 @@ public final class SecretRules {
 
     /** Keys that we make ourselves. Each must be long and random, and no two may be the same. */
     private static final Map<String, String> OWN_KEYS = ordered(
-            "auth.jwt-secret", "JWT_SECRET",
             "otp.hmac-key", "OTP_HMAC_KEY",
             "pin.pepper", "PIN_PEPPER",
             "pin.otp-hmac-key", "PIN_OTP_HMAC_KEY");
@@ -72,6 +71,7 @@ public final class SecretRules {
                 }
             }
         });
+        problems.addAll(loginKeyProblems(settings, production));
         problems.addAll(serviceKeyProblems(settings, production));
         PROVIDER_SECRETS.forEach((property, name) -> {
             String value = settings.apply(property);
@@ -83,6 +83,35 @@ public final class SecretRules {
         if (production && database != null
                 && (database.isBlank() || database.equalsIgnoreCase("root") || isPlaceholder(database))) {
             problems.add("MYSQL_PASSWORD is empty, a default or a placeholder");
+        }
+        return problems;
+    }
+
+    /** The key pair for login tokens: auth-service has both keys, and every other service only the public one ({@link UserTokenDecoder}). */
+    private static List<String> loginKeyProblems(UnaryOperator<String> settings, boolean production) {
+        List<String> problems = new ArrayList<>();
+        String privateKey = settings.apply("auth.private-key");
+        String publicKey = settings.apply("auth.public-key");
+        ECPrivateKey signing = null;
+        ECPublicKey checking = null;
+        try {
+            signing = privateKey == null ? null : ServiceKeys.privateKey("LOGIN_PRIVATE_KEY", privateKey);
+        } catch (IllegalArgumentException e) {
+            problems.add(e.getMessage());
+        }
+        try {
+            checking = publicKey == null ? null : ServiceKeys.publicKey("LOGIN_PUBLIC_KEY", publicKey);
+        } catch (IllegalArgumentException e) {
+            problems.add(e.getMessage());
+        }
+        if (signing != null && checking != null && !ServiceKeys.belongTogether(signing, checking)) {
+            problems.add("LOGIN_PRIVATE_KEY does not match LOGIN_PUBLIC_KEY");
+        }
+        if (production && privateKey != null && TestServiceKeys.isTestKey(privateKey)) {
+            problems.add("LOGIN_PRIVATE_KEY is a public test key");
+        }
+        if (production && publicKey != null && TestServiceKeys.isTestKey(publicKey)) {
+            problems.add("LOGIN_PUBLIC_KEY is a public test key");
         }
         return problems;
     }

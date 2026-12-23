@@ -4,15 +4,13 @@ import org.elibanking.authservice.security.CallerAllowList;
 import org.elibanking.common.security.AdminJwtAuthenticationConverter;
 import org.elibanking.common.security.AdminRbac;
 import org.elibanking.common.security.AuditorReadOnlyFilter;
+import org.elibanking.common.security.UserTokenDecoder;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpMethod;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
-import org.springframework.security.oauth2.jwt.JwtValidators;
-import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -21,8 +19,6 @@ import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.web.SecurityFilterChain;
 
-import javax.crypto.spec.SecretKeySpec;
-import java.nio.charset.StandardCharsets;
 
 /**
  * Who may call what (wallet-plan 3.7, threat model T8).
@@ -87,16 +83,9 @@ public class SecurityConfig {
     }
 
     @Bean
-    JwtDecoder userTokenDecoder(@Value("${auth.jwt-secret:}") String secret,
+    JwtDecoder userTokenDecoder(@Value("${auth.public-key:}") String publicKey,
                                 @Value("${auth.jwt-issuer}") String issuer) {
-        byte[] key = secret.getBytes(StandardCharsets.UTF_8);
-        if (key.length < 32) {
-            throw new IllegalStateException("JWT_SECRET must be at least 32 bytes (same value as auth-service issuer)");
-        }
-        NimbusJwtDecoder decoder = NimbusJwtDecoder.withSecretKey(new SecretKeySpec(key, "HmacSHA256"))
-                .macAlgorithm(MacAlgorithm.HS256).build();
-        decoder.setJwtValidator(JwtValidators.createDefaultWithIssuer(issuer));
-        return decoder;
+        return UserTokenDecoder.create(publicKey, issuer);
     }
 
 }

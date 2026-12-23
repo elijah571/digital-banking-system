@@ -68,7 +68,8 @@ account:
 
 # Verifies the user tokens that auth-service issues (wallet-plan 3.7, D8). The gateway and auth-service share this secret.
 auth:
-  jwt-secret: ${JWT_SECRET:}
+  # Checks login tokens. Only auth-service has the private key that makes them.
+  public-key: ${LOGIN_PUBLIC_KEY:}
   jwt-issuer: elibanking-auth
 
 # Transfers need the user's PIN while this is true (wallet-plan D2, 8.22). On from phase 4: wallet-service checks it.

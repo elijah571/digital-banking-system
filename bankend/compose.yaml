@@ -113,8 +113,8 @@ services:
       <<: *app-env
       # Opening deposits (wallet-plan 3.4, D4): on in dev. Prod leaves it off, so accounts open at 0.
       ACCOUNT_OPENING_DEPOSIT_ENABLED: "true"
-      # Required (compose stops if they are missing). Same JWT_SECRET as auth-service. INTERNAL_PUBLIC_KEYS: the services that may call this one.
-      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+      # Required (compose stops if they are missing). LOGIN_PUBLIC_KEY checks login tokens; only auth-service gets the private key. INTERNAL_PUBLIC_KEYS: the services that may call this one.
+      LOGIN_PUBLIC_KEY: ${LOGIN_PUBLIC_KEY:?run scripts/generate-secrets.sh}
       INTERNAL_PUBLIC_KEYS: "transaction-service=${TRANSACTION_SERVICE_PUBLIC_KEY:?run scripts/generate-secrets.sh},wallet-service=${WALLET_SERVICE_PUBLIC_KEY:?run scripts/generate-secrets.sh},payment-service=${PAYMENT_SERVICE_PUBLIC_KEY:?run scripts/generate-secrets.sh},fraud-detection-service=${FRAUD_SERVICE_PUBLIC_KEY:?run scripts/generate-secrets.sh}"
       ACCOUNT_VERIFIED_DAILY_LIMIT: ${ACCOUNT_VERIFIED_DAILY_LIMIT:-5000000.00}
     depends_on: *app-depends
@@ -149,7 +149,7 @@ services:
       # The fraud check for a payout, called before it is approved (wallet-plan 3.5, step 3).
       FRAUD_SERVICE_URL: http://fraud-detection-service:8084
       # Verifies the user tokens from auth-service, and the SERVICE tokens from transaction-service and auth-service's callers.
-      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+      LOGIN_PUBLIC_KEY: ${LOGIN_PUBLIC_KEY:?run scripts/generate-secrets.sh}
       INTERNAL_PRIVATE_KEY: ${WALLET_SERVICE_PRIVATE_KEY:?run scripts/generate-secrets.sh}
       INTERNAL_PUBLIC_KEYS: "transaction-service=${TRANSACTION_SERVICE_PUBLIC_KEY:?run scripts/generate-secrets.sh},wallet-service=${WALLET_SERVICE_PUBLIC_KEY:?run scripts/generate-secrets.sh}"
       # The keyed hash of a PIN (threat model T3, D-P7) and the key for the PIN code (T2). Each at least 32 bytes.
@@ -177,7 +177,7 @@ services:
       WALLET_SERVICE_URL: http://wallet-service:8087
       OWN_BANK_CODE: ${OWN_BANK_CODE:?set OWN_BANK_CODE in .env}
       # Verifies the user tokens from auth-service (D8). The same value as the gateway's and auth-service's.
-      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+      LOGIN_PUBLIC_KEY: ${LOGIN_PUBLIC_KEY:?run scripts/generate-secrets.sh}
       # Signs this service's calls to account-service (wallet-plan 3.7). The same value as account-service's.
       INTERNAL_PRIVATE_KEY: ${TRANSACTION_SERVICE_PRIVATE_KEY:?run scripts/generate-secrets.sh}
       INTERNAL_PUBLIC_KEYS: "wallet-service=${WALLET_SERVICE_PUBLIC_KEY:?run scripts/generate-secrets.sh}"
@@ -223,7 +223,7 @@ services:
     environment:
       <<: *app-env
       # Verifies the user tokens from auth-service (D8). The same value as the gateway's and auth-service's.
-      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+      LOGIN_PUBLIC_KEY: ${LOGIN_PUBLIC_KEY:?run scripts/generate-secrets.sh}
       STRIPE_PUBLISHABLE_KEY: ${STRIPE_PUBLISHABLE_KEY:-}
       STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
       STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
@@ -262,7 +262,8 @@ services:
       dockerfile: auth-service/Dockerfile
     environment:
       <<: *app-env
-      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
+      LOGIN_PRIVATE_KEY: ${LOGIN_PRIVATE_KEY:?run scripts/generate-secrets.sh}
+      LOGIN_PUBLIC_KEY: ${LOGIN_PUBLIC_KEY:?run scripts/generate-secrets.sh}
       # Service tokens for the internal password check (wallet-plan 3.7, threat model D-P10). Same value as wallet's.
       INTERNAL_PUBLIC_KEYS: "wallet-service=${WALLET_SERVICE_PUBLIC_KEY:?run scripts/generate-secrets.sh},notification-service=${NOTIFICATION_SERVICE_PUBLIC_KEY:?run scripts/generate-secrets.sh}"
       ADMIN_EMAIL: ${ADMIN_EMAIL:-}
@@ -322,7 +323,7 @@ services:
       dockerfile: API-GATEWAY/Dockerfile
     environment:
       REDIS_HOST: redis
-      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
+      LOGIN_PUBLIC_KEY: ${LOGIN_PUBLIC_KEY:?run scripts/generate-secrets.sh}
       AUTH_SERVICE_URL: http://auth-service:8083
       ACCOUNT_SERVICE_URL: http://account-service:8081
       TRANSACTION_SERVICE_URL: http://transaction-service:8082

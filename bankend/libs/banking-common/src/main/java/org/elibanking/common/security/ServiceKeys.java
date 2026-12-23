@@ -24,14 +24,32 @@ public final class ServiceKeys {
     private ServiceKeys() {
     }
 
+    /** Reads the key with which this service signs its calls. */
     public static ECPrivateKey privateKey(String base64) {
+        return privateKey("INTERNAL_PRIVATE_KEY", base64);
+    }
+
+    /** Reads a private key. {@code name} is the setting, for the error message. */
+    public static ECPrivateKey privateKey(String name, String base64) {
         if (base64 == null || base64.isBlank()) {
-            throw new IllegalArgumentException("INTERNAL_PRIVATE_KEY is not set");
+            throw new IllegalArgumentException(name + " is not set");
         }
         try {
             return p256((ECPrivateKey) KeyFactory.getInstance("EC").generatePrivate(new PKCS8EncodedKeySpec(decode(base64))));
         } catch (GeneralSecurityException | RuntimeException e) {
-            throw new IllegalArgumentException("INTERNAL_PRIVATE_KEY is not a valid P-256 private key");
+            throw new IllegalArgumentException(name + " is not a valid P-256 private key");
+        }
+    }
+
+    /** Reads one public key. {@code name} is the setting, for the error message. */
+    public static ECPublicKey publicKey(String name, String base64) {
+        if (base64 == null || base64.isBlank()) {
+            throw new IllegalArgumentException(name + " is not set");
+        }
+        try {
+            return p256((ECPublicKey) KeyFactory.getInstance("EC").generatePublic(new X509EncodedKeySpec(decode(base64))));
+        } catch (GeneralSecurityException | RuntimeException e) {
+            throw new IllegalArgumentException(name + " is not a valid P-256 public key");
         }
     }
 
@@ -49,9 +67,8 @@ public final class ServiceKeys {
             }
             ECPublicKey key;
             try {
-                key = p256((ECPublicKey) KeyFactory.getInstance("EC")
-                        .generatePublic(new X509EncodedKeySpec(decode(entry.substring(equals + 1)))));
-            } catch (GeneralSecurityException | RuntimeException e) {
+                key = publicKey("INTERNAL_PUBLIC_KEYS", entry.substring(equals + 1));
+            } catch (IllegalArgumentException e) {
                 throw new IllegalArgumentException("INTERNAL_PUBLIC_KEYS has no valid P-256 public key for " + service);
             }
             for (Map.Entry<String, ECPublicKey> other : keys.entrySet()) {

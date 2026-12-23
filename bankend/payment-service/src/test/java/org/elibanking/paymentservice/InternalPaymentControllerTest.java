@@ -25,7 +25,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * The internal intent endpoint (wallet-plan 3.5, G1): wallet-service only, NGN only, and the amount is converted to kobo exactly.
  * Stripe is a mock, so no network call is made.
  */
-@SpringBootTest(properties = {"auth.jwt-secret=" + UserTokens.SECRET, "internal-auth.private-key=" + TestServiceKeys.PAYMENT,
+@SpringBootTest(properties = {"auth.public-key=" + TestServiceKeys.LOGIN_PUBLIC, "internal-auth.private-key=" + TestServiceKeys.PAYMENT,
         "internal-auth.public-keys=" + TestServiceKeys.PUBLIC_KEYS})
 @AutoConfigureMockMvc
 @Import(TestcontainersConfiguration.class)

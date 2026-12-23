@@ -3,6 +3,7 @@ package org.elibanking.accountservice.security;
 import org.elibanking.common.security.AdminJwtAuthenticationConverter;
 import org.elibanking.common.security.ServiceTokenDecoder;
 import org.elibanking.common.security.ServiceTokens;
+import org.elibanking.common.security.UserTokenDecoder;
 
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Value;
@@ -12,25 +13,18 @@ import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.AuthenticationManagerResolver;
 import org.springframework.security.authentication.ProviderManager;
 import org.springframework.security.core.authority.mapping.GrantedAuthoritiesMapper;
-import org.springframework.security.oauth2.core.OAuth2TokenValidator;
-import org.springframework.security.oauth2.jwt.Jwt;
-import org.springframework.security.oauth2.jwt.JwtValidators;
-import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
-import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationProvider;
 import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
 import org.springframework.security.oauth2.server.resource.InvalidBearerTokenException;
 import org.springframework.security.oauth2.server.resource.authentication.JwtIssuerAuthenticationManagerResolver;
 
-import javax.crypto.spec.SecretKeySpec;
-import java.nio.charset.StandardCharsets;
 import java.util.Map;
 
 /**
  * Two kinds of bearer token, told apart by the issuer (wallet-plan 3.7):
  * <ul>
- *   <li>user tokens from auth-service: HS256 with JWT_SECRET, {@code iss=elibanking-auth}, role from the {@code role} claim;</li>
+ *   <li>user tokens from auth-service: ES256 with the private key of auth-service, {@code iss=elibanking-auth}, role from the {@code role} claim;</li>
  *   <li>service tokens: ES256 with the private key of the calling service, {@code iss=elibanking-internal}, {@code role=SERVICE}, and
  *       {@code aud} containing this service.</li>
  * </ul>
@@ -41,14 +35,14 @@ class TokenConfig {
 
     @Bean
     AuthenticationManagerResolver<HttpServletRequest> bearerTokens(
-            @Value("${auth.jwt-secret:}") String userSecret,
+            @Value("${auth.public-key:}") String loginPublicKey,
             @Value("${auth.jwt-issuer}") String userIssuer,
             @Value("${internal-auth.public-keys:}") String servicePublicKeys,
             @Value("${internal-auth.audience}") String audience) {
         var authorities = new AdminJwtAuthenticationConverter();
 
         JwtAuthenticationProvider user = new JwtAuthenticationProvider(
-                hs256(userSecret, "JWT_SECRET", JwtValidators.createDefaultWithIssuer(userIssuer)));
+                UserTokenDecoder.create(loginPublicKey, userIssuer));
         user.setJwtAuthenticationConverter(authorities);
 
         JwtAuthenticationProvider service = new JwtAuthenticationProvider(
@@ -66,18 +60,5 @@ class TokenConfig {
             return manager;
         };
         return new JwtIssuerAuthenticationManagerResolver(byIssuer);
-    }
-
-    static NimbusJwtDecoder hs256(String secret, String envName, OAuth2TokenValidator<Jwt> validator) {
-        byte[] key = secret.getBytes(StandardCharsets.UTF_8);
-        if (key.length < 32) {
-            throw new IllegalStateException(envName + " must be set and at least 32 bytes long");
-        }
-        NimbusJwtDecoder decoder = NimbusJwtDecoder
-                .withSecretKey(new SecretKeySpec(key, "HmacSHA256"))
-                .macAlgorithm(MacAlgorithm.HS256)
-                .build();
-        decoder.setJwtValidator(validator);
-        return decoder;
     }
 }

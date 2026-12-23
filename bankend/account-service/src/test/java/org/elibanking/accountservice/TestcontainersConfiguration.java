@@ -62,7 +62,7 @@ public class TestcontainersConfiguration {
         return registry -> {
             registry.add("spring.kafka.bootstrap-servers", kafka::getBootstrapServers);
             // Test secrets for the two token kinds (TestTokens mints with the same values).
-            registry.add("auth.jwt-secret", () -> TestTokens.USER_SECRET);
+            registry.add("auth.public-key", () -> TestServiceKeys.LOGIN_PUBLIC);
             registry.add("internal-auth.public-keys", () -> TestServiceKeys.PUBLIC_KEYS);
         };
     }

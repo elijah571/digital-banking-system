@@ -39,12 +39,14 @@ spring:
         spring.json.add.type.headers: false
         enable.idempotence: true
 
-  # Local runs: read JWT_SECRET / ADMIN_* from the project-root .env (ignored if absent, e.g. in Docker)
+  # Local runs: read LOGIN_* keys / ADMIN_* from the project-root .env (ignored if absent, e.g. in Docker)
   config:
     import: optional:file:../.env[.properties]
 
 auth:
-  jwt-secret: ${JWT_SECRET:}
+  # The key pair for login tokens. Only this service has the private key.
+  private-key: ${LOGIN_PRIVATE_KEY:}
+  public-key: ${LOGIN_PUBLIC_KEY:}
   jwt-issuer: elibanking-auth
   access-token-ttl: ${JWT_ACCESS_TTL:15m}
   refresh-token-ttl: ${JWT_REFRESH_TTL:7d}

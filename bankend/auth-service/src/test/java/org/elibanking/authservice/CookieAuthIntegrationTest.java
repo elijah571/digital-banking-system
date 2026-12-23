@@ -39,7 +39,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * the "missing CSRF header is rejected" scenario is covered by the gateway test, not here.
  */
 @SpringBootTest(properties = {
-        "auth.jwt-secret=" + TestTokens.USER_SECRET,
+        "auth.private-key=" + TestServiceKeys.LOGIN,
+        "auth.public-key=" + TestServiceKeys.LOGIN_PUBLIC,
         "internal-auth.public-keys=" + TestServiceKeys.PUBLIC_KEYS,
         "auth.admin-email=",
         "auth.admin-password=",

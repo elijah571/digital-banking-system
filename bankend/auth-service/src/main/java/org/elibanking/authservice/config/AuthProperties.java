@@ -5,7 +5,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import java.time.Duration;
 
 /**
- * @param jwtSecret               HS256 key shared with the API gateway (min 32 bytes)
+ * @param privateKey              signs the access tokens (ES256); no other service has it
  * @param jwtIssuer               "iss" claim; the gateway only accepts tokens with this issuer
  * @param accessTokenTtl          lifetime of the JWT access token
  * @param refreshTokenTtl         lifetime of a refresh token
@@ -19,7 +19,7 @@ import java.time.Duration;
  */
 @ConfigurationProperties(prefix = "auth")
 public record AuthProperties(
-        String jwtSecret,
+        String privateKey,
         String jwtIssuer,
         Duration accessTokenTtl,
         Duration refreshTokenTtl,

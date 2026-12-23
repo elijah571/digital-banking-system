@@ -22,7 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 @SpringBootTest(properties = {"transfer.pin-required=false", "outbox.relay.enabled=false", "transfer.recovery.enabled=false",
         "internal-auth.private-key=" + TestServiceKeys.TRANSACTION,
         "internal-auth.public-keys=" + TestServiceKeys.PUBLIC_KEYS,
-        "auth.jwt-secret=transaction-query-test-user-secret-0123456789",
+        "auth.public-key=" + TestServiceKeys.LOGIN_PUBLIC,
         "otp.hmac-key=transaction-query-test-otp-hmac-secret-0123456789"})
 @Import(TestcontainersConfiguration.class)
 @Transactional

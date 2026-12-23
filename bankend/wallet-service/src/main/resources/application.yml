@@ -119,12 +119,12 @@ fraud-service:
 
 # Authentication (wallet-plan 3.7). Every route needs a verified token.
 auth:
-  # Same secret and issuer as auth-service (user tokens, HS256).
-  jwt-secret: ${JWT_SECRET:}
+  # Checks login tokens. Only auth-service has the private key that makes them.
+  public-key: ${LOGIN_PUBLIC_KEY:}
   jwt-issuer: elibanking-auth
 
 internal-auth:
-  # Service tokens (HS256). Minted by the calling service, with iss=elibanking-internal and role=SERVICE.
+  # Service tokens (ES256). Minted by the calling service, with iss=elibanking-internal and role=SERVICE.
   # This service signs its calls with its own private key. No other service has it.
   private-key: ${INTERNAL_PRIVATE_KEY:}
   # The services that may call this one, each with its public key: service=key,service=key

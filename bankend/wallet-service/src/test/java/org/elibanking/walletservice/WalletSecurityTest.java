@@ -53,9 +53,9 @@ class WalletSecurityTest {
     }
 
     @Test
-    void aTokenSignedWithTheWrongSecretIsRefused() throws Exception {
+    void aTokenSignedWithTheWrongKeyIsRefused() throws Exception {
         mvc.perform(get("/api/v1/wallet/pin")
-                        .header("Authorization", "Bearer " + TestTokens.userTokenWithTheWrongSecret("alice")))
+                        .header("Authorization", "Bearer " + TestTokens.userTokenWithTheWrongKey("alice")))
                 .andExpect(status().isUnauthorized());
     }
 

@@ -39,7 +39,8 @@ import static org.springframework.http.MediaType.APPLICATION_JSON;
  * The internal password check that wallet-service uses to set the PIN (wallet-plan 3.5, threat model T7, T8, T4 and D-P10).
  * Real MySQL and Redis. The tests use fresh user ids, because the limit is per user.
  */
-@SpringBootTest(properties = {"auth.jwt-secret=" + TestTokens.USER_SECRET,
+@SpringBootTest(properties = {"auth.private-key=" + TestServiceKeys.LOGIN,
+        "auth.public-key=" + TestServiceKeys.LOGIN_PUBLIC,
         "internal-auth.public-keys=" + TestServiceKeys.PUBLIC_KEYS})
 @AutoConfigureMockMvc
 @Import(TestcontainersConfiguration.class)

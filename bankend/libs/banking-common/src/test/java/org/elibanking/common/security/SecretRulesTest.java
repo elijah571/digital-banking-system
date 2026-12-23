@@ -28,8 +28,7 @@ class SecretRulesTest {
                 example.put(line.substring(0, line.indexOf('=')), line.substring(line.indexOf('=') + 1));
             }
         }
-        for (var key : Map.of("auth.jwt-secret", "JWT_SECRET",
-                "otp.hmac-key", "OTP_HMAC_KEY", "pin.pepper", "PIN_PEPPER", "pin.otp-hmac-key", "PIN_OTP_HMAC_KEY").entrySet()) {
+        for (var key : Map.of("otp.hmac-key", "OTP_HMAC_KEY", "pin.pepper", "PIN_PEPPER", "pin.otp-hmac-key", "PIN_OTP_HMAC_KEY").entrySet()) {
             assertThat(example).containsKey(key.getValue());
             assertThat(problems(Map.of(key.getKey(), example.get(key.getValue())))).as(key.getValue()).hasSize(1);
         }
@@ -37,16 +36,15 @@ class SecretRulesTest {
 
     @Test
     void goodSecretsAreAccepted() {
-        assertThat(problems(Map.of("auth.jwt-secret", GOOD, "otp.hmac-key", GOOD_TOO, "stripe.secret-key", ""))).isEmpty();
+        assertThat(problems(Map.of("pin.pepper", GOOD, "otp.hmac-key", GOOD_TOO, "stripe.secret-key", ""))).isEmpty();
     }
 
     @Test
     void emptyShortRepeatedAndNotRandomSecretsAreRefused() {
-        assertThat(problems(Map.of("auth.jwt-secret", " "))).containsExactly("JWT_SECRET is not set");
+        assertThat(problems(Map.of("otp.hmac-key", " "))).containsExactly("OTP_HMAC_KEY is not set");
         assertThat(problems(Map.of("pin.pepper", "p9Xk2vQ7"))).containsExactly("PIN_PEPPER is shorter than 32 bytes");
         assertThat(problems(Map.of("otp.hmac-key", "ab".repeat(20)))).containsExactly("OTP_HMAC_KEY is not random");
-        assertThat(problems(Map.of("auth.jwt-secret", GOOD, "otp.hmac-key", GOOD)))
-                .containsExactly("OTP_HMAC_KEY is the same as JWT_SECRET");
+        assertThat(problems(Map.of("pin.pepper", GOOD, "otp.hmac-key", GOOD))).singleElement().asString().contains("is the same as");
     }
 
     @Test
@@ -75,6 +73,20 @@ class SecretRulesTest {
     }
 
     @Test
+    void theLoginKeysMustBeValidAndMatch() {
+        Map<String, String> auth = Map.of("auth.private-key", TestServiceKeys.LOGIN, "auth.public-key", TestServiceKeys.LOGIN_PUBLIC);
+        assertThat(problems(auth)).isEmpty();
+        assertThat(problems(Map.of("auth.public-key", TestServiceKeys.LOGIN_PUBLIC))).isEmpty();
+        assertThat(problems(Map.of("auth.private-key", "", "auth.public-key", "")))
+                .containsExactly("LOGIN_PRIVATE_KEY is not set", "LOGIN_PUBLIC_KEY is not set");
+        assertThat(problems(Map.of("auth.public-key", TestServiceKeys.LOGIN))).containsExactly("LOGIN_PUBLIC_KEY is not a valid P-256 public key");
+        assertThat(problems(Map.of("auth.private-key", TestServiceKeys.WALLET, "auth.public-key", TestServiceKeys.LOGIN_PUBLIC)))
+                .containsExactly("LOGIN_PRIVATE_KEY does not match LOGIN_PUBLIC_KEY");
+        assertThat(SecretRules.problems(auth::get, true))
+                .containsExactly("LOGIN_PRIVATE_KEY is a public test key", "LOGIN_PUBLIC_KEY is a public test key");
+    }
+
+    @Test
     void theDatabasePasswordIsCheckedOnlyInProduction() {
         Map<String, String> settings = Map.of("spring.datasource.password", "root");
         assertThat(SecretRules.problems(settings::get, false)).isEmpty();
@@ -85,10 +97,10 @@ class SecretRulesTest {
     void aServiceDoesNotStartAndTheMessageNeverShowsTheValue() {
         ApplicationContextRunner service = new ApplicationContextRunner()
                 .withConfiguration(AutoConfigurations.of(SecretCheckAutoConfiguration.class));
-        service.withPropertyValues("auth.jwt-secret=" + GOOD).run(context -> assertThat(context).hasNotFailed());
-        service.withPropertyValues("auth.jwt-secret=change-me-value-that-must-stay-private-0123").run(context -> {
+        service.withPropertyValues("otp.hmac-key=" + GOOD).run(context -> assertThat(context).hasNotFailed());
+        service.withPropertyValues("otp.hmac-key=change-me-value-that-must-stay-private-0123").run(context -> {
             assertThat(context).hasFailed();
-            assertThat(context.getStartupFailure()).hasMessageContaining("JWT_SECRET is still a placeholder")
+            assertThat(context.getStartupFailure()).hasMessageContaining("OTP_HMAC_KEY is still a placeholder")
                     .hasMessageNotContaining("stay-private");
         });
     }

@@ -16,7 +16,6 @@ import org.elibanking.transactionservice.entity.Transaction;
 import org.elibanking.transactionservice.entity.TransactionStatus;
 import org.elibanking.transactionservice.entity.TransactionType;
 import org.elibanking.transactionservice.repository.TransactionRepository;
-import org.elibanking.transactionservice.security.UserTokens;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -57,7 +56,7 @@ import static org.mockito.Mockito.when;
 @SpringBootTest(properties = {"transfer.pin-required=false", "internal-auth.private-key=" + TestServiceKeys.TRANSACTION,
         "internal-auth.public-keys=" + TestServiceKeys.PUBLIC_KEYS,
         "otp.hmac-key=transaction-service-test-otp-hmac-key-0123456789",
-        "auth.jwt-secret=" + UserTokens.SECRET, "outbox.relay.enabled=false", "transfer.recovery.enabled=false",
+        "auth.public-key=" + TestServiceKeys.LOGIN_PUBLIC, "outbox.relay.enabled=false", "transfer.recovery.enabled=false",
         "kafka.retry.initial-interval-ms=100", "kafka.retry.max-interval-ms=200", "kafka.retry.max-elapsed-ms=2000"})
 @Import(TestcontainersConfiguration.class)
 @ExtendWith(OutputCaptureExtension.class)

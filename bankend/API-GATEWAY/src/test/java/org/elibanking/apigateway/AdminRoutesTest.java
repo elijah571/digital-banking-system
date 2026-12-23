@@ -1,8 +1,10 @@
 package org.elibanking.apigateway;
 
+import org.elibanking.common.security.ServiceKeys;
+import org.elibanking.common.testsupport.TestServiceKeys;
 import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.JWSHeader;
-import com.nimbusds.jose.crypto.MACSigner;
+import com.nimbusds.jose.crypto.ECDSASigner;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
 import com.sun.net.httpserver.HttpExchange;
@@ -40,11 +42,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * by account-service, so it is not tested here.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = "auth.jwt-secret=" + AdminRoutesTest.SECRET)
+        properties = "auth.public-key=" + TestServiceKeys.LOGIN_PUBLIC)
 @Import(TestcontainersConfiguration.class)
 class AdminRoutesTest {
-
-    static final String SECRET = "test-secret-test-secret-test-secret-0123456789";
 
     private static final String RECONCILIATION = "/api/v1/admin/ledger/reconciliation";
     private static final String CREDIT = "/api/v1/admin/accounts/1234567890/credit";
@@ -95,6 +95,16 @@ class AdminRoutesTest {
         assertEquals(403, call(HttpMethod.PUT, CREDIT + "?amount=1.00&reason=x", user, "Idempotency-Key", "k-1").status());
         assertEquals(403, call(HttpMethod.POST, PAYOUT_REROUTE, user).status());
         assertTrue(RECEIVED.isEmpty(), "nothing reaches account-service for a user");
+    }
+
+    /** A break-in at another service gives its key to a thief. That key must not make an admin login (SEC-2). */
+    @Test
+    void anAdminTokenSignedByAnotherServiceIsRefused() {
+        for (String stolen : new String[]{TestServiceKeys.WALLET, TestServiceKeys.TRANSACTION, TestServiceKeys.PAYMENT}) {
+            assertEquals(401, call(HttpMethod.GET, RECONCILIATION, token(stolen, "admin-1", "ADMIN")).status());
+        }
+        assertEquals(401, call(HttpMethod.GET, RECONCILIATION, "not-a-token").status());
+        assertTrue(RECEIVED.isEmpty(), "nothing reaches account-service with a forged login");
     }
 
     @Test
@@ -223,6 +233,10 @@ class AdminRoutesTest {
     }
 
     static String token(String subject, String role) {
+        return token(TestServiceKeys.LOGIN, subject, role);
+    }
+
+    private static String token(String privateKey, String subject, String role) {
         try {
             Instant now = Instant.now();
             JWTClaimsSet claims = new JWTClaimsSet.Builder()
@@ -233,8 +247,8 @@ class AdminRoutesTest {
                     .claim("role", role)
                     .claim("email", subject + "@example.test")
                     .build();
-            SignedJWT jwt = new SignedJWT(new JWSHeader(JWSAlgorithm.HS256), claims);
-            jwt.sign(new MACSigner(SECRET.getBytes(StandardCharsets.UTF_8)));
+            SignedJWT jwt = new SignedJWT(new JWSHeader(JWSAlgorithm.ES256), claims);
+            jwt.sign(new ECDSASigner(ServiceKeys.privateKey("test key", privateKey)));
             return jwt.serialize();
         } catch (Exception e) {
             throw new IllegalStateException("could not sign a test token", e);
@@ -250,8 +264,8 @@ class AdminRoutesTest {
                     .claim("role", "ADMIN").claim("roles", List.of("ROLE_AUDITOR"))
                     .claim("authorities", AdminRbac.permissionsFor("ROLE_AUDITOR").stream().sorted().toList())
                     .claim("email", subject + "@example.test").build();
-            SignedJWT jwt = new SignedJWT(new JWSHeader(JWSAlgorithm.HS256), claims);
-            jwt.sign(new MACSigner(SECRET.getBytes(StandardCharsets.UTF_8)));
+            SignedJWT jwt = new SignedJWT(new JWSHeader(JWSAlgorithm.ES256), claims);
+            jwt.sign(new ECDSASigner(ServiceKeys.privateKey("test key", TestServiceKeys.LOGIN)));
             return jwt.serialize();
         } catch (Exception e) {
             throw new IllegalStateException("could not sign an auditor token", e);

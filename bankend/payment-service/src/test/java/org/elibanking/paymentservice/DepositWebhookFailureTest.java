@@ -2,7 +2,6 @@ package org.elibanking.paymentservice;
 
 import org.elibanking.common.testsupport.TestServiceKeys;
 import org.elibanking.paymentservice.outbox.OutboxWriter;
-import org.elibanking.paymentservice.security.UserTokens;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -25,7 +24,7 @@ import static org.springframework.http.MediaType.APPLICATION_JSON;
  * failed attempt leaves no processed-event row and no payment_outbox row (wallet-plan 3.5, 3.8).
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
-        "auth.jwt-secret=" + UserTokens.SECRET,
+        "auth.public-key=" + TestServiceKeys.LOGIN_PUBLIC,
         "internal-auth.private-key=" + TestServiceKeys.PAYMENT,
         "internal-auth.public-keys=" + TestServiceKeys.PUBLIC_KEYS,
         "stripe.webhook-secret=" + DepositWebhookTest.WEBHOOK_SECRET,

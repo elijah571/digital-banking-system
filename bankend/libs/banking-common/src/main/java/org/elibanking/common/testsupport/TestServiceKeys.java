@@ -14,6 +14,10 @@ public final class TestServiceKeys {
     public static final String FRAUD = "MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQg073k9f3c7PafZv2ct6PNUtNuL7eR6KM6eQ9fg8Ld+aihRANCAATbyaqXUiMVZq5a/YcpG59ySHBsk6zHgaUmoRqZVX41MzL378WVZSMhHDrQGsM874815WF4+Xz5kxSnWkzyQO7a";
     public static final String NOTIFICATION = "MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgAoR+onR5kGdspNsbjWURqhBDPi9vbTtMEUCxii2mXpuhRANCAAQUeFezb2xwr9vCzCGPi1FNyYxoxvHl29EmZaZBN7OaFV5s55+Om+Ht0R4PtuEiCpEBCFv62/ZxexNaFTapCVwj";
 
+    /** The key pair for login tokens. Only auth-service has the private one. */
+    public static final String LOGIN = "MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgfNaNzszZxTqZFplVUa6x60ynaeowJ2dHEHheXer7hYqhRANCAASaC81x33GBlNYxT4Ldf2Wnr9/UpqN5lLv+AMQTB6EyoWEPzOAdq161rBk48TzpR0FYHGULi6Hjr0z3YEpkCswM";
+    public static final String LOGIN_PUBLIC = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEmgvNcd9xgZTWMU+C3X9lp6/f1KajeZS7/gDEEwehMqFhD8zgHatetawZOPE86UdBWBxlC4uh469M92BKZArMDA==";
+
     /** The public keys of all callers, as a service gets them in INTERNAL_PUBLIC_KEYS. */
     public static final String PUBLIC_KEYS = "transaction-service=MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEtAEPRDmgFg2+U1zOQVNQNI+C0ilCo5JTn+V8W1NORP7wsRlUerZHRSfibJpyjvkr+vcuVzAdoLPDx8m9cNz8Ig==,"
             + "wallet-service=MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEni/gPM0Azmgan9t2nmPnaRQykEDCP6p4kRNuICrtS1Q3g+rL0rllcuWoA1krpYEnyrYFvA6fb+bbbWnYMHqu5w==,"
@@ -33,7 +37,7 @@ public final class TestServiceKeys {
     }
 
     public static boolean isTestKey(String text) {
-        if (PRIVATE_KEYS.containsValue(text)) {
+        if (PRIVATE_KEYS.containsValue(text) || text.equals(LOGIN) || text.equals(LOGIN_PUBLIC)) {
             return true;
         }
         for (String entry : PUBLIC_KEYS.split(",")) {

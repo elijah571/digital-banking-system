@@ -1,7 +1,6 @@
 package org.elibanking.paymentservice;
 
 import org.elibanking.common.testsupport.TestServiceKeys;
-import org.elibanking.paymentservice.security.UserTokens;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -31,7 +30,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * bad signature records nothing, and an event with no deposit is left to the legacy path. Real MySQL and Kafka.
  */
 @SpringBootTest(properties = {
-        "auth.jwt-secret=" + UserTokens.SECRET,
+        "auth.public-key=" + TestServiceKeys.LOGIN_PUBLIC,
         "internal-auth.private-key=" + TestServiceKeys.PAYMENT,
         "internal-auth.public-keys=" + TestServiceKeys.PUBLIC_KEYS,
         "stripe.webhook-secret=" + DepositWebhookTest.WEBHOOK_SECRET,
