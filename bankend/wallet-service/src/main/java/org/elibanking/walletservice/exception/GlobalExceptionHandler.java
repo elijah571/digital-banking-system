@@ -1,6 +1,7 @@
 package org.elibanking.walletservice.exception;
 
 import lombok.extern.slf4j.Slf4j;
+import org.elibanking.common.web.ErrorAnswers;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
@@ -65,13 +66,9 @@ public class GlobalExceptionHandler {
         return ProblemDetail.forStatusAndDetail(e.status(), e.getMessage());
     }
 
-    /** Any unexpected error: logged server-side with the stack trace; the client gets a generic 500 (no internals). */
+    /** Everything else: a mistake of the caller is a 4xx, and only a mistake of ours is a 500 (see {@link ErrorAnswers}). */
     @ExceptionHandler(Exception.class)
-    public ProblemDetail handleUnexpected(Exception e) {
-        log.error("Unexpected error handling request", e);
-        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
-                HttpStatus.INTERNAL_SERVER_ERROR, "An unexpected error occurred");
-        problem.setTitle("Internal Server Error");
-        return problem;
+    public ResponseEntity<ProblemDetail> handleUnexpected(Exception e) {
+        return ErrorAnswers.of(e, log);
     }
 }

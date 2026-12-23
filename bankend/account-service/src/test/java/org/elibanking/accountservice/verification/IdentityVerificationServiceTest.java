@@ -62,6 +62,13 @@ class IdentityVerificationServiceTest {
     }
 
     @Test
+    void aReviewOfAnUnknownCustomerIsNotFound() {
+        Caller admin = new Caller("admin-1", "admin@example.test", "ADMIN");
+        org.junit.jupiter.api.Assertions.assertThrows(org.elibanking.accountservice.exception.AccountNotFoundException.class,
+                () -> verificationService.review(admin, "nobody", "IDENTITY", true, null));
+    }
+
+    @Test
     void documentIdentityVerificationSubmissionWaitsForManualReview() {
         VerificationStatusResponse result = verificationService.verifyIdentity(caller,
                 new DocumentIdentityRequest("NIN_SLIP", IMAGE, WEBM_VIDEO, true));

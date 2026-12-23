@@ -137,6 +137,7 @@ services:
       dockerfile: account-service/Dockerfile
     environment:
       <<: *app-env
+      JAVA_TOOL_OPTIONS: ${DEV_JAVA_OPTIONS:--XX:TieredStopAtLevel=1}   # starts faster; compose.prod.yaml turns it off
       ADMIN_ADJUSTMENT_EXPIRES_AFTER: ${ADMIN_ADJUSTMENT_EXPIRES_AFTER:-PT24H}
       MYSQL_DATABASE: account_db
       MYSQL_USER: account_svc
@@ -162,6 +163,7 @@ services:
       dockerfile: wallet-service/Dockerfile
     environment:
       <<: *app-env
+      JAVA_TOOL_OPTIONS: ${DEV_JAVA_OPTIONS:--XX:TieredStopAtLevel=1}   # starts faster; compose.prod.yaml turns it off
       MYSQL_DATABASE: wallet_db
       MYSQL_USER: wallet_svc
       MYSQL_PASSWORD: ${WALLET_DB_PASSWORD:?run scripts/generate-secrets.sh}
@@ -206,6 +208,7 @@ services:
       dockerfile: transaction-service/Dockerfile
     environment:
       <<: *app-env
+      JAVA_TOOL_OPTIONS: ${DEV_JAVA_OPTIONS:--XX:TieredStopAtLevel=1}   # starts faster; compose.prod.yaml turns it off
       MYSQL_DATABASE: transaction_db
       MYSQL_USER: transaction_svc
       MYSQL_PASSWORD: ${TRANSACTION_DB_PASSWORD:?run scripts/generate-secrets.sh}
@@ -237,6 +240,7 @@ services:
       dockerfile: fraud-detection-service/Dockerfile
     environment:
       <<: *app-env
+      JAVA_TOOL_OPTIONS: ${DEV_JAVA_OPTIONS:--XX:TieredStopAtLevel=1}   # starts faster; compose.prod.yaml turns it off
       MYSQL_DATABASE: fraud_detection_db
       MYSQL_USER: fraud_svc
       MYSQL_PASSWORD: ${FRAUD_DB_PASSWORD:?run scripts/generate-secrets.sh}
@@ -261,6 +265,7 @@ services:
       dockerfile: payment-service/Dockerfile
     environment:
       <<: *app-env
+      JAVA_TOOL_OPTIONS: ${DEV_JAVA_OPTIONS:--XX:TieredStopAtLevel=1}   # starts faster; compose.prod.yaml turns it off
       MYSQL_DATABASE: payment_db
       MYSQL_USER: payment_svc
       MYSQL_PASSWORD: ${PAYMENT_DB_PASSWORD:?run scripts/generate-secrets.sh}
@@ -304,6 +309,7 @@ services:
       dockerfile: auth-service/Dockerfile
     environment:
       <<: *app-env
+      JAVA_TOOL_OPTIONS: ${DEV_JAVA_OPTIONS:--XX:TieredStopAtLevel=1}   # starts faster; compose.prod.yaml turns it off
       MYSQL_DATABASE: auth_db
       MYSQL_USER: auth_svc
       MYSQL_PASSWORD: ${AUTH_DB_PASSWORD:?run scripts/generate-secrets.sh}
@@ -338,6 +344,7 @@ services:
       dockerfile: notification-service/Dockerfile
     environment:
       <<: *app-env
+      JAVA_TOOL_OPTIONS: ${DEV_JAVA_OPTIONS:--XX:TieredStopAtLevel=1}   # starts faster; compose.prod.yaml turns it off
       MYSQL_DATABASE: notification_db
       MYSQL_USER: notification_svc
       MYSQL_PASSWORD: ${NOTIFICATION_DB_PASSWORD:?run scripts/generate-secrets.sh}
@@ -375,6 +382,7 @@ services:
       context: .
       dockerfile: API-GATEWAY/Dockerfile
     environment:
+      JAVA_TOOL_OPTIONS: ${DEV_JAVA_OPTIONS:--XX:TieredStopAtLevel=1}   # starts faster; compose.prod.yaml turns it off
       REDIS_HOST: redis
       LOGIN_PUBLIC_KEY: ${LOGIN_PUBLIC_KEY:?run scripts/generate-secrets.sh}
       AUTH_SERVICE_URL: http://auth-service:8083
