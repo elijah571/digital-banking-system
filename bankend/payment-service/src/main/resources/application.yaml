@@ -6,9 +6,9 @@ spring:
     import: optional:file:../.env[.properties]
 
   datasource:
-    url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3306}/${MYSQL_DATABASE:payment_db}?createDatabaseIfNotExist=${MYSQL_CREATE_DB:true}&sslMode=${MYSQL_SSL_MODE:DISABLED}&serverTimezone=UTC
-    username: ${MYSQL_USER:root}
-    password: ${MYSQL_PASSWORD:root}
+    url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3306}/${MYSQL_DATABASE:payment_db}?createDatabaseIfNotExist=${MYSQL_CREATE_DB:false}&sslMode=${MYSQL_SSL_MODE:PREFERRED}&serverTimezone=UTC
+    username: ${MYSQL_USER:payment_svc}
+    password: ${MYSQL_PASSWORD:${PAYMENT_DB_PASSWORD:}}
     driver-class-name: com.mysql.cj.jdbc.Driver
 
   flyway:

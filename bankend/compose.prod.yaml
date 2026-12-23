@@ -27,14 +27,11 @@ x-prod-app-env: &prod-app-env
   MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE: "health,info"
   JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=75"
 
-# MySQL + Kafka connection settings shared by every backend service. Production uses one
-# pre-created MYSQL_DATABASE shared by the services; provide the managed endpoint and credentials.
+# MySQL + Kafka connection settings shared by every backend service. Each service has its own database, user
+# and password (compose.yaml). An administrator makes them once with the db-users service, see docs/deploy.md.
 x-prod-infra-env: &prod-infra-env
   MYSQL_HOST: ${MYSQL_HOST:?set MYSQL_HOST in prod.env}
   MYSQL_PORT: ${MYSQL_PORT:?set MYSQL_PORT in prod.env}
-  MYSQL_USER: ${MYSQL_USER:?set MYSQL_USER in prod.env}
-  MYSQL_PASSWORD: ${MYSQL_PASSWORD:?set MYSQL_PASSWORD in prod.env}
-  MYSQL_DATABASE: ${MYSQL_DATABASE:?set MYSQL_DATABASE in prod.env}
   MYSQL_CREATE_DB: "false"
   MYSQL_SSL_MODE: ${MYSQL_SSL_MODE:-VERIFY_IDENTITY}
   KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_BROKER:?set KAFKA_BROKER in prod.env}
@@ -57,6 +54,17 @@ services:
     environment:
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-}
     ports: !reset []
+  # Not part of a normal start. An administrator runs it: docs/deploy.md, "Database users".
+  db-users:
+    profiles: ["db-users"]
+    environment:
+      MYSQL_HOST: ${MYSQL_HOST:?set MYSQL_HOST in prod.env}
+      MYSQL_PORT: ${MYSQL_PORT:?set MYSQL_PORT in prod.env}
+      MYSQL_ADMIN_USER: ${MYSQL_ADMIN_USER:-}
+      MYSQL_ADMIN_PASSWORD: ${MYSQL_ADMIN_PASSWORD:-}
+      MYSQL_SSL_MODE: ${MYSQL_SSL_MODE:-VERIFY_IDENTITY}
+      MYSQL_SSL_CA: ${MYSQL_SSL_CA:-/etc/pki/tls/certs/ca-bundle.crt}
+    depends_on: !override []
   redis:
     <<: *prod
     profiles: ["local-redis"]

@@ -6,9 +6,9 @@ spring:
     name: account-service
 
   datasource:
-    url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3306}/${MYSQL_DATABASE:account_db}?createDatabaseIfNotExist=${MYSQL_CREATE_DB:true}&sslMode=${MYSQL_SSL_MODE:DISABLED}&serverTimezone=UTC
-    username: ${MYSQL_USER:root}
-    password: ${MYSQL_PASSWORD:root}
+    url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3306}/${MYSQL_DATABASE:account_db}?createDatabaseIfNotExist=${MYSQL_CREATE_DB:false}&sslMode=${MYSQL_SSL_MODE:PREFERRED}&serverTimezone=UTC
+    username: ${MYSQL_USER:account_svc}
+    password: ${MYSQL_PASSWORD:${ACCOUNT_DB_PASSWORD:}}
     driver-class-name: com.mysql.cj.jdbc.Driver
 
   flyway:

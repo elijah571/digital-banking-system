@@ -33,7 +33,8 @@ The following variables are read by the Compose files. Required values have no p
 
 | Variable | Purpose |
 | --- | --- |
-| `MYSQL_HOST`, `MYSQL_PORT`, `MYSQL_USER`, `MYSQL_PASSWORD`, `MYSQL_DATABASE` | Managed MySQL endpoint and shared database credentials. The shared user needs runtime DML and Flyway DDL privileges, including `TRIGGER`. |
+| `MYSQL_HOST`, `MYSQL_PORT` | Managed MySQL endpoint. |
+| `<NAME>_DB_PASSWORD` for `AUTH`, `ACCOUNT`, `WALLET`, `TRANSACTION`, `PAYMENT`, `FRAUD` and `NOTIFICATION` | Password of the MySQL user of one service. That user reaches only the database of that service. Made by the same script as the service keys. |
 | `MYSQL_SSL_MODE` | MySQL Connector/J TLS mode; production defaults to `VERIFY_IDENTITY`. |
 | `KAFKA_BROKER`, `KAFKA_CA_CERT`, `KAFKA_ACCESS_CERT`, `KAFKA_ACCESS_KEY` | Managed Kafka bootstrap address and mutual-TLS credentials. |
 | `REDIS_URL`, `REDIS_SSL_ENABLED` | Managed Redis URI and TLS setting. Set the URI to `redis://default:<URL-encoded-password>@<host>:6379` (omit the `redis-cli --tls -u` wrapper); TLS is enabled by default. |
@@ -64,9 +65,40 @@ Stop all services, empty the two lines of that service in the env file, run `./s
 
 Stop all services, empty `LOGIN_PRIVATE_KEY` and `LOGIN_PUBLIC_KEY`, run `./scripts/generate-secrets.sh <file>`, and start all services again. Access tokens made with the old key stop working. Refresh tokens do not use this key, so customers stay logged in: the app gets a new access token.
 
+## Database users
+
+Each service has its own MySQL database and its own user (`scripts/db-users.sh`):
+
+| Service | Database | User |
+| --- | --- | --- |
+| auth-service | `auth_db` | `auth_svc` |
+| account-service | `account_db` | `account_svc` |
+| wallet-service | `wallet_db` | `wallet_svc` |
+| transaction-service | `transaction_db` | `transaction_svc` |
+| payment-service | `payment_db` | `payment_svc` |
+| fraud-detection-service | `fraud_detection_db` | `fraud_svc` |
+| notification-service | `notification_db` | `notification_svc` |
+
+In development, Compose makes them at every start. In production, an administrator makes them before the first start, and again after a password change:
+
+```bash
+./scripts/generate-secrets.sh prod.env
+read -r  -p "MySQL admin user: " MYSQL_ADMIN_USER
+read -rs -p "MySQL admin password: " MYSQL_ADMIN_PASSWORD
+export MYSQL_ADMIN_USER MYSQL_ADMIN_PASSWORD
+docker compose --env-file prod.env -f compose.yaml -f compose.prod.yaml run --rm db-users
+unset MYSQL_ADMIN_USER MYSQL_ADMIN_PASSWORD
+```
+
+Do not write the admin login in `prod.env`: the services do not need it. The admin needs `CREATE USER` and the right to grant. MySQL must allow triggers from normal users (`log_bin_trust_function_creators=1`) while binary logging is on.
+
+`MYSQL_USER`, `MYSQL_PASSWORD` and `MYSQL_DATABASE` in the env file are not used any more. An older production install kept all tables in one shared database. This change does not move them: the services would start with empty databases. Move the tables of each service to its new database first, including its `*_flyway_schema_history` table.
+
+To change one database password: empty its line in the env file, run `./scripts/generate-secrets.sh <file>`, run `db-users` again, and restart that service.
+
 ## Production Compose
 
-Create an empty shared database in managed MySQL, provide the managed Kafka TLS credentials, and set `REDIS_URL` to the managed Redis connection URI. Then run `docker compose --env-file prod.env -f compose.yaml -f compose.prod.yaml up -d --build`. The MySQL app user needs privileges for each service's Flyway migrations. Bundled MySQL, Redis, and Kafka containers are opt-in profiles (`local-mysql`, `local-redis`, and `local-kafka`); normal production startup uses managed infrastructure. The production override enables the `prod` Spring profile, verifies MySQL server identity, suppresses internal service host ports, and leaves only the API gateway published. The payment-service rejects a test key under `prod`; use the simulator until a live payout integration is configured.
+Make the database users (above), provide the managed Kafka TLS credentials, and set `REDIS_URL` to the managed Redis connection URI. Then run `docker compose --env-file prod.env -f compose.yaml -f compose.prod.yaml up -d --build`. Bundled MySQL, Redis, and Kafka containers are opt-in profiles (`local-mysql`, `local-redis`, and `local-kafka`); normal production startup uses managed infrastructure. The production override enables the `prod` Spring profile, verifies MySQL server identity, suppresses internal service host ports, and leaves only the API gateway published. The payment-service rejects a test key under `prod`; use the simulator until a live payout integration is configured.
 
 For local Flutterwave sandbox development, set `PAYOUT_PROVIDER=flutterwave` with a test secret key (`FLWSECK_TEST-...`), the test webhook secret hash, and the default base URL. Start with bank listing and account resolution, then run one small transfer to a Flutterwave test account. Verify the payout through the API (`GET /api/v1/wallet/payouts/{id}`) and confirm the webhook is delivered to `/webhooks/flutterwave`. Because the gateway never routes `/webhooks/**`, expose payment-service (port 8085) with ngrok and set the public `https://<id>.ngrok-free.app/webhooks/flutterwave` URL and the matching secret hash in the Flutterwave dashboard; the ngrok URL changes per session and never belongs in source or Compose. Keep this separate from the throwaway simulator smoke test.
 

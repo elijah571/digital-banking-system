@@ -63,7 +63,7 @@ flowchart LR
     Wallet --> Kafka
     Kafka --> Fraud[Fraud detection service]
     Kafka --> Notify[Notification service]
-    Auth --> MySQL[(Managed MySQL shared database)]
+    Auth --> MySQL[(MySQL: one database per service)]
     Account --> MySQL
     Tx --> MySQL
     Wallet --> MySQL
@@ -74,7 +74,7 @@ flowchart LR
     Wallet --> Redis
 ```
 
-The diagram is a logical view. Services share one production MySQL database but use distinct table names and Flyway history tables. Services communicate through HTTP for synchronous decisions and Kafka events for asynchronous work. The checked-in local Kafka configuration is a single broker and should not be treated as a highly available production cluster.
+The diagram is a logical view. Services share one MySQL server, but each has its own database and its own user, which cannot reach the other databases. Services communicate through HTTP for synchronous decisions and Kafka events for asynchronous work. The checked-in local Kafka configuration is a single broker and should not be treated as a highly available production cluster.
 
 | Component | Responsibility |
 |---|---|
@@ -140,7 +140,7 @@ digital-banking-system/
 
 ```bash
 cd bankend
-./scripts/generate-secrets.sh   # makes .env, and fills the signing keys with random values
+./scripts/generate-secrets.sh   # makes .env, and fills the signing keys and database passwords with random values
 ```
 
 A service does not start while a signing key is missing, short, repeated or still a placeholder. Set the required bank and payout settings listed in [Configuration](#configuration). Do not use production credentials for local development. The Compose stack uses the payout simulator by default; external provider credentials are only needed for flows that explicitly use those providers.
@@ -154,7 +154,7 @@ docker compose up -d --build
 docker compose ps
 ```
 
-The gateway is available at `http://localhost:8080`. The development Compose file also publishes service and infrastructure ports for local development. For an infrastructure-only setup, start `mysql`, `redis`, and `kafka`, then run backend modules with their Maven wrappers.
+The gateway is available at `http://localhost:8080`. The development Compose file also publishes service and infrastructure ports for local development. For an infrastructure-only setup, start `mysql`, `db-users`, `redis`, and `kafka`, then run backend modules with their Maven wrappers.
 
 ### 3. Start the web client
 

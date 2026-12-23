@@ -94,6 +94,14 @@ class SecretRulesTest {
     }
 
     @Test
+    void rootIsRefusedAsTheDatabaseUserInProduction() {
+        Map<String, String> settings = Map.of("spring.datasource.username", "root", "spring.datasource.password", GOOD);
+        assertThat(SecretRules.problems(settings::get, false)).isEmpty();
+        assertThat(SecretRules.problems(settings::get, true)).singleElement().asString().startsWith("MYSQL_USER is root");
+        assertThat(SecretRules.problems(Map.of("spring.datasource.username", "auth_svc", "spring.datasource.password", GOOD)::get, true)).isEmpty();
+    }
+
+    @Test
     void aServiceDoesNotStartAndTheMessageNeverShowsTheValue() {
         ApplicationContextRunner service = new ApplicationContextRunner()
                 .withConfiguration(AutoConfigurations.of(SecretCheckAutoConfiguration.class));

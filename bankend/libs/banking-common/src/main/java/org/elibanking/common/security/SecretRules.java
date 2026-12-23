@@ -84,6 +84,9 @@ public final class SecretRules {
                 && (database.isBlank() || database.equalsIgnoreCase("root") || isPlaceholder(database))) {
             problems.add("MYSQL_PASSWORD is empty, a default or a placeholder");
         }
+        if (production && "root".equalsIgnoreCase(settings.apply("spring.datasource.username"))) {
+            problems.add("MYSQL_USER is root. Each service has its own user (scripts/db-users.sh)");
+        }
         return problems;
     }
 

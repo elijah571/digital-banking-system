@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Fills the signing keys in an env file with random values. It makes .env from .env.example if there is none.
+# Fills the signing keys and the database passwords in an env file with random values. It makes .env from .env.example if there is none.
 # Only an empty or placeholder key is replaced: a key that you already set stays as it is. No value is printed.
 #   ./scripts/generate-secrets.sh             # bankend/.env
 #   ./scripts/generate-secrets.sh prod.env    # another file, which must exist
@@ -10,6 +10,7 @@ if [[ ! -f "$FILE" ]]; then
   [[ "$FILE" == .env ]] || { echo "$FILE does not exist"; exit 1; }
   (umask 077 && cp .env.example .env)
   echo "made   .env from .env.example"
+  NEW_FILE=yes
 fi
 
 value() { grep -E "^$1=" "$FILE" | tail -1 | cut -d= -f2- || true; }
@@ -23,9 +24,16 @@ put() {
   fi
 }
 
+# MySQL keeps the root password of its first start, so an existing file keeps its value.
+if [[ "${NEW_FILE:-}" == yes ]]; then
+  put MYSQL_ROOT_PASSWORD "$(openssl rand -hex 24)"
+  echo "new    MYSQL_ROOT_PASSWORD"
+fi
+
 missing() { case "$1" in ""|change-me*|replace-with*) return 0 ;; *) return 1 ;; esac; }
 
-for name in OTP_HMAC_KEY PIN_PEPPER PIN_OTP_HMAC_KEY; do
+for name in OTP_HMAC_KEY PIN_PEPPER PIN_OTP_HMAC_KEY \
+  AUTH_DB_PASSWORD ACCOUNT_DB_PASSWORD WALLET_DB_PASSWORD TRANSACTION_DB_PASSWORD PAYMENT_DB_PASSWORD FRAUD_DB_PASSWORD NOTIFICATION_DB_PASSWORD; do
   if missing "$(value "$name")"; then
     put "$name" "$(openssl rand -hex 48)"
     echo "new    $name"

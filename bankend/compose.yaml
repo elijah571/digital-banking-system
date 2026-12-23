@@ -1,5 +1,5 @@
 # Full stack:            docker compose up -d --build   (multi-stage builds: no local JDK needed)
-# Infrastructure only:   docker compose up -d mysql redis kafka   (then run services with ./mvnw)
+# Infrastructure only:   docker compose up -d mysql db-users redis kafka   (then run services with ./mvnw)
 # Secrets come from .env (see .env.example).
 
 # Pinned so the project (containers, mysql_data volume) does not depend on the folder name.
@@ -7,7 +7,8 @@ name: digital-banking-system
 
 x-app-env: &app-env
   MYSQL_HOST: mysql
-  MYSQL_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
+  MYSQL_CREATE_DB: "false"   # db-users makes the databases
+  MYSQL_SSL_MODE: REQUIRED   # MySQL makes its own certificate. Without TLS it refuses the first login of a user.
   # Spring environment variable names omit dashes (do not use underscores within a property name).
   SPRING_DATASOURCE_HIKARI_MAXIMUMPOOLSIZE: ${DB_POOL_MAX_SIZE:-10}
   SPRING_DATASOURCE_HIKARI_MINIMUMIDLE: ${DB_POOL_MIN_IDLE:-2}
@@ -19,8 +20,8 @@ x-app-env: &app-env
   ACCOUNT_SERVICE_URL: http://account-service:8081
 
 x-app-depends: &app-depends
-  mysql:
-    condition: service_healthy
+  db-users:
+    condition: service_completed_successfully
   redis:
     condition: service_healthy
   kafka:
@@ -36,17 +37,42 @@ services:
     # Lets Flyway (non-SUPER users) create the ledger's append-only triggers while binary logging is on
     command: ["--log-bin-trust-function-creators=1"]
     environment:
-      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
-      MYSQL_DATABASE: digital_banking
+      # Only this container and db-users get the root password. Each service has its own user.
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-}
     ports:
-      - "3306:3306"
+      - "127.0.0.1:3306:3306"   # this computer only, not the network
     volumes:
       - mysql_data_lts97:/var/lib/mysql
     healthcheck:
-      test: ["CMD-SHELL", "mysqladmin ping -h localhost -p$$MYSQL_ROOT_PASSWORD --silent"]
+      # 127.0.0.1, not localhost: during its first start MySQL answers on the socket before it is ready.
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 --silent"]
       interval: 5s
       timeout: 5s
       retries: 30
+    networks:
+      - banking-network
+
+  # Makes one database and one user for each service, then stops. See scripts/db-users.sh.
+  db-users:
+    image: mysql:9.7.4
+    entrypoint: ["bash", "/db-users.sh"]
+    environment:
+      MYSQL_HOST: mysql
+      MYSQL_ADMIN_USER: root
+      MYSQL_ADMIN_PASSWORD: ${MYSQL_ROOT_PASSWORD:-}
+      AUTH_DB_PASSWORD: ${AUTH_DB_PASSWORD:?run scripts/generate-secrets.sh}
+      ACCOUNT_DB_PASSWORD: ${ACCOUNT_DB_PASSWORD:?run scripts/generate-secrets.sh}
+      WALLET_DB_PASSWORD: ${WALLET_DB_PASSWORD:?run scripts/generate-secrets.sh}
+      TRANSACTION_DB_PASSWORD: ${TRANSACTION_DB_PASSWORD:?run scripts/generate-secrets.sh}
+      PAYMENT_DB_PASSWORD: ${PAYMENT_DB_PASSWORD:?run scripts/generate-secrets.sh}
+      FRAUD_DB_PASSWORD: ${FRAUD_DB_PASSWORD:?run scripts/generate-secrets.sh}
+      NOTIFICATION_DB_PASSWORD: ${NOTIFICATION_DB_PASSWORD:?run scripts/generate-secrets.sh}
+    volumes:
+      - ./scripts/db-users.sh:/db-users.sh:ro
+    depends_on:
+      mysql:
+        condition: service_healthy
+    restart: "no"
     networks:
       - banking-network
 
@@ -111,6 +137,9 @@ services:
       dockerfile: account-service/Dockerfile
     environment:
       <<: *app-env
+      MYSQL_DATABASE: account_db
+      MYSQL_USER: account_svc
+      MYSQL_PASSWORD: ${ACCOUNT_DB_PASSWORD:?run scripts/generate-secrets.sh}
       # Opening deposits (wallet-plan 3.4, D4): on in dev. Prod leaves it off, so accounts open at 0.
       ACCOUNT_OPENING_DEPOSIT_ENABLED: "true"
       # Required (compose stops if they are missing). LOGIN_PUBLIC_KEY checks login tokens; only auth-service gets the private key. INTERNAL_PUBLIC_KEYS: the services that may call this one.
@@ -132,6 +161,9 @@ services:
       dockerfile: wallet-service/Dockerfile
     environment:
       <<: *app-env
+      MYSQL_DATABASE: wallet_db
+      MYSQL_USER: wallet_svc
+      MYSQL_PASSWORD: ${WALLET_DB_PASSWORD:?run scripts/generate-secrets.sh}
       AUTH_SERVICE_URL: http://auth-service:8083
       # Card deposits (wallet-plan 3.5): the account's owner and status, and the card intent. Both are called with SERVICE tokens.
       ACCOUNT_SERVICE_URL: http://account-service:8081
@@ -173,6 +205,9 @@ services:
       dockerfile: transaction-service/Dockerfile
     environment:
       <<: *app-env
+      MYSQL_DATABASE: transaction_db
+      MYSQL_USER: transaction_svc
+      MYSQL_PASSWORD: ${TRANSACTION_DB_PASSWORD:?run scripts/generate-secrets.sh}
       # The transfer PIN is checked by wallet-service (wallet-plan 3.5, D2).
       WALLET_SERVICE_URL: http://wallet-service:8087
       OWN_BANK_CODE: ${OWN_BANK_CODE:?set OWN_BANK_CODE in .env}
@@ -201,6 +236,9 @@ services:
       dockerfile: fraud-detection-service/Dockerfile
     environment:
       <<: *app-env
+      MYSQL_DATABASE: fraud_detection_db
+      MYSQL_USER: fraud_svc
+      MYSQL_PASSWORD: ${FRAUD_DB_PASSWORD:?run scripts/generate-secrets.sh}
       # Signs this service's calls to account-service (wallet-plan 3.7). The same value as account-service's.
       INTERNAL_PRIVATE_KEY: ${FRAUD_SERVICE_PRIVATE_KEY:?run scripts/generate-secrets.sh}
       INTERNAL_PUBLIC_KEYS: "wallet-service=${WALLET_SERVICE_PUBLIC_KEY:?run scripts/generate-secrets.sh}"
@@ -222,6 +260,9 @@ services:
       dockerfile: payment-service/Dockerfile
     environment:
       <<: *app-env
+      MYSQL_DATABASE: payment_db
+      MYSQL_USER: payment_svc
+      MYSQL_PASSWORD: ${PAYMENT_DB_PASSWORD:?run scripts/generate-secrets.sh}
       # Verifies the user tokens from auth-service (D8). The same value as the gateway's and auth-service's.
       LOGIN_PUBLIC_KEY: ${LOGIN_PUBLIC_KEY:?run scripts/generate-secrets.sh}
       STRIPE_PUBLISHABLE_KEY: ${STRIPE_PUBLISHABLE_KEY:-}
@@ -262,6 +303,9 @@ services:
       dockerfile: auth-service/Dockerfile
     environment:
       <<: *app-env
+      MYSQL_DATABASE: auth_db
+      MYSQL_USER: auth_svc
+      MYSQL_PASSWORD: ${AUTH_DB_PASSWORD:?run scripts/generate-secrets.sh}
       LOGIN_PRIVATE_KEY: ${LOGIN_PRIVATE_KEY:?run scripts/generate-secrets.sh}
       LOGIN_PUBLIC_KEY: ${LOGIN_PUBLIC_KEY:?run scripts/generate-secrets.sh}
       # Service tokens for the internal password check (wallet-plan 3.7, threat model D-P10). Same value as wallet's.
@@ -271,8 +315,8 @@ services:
       APP_PUBLIC_URL: ${APP_PUBLIC_URL:-http://localhost:8080}
       PASSWORD_RESET_URL: ${PASSWORD_RESET_URL:-http://localhost:3000/reset-password}
     depends_on:
-      mysql:
-        condition: service_healthy
+      db-users:
+        condition: service_completed_successfully
       redis:
         condition: service_healthy
       kafka:
@@ -291,6 +335,9 @@ services:
       dockerfile: notification-service/Dockerfile
     environment:
       <<: *app-env
+      MYSQL_DATABASE: notification_db
+      MYSQL_USER: notification_svc
+      MYSQL_PASSWORD: ${NOTIFICATION_DB_PASSWORD:?run scripts/generate-secrets.sh}
       OPS_ALERT_EMAIL: ${OPS_ALERT_EMAIL:-${ADMIN_EMAIL:-}}
       SMTP_HOST: ${SMTP_HOST:-smtp.gmail.com}
       SMTP_PORT: ${SMTP_PORT:-465}
@@ -303,6 +350,8 @@ services:
       # Dev only: also log verification links / reset tokens so the smoke test can read them
       MAIL_LOG_CONTENT: ${MAIL_LOG_CONTENT:-true}
     depends_on:
+      db-users:
+        condition: service_completed_successfully
       auth-service:
         condition: service_healthy
       redis:

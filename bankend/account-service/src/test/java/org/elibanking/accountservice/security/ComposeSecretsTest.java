@@ -70,6 +70,33 @@ class ComposeSecretsTest {
         }
     }
 
+    /** Each service has its own database user, and none has the root password (DB-1). */
+    @Test
+    void everyServiceGetsOnlyItsOwnDatabaseLogin() throws IOException {
+        Map<String, String> users = Map.of("auth-service", "auth", "account-service", "account", "wallet-service", "wallet",
+                "transaction-service", "transaction", "payment-service", "payment", "fraud-detection-service", "fraud",
+                "notification-service", "notification");
+        for (String service : SERVICES) {
+            Map<String, Object> environment = environment(BASE, service);
+            String owner = users.get(service);
+            if (owner != null) {
+                assertEquals(owner + "_svc", environment.get("MYSQL_USER"));
+                assertTrue(environment.get("MYSQL_PASSWORD").toString().startsWith("${" + owner.toUpperCase() + "_DB_PASSWORD:?"), service);
+            }
+            for (String file : List.of(BASE, PROD)) {
+                String all = environment(file, service).toString();
+                assertFalse(all.contains("ROOT_PASSWORD") || all.contains("ADMIN_PASSWORD=${MYSQL"), file + ": " + service + " must not receive the admin login");
+                for (String other : users.values()) {
+                    if (!other.equals(owner)) {
+                        assertFalse(all.contains("${" + other.toUpperCase() + "_DB_PASSWORD"), file + ": " + service + " must not receive the login of " + other);
+                    }
+                }
+            }
+            assertFalse(environment(PROD, service).containsKey("MYSQL_USER"), service + " keeps its own user in production");
+            assertFalse(environment(PROD, service).containsKey("MYSQL_PASSWORD"), service + " keeps its own password in production");
+        }
+    }
+
     /** The same callers as in the allow-list of each service. */
     @Test
     void everyServiceKnowsOnlyTheCallersItAccepts() throws IOException {
