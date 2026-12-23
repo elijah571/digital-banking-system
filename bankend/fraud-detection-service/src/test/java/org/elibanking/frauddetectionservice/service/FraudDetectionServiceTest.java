@@ -17,10 +17,12 @@ import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.math.BigDecimal;
+import java.util.concurrent.CompletableFuture;
 import java.util.HashMap;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -70,6 +72,8 @@ class FraudDetectionServiceTest {
         ReflectionTestUtils.setField(service, "suspiciousAmountMultiplier", MULTIPLIER);
         ReflectionTestUtils.setField(service, "maxBalancePercentage", MAX_BALANCE_PCT);
         when(redisTemplate.opsForValue()).thenReturn(valueOps);
+        when(valueOps.setIfAbsent(anyString(), anyString(), any(java.time.Duration.class))).thenReturn(true);
+        when(kafkaTemplate.send(any(ProducerRecord.class))).thenReturn(CompletableFuture.completedFuture(null));
     }
 
     // ---- helpers -----------------------------------------------------------
@@ -230,6 +234,16 @@ class FraudDetectionServiceTest {
         Map<String, Object> body = envelopeBody(record);
         assertThat(body.get("isFraud")).isEqualTo(false);
         assertThat(body.get("transactionId")).isEqualTo("tx-clean-1");
+    }
+
+    @Test
+    void failedKafkaConfirmationFailsTheFraudHandler() {
+        redisState(1, "1000");
+        when(accountServiceClient.getBalance(ACCOUNT)).thenReturn(new BigDecimal("1000000"));
+        when(kafkaTemplate.send(any(ProducerRecord.class))).thenReturn(
+                CompletableFuture.failedFuture(new IllegalStateException("broker unavailable")));
+        assertThatThrownBy(() -> service.checkTransaction(txPayload("tx-fail", ACCOUNT, "100")))
+                .isInstanceOf(RuntimeException.class);
     }
 
     @Test

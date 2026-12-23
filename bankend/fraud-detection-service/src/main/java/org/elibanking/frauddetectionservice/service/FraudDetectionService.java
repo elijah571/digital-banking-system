@@ -12,6 +12,7 @@ import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.Duration;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
@@ -23,6 +24,10 @@ public class FraudDetectionService {
 
     private static final String VERIFICATION_REQUIRED_TOPIC = "transaction.verification.required";
     private static final String FRAUD_CHECK_CLEAN_RESULT_TOPIC = "fraud.check.clean";
+    private static final String CLEAN = "CLEAN";
+    private static final String SUSPICIOUS = "SUSPICIOUS|";
+    /** Much longer than any retry or recovery, so a late repeat still finds the first verdict. */
+    private static final Duration VERDICT_TTL = Duration.ofDays(7);
     private final AccountServiceClient accountServiceClient;
     private final KafkaTemplate<String, Object> kafkaTemplate;
     private final RedisTemplate<String, String> redisTemplate;
@@ -35,32 +40,100 @@ public class FraudDetectionService {
     @Value("${fraud.max-balance-percentage}")
     private BigDecimal maxBalancePercentage;
 
+    /**
+     * The check for a transfer. It is safe to repeat: the first verdict for a transaction is saved before it is sent, and every repeat
+     * sends that same verdict. Otherwise a retry could turn a suspicious transfer clean, or an honest one suspicious.
+     */
     public void checkTransaction(Map<String, Object> payload) {
-        String transactionId = (String) payload.get("transactionId");
-        String accountNumber = (String) payload.get("senderAccountNumber");
-        BigDecimal amount = new BigDecimal(payload.get("amount").toString());
+        String transactionId = required(payload, "transactionId");
+        String accountNumber = required(payload, "senderAccountNumber");
+        BigDecimal amount = amountOf(payload);
 
-        BigDecimal sendBalance = accountServiceClient.getBalance(accountNumber);
-        log.info("Checking transaction: {} account: {} amount: {} balance: {}", transactionId, accountNumber, amount, sendBalance);
+        FraudCheckResult verdict = savedVerdict(transactionId);
+        if (verdict == null) {
+            verdict = decide(transactionId, accountNumber, amount);
+        } else {
+            log.info("Transaction {} already has a verdict - sending it again", transactionId);
+        }
+        publish(transactionId, accountNumber, amount, verdict);
+    }
 
-        FraudCheckResult result = performFraudChecks(accountNumber, amount, sendBalance);
+    private FraudCheckResult decide(String transactionId, String accountNumber, BigDecimal amount) {
+        BigDecimal balance = accountServiceClient.getBalance(accountNumber);
+        log.info("Checking transaction: {} account: {} amount: {} balance: {}", transactionId, accountNumber, amount, balance);
 
-        if (result.isFraud()) {
-            log.info("Suspicious activity detected - account: {} reason: {} - requesting OTP verification", accountNumber, result.getReason());
-            Map<String, Object> verificationEvent = new HashMap<>();
-            verificationEvent.put("transactionId", transactionId);
-            verificationEvent.put("accountNumber", accountNumber);
-            verificationEvent.put("amount", amount);
-            verificationEvent.put("reason", result.getReason());
-            kafkaTemplate.send(KafkaEventEnvelope.record(VERIFICATION_REQUIRED_TOPIC, transactionId, verificationEvent));
+        boolean velocityExceeded = isOverVelocity(accountNumber, countOnce(transactionId, accountNumber));
+        String average = velocityExceeded ? null : redisTemplate.opsForValue().get(averageKey(accountNumber));
+        FraudCheckResult verdict = verdictOf(velocityExceeded, isOverAverage(average, amount), balance, amount);
+
+        // Saved before the average moves. A crash in between leaves the average as it was, and the verdict stands.
+        if (!Boolean.TRUE.equals(redisTemplate.opsForValue().setIfAbsent(verdictKey(transactionId), encode(verdict), VERDICT_TTL))) {
+            FraudCheckResult first = savedVerdict(transactionId);
+            if (first == null) {
+                throw new IllegalStateException("could not save the fraud verdict for transaction " + transactionId);
+            }
+            return first; // the same event was checked at the same time, and that check won
+        }
+        if (!velocityExceeded) {
+            redisTemplate.opsForValue().set(averageKey(accountNumber), nextAverage(average, amount));
+        }
+        return verdict;
+    }
+
+    /** Waits for Kafka to confirm the send. If it does not, this throws, and the event is retried. */
+    private void publish(String transactionId, String accountNumber, BigDecimal amount, FraudCheckResult verdict) {
+        Map<String, Object> event = new HashMap<>();
+        event.put("transactionId", transactionId);
+        event.put("reason", verdict.getReason());
+        String topic;
+        if (verdict.isFraud()) {
+            log.info("Suspicious activity detected - account: {} reason: {} - requesting OTP verification", accountNumber, verdict.getReason());
+            topic = VERIFICATION_REQUIRED_TOPIC;
+            event.put("accountNumber", accountNumber);
+            event.put("amount", amount);
         } else {
             log.info("Transaction is clean");
-            Map<String, Object> transactionCleanEvent = new HashMap<>();
-            transactionCleanEvent.put("transactionId", transactionId);
-            transactionCleanEvent.put("isFraud", false);
-            transactionCleanEvent.put("reason", null);
-            kafkaTemplate.send(KafkaEventEnvelope.record(FRAUD_CHECK_CLEAN_RESULT_TOPIC, transactionId, transactionCleanEvent));
+            topic = FRAUD_CHECK_CLEAN_RESULT_TOPIC;
+            event.put("isFraud", false);
         }
+        kafkaTemplate.send(KafkaEventEnvelope.record(topic, transactionId, event)).join();
+    }
+
+    private static String required(Map<String, Object> payload, String field) {
+        if (!(payload.get(field) instanceof String value) || value.isBlank()) {
+            throw new InvalidFraudEventException("the event has no " + field);
+        }
+        return value;
+    }
+
+    private static BigDecimal amountOf(Map<String, Object> payload) {
+        try {
+            return new BigDecimal(String.valueOf(payload.get("amount")));
+        } catch (NumberFormatException e) {
+            throw new InvalidFraudEventException("the event has no valid amount");
+        }
+    }
+
+    /** Adds this transaction to the account's count one time only. A repeat reads the count and does not add to it. */
+    private Long countOnce(String transactionId, String accountNumber) {
+        if (Boolean.TRUE.equals(redisTemplate.opsForValue().setIfAbsent("fraud:counted:" + transactionId, "1", VERDICT_TTL))) {
+            return increaseVelocity(accountNumber);
+        }
+        String count = redisTemplate.opsForValue().get(velocityKey(accountNumber));
+        return count == null ? null : Long.valueOf(count);
+    }
+
+    private FraudCheckResult savedVerdict(String transactionId) {
+        String saved = redisTemplate.opsForValue().get(verdictKey(transactionId));
+        if (saved == null) {
+            return null;
+        }
+        return CLEAN.equals(saved) ? new FraudCheckResult(false, null)
+                : new FraudCheckResult(true, saved.substring(SUSPICIOUS.length()));
+    }
+
+    private static String encode(FraudCheckResult verdict) {
+        return verdict.isFraud() ? SUSPICIOUS + verdict.getReason() : CLEAN;
     }
 
     /**
@@ -79,21 +152,32 @@ public class FraudDetectionService {
             BigDecimal amount,
             BigDecimal senderBalance
     ) {
-        // Velocity check
-        if (isVelocityExceeded(accountNumber)) {
+        boolean velocityExceeded = isOverVelocity(accountNumber, increaseVelocity(accountNumber));
+        boolean amountSuspicious = false;
+        if (!velocityExceeded) {
+            String average = redisTemplate.opsForValue().get(averageKey(accountNumber));
+            redisTemplate.opsForValue().set(averageKey(accountNumber), nextAverage(average, amount));
+            amountSuspicious = isOverAverage(average, amount);
+        }
+        return verdictOf(velocityExceeded, amountSuspicious, senderBalance, amount);
+    }
+
+    // ---------------------------------------------------------------- the rules, the same for a transfer and a payout
+
+    /** The first rule that trips gives the reason: velocity, then amount, then balance. */
+    private FraudCheckResult verdictOf(boolean velocityExceeded, boolean amountSuspicious, BigDecimal balance, BigDecimal amount) {
+        if (velocityExceeded) {
             return new FraudCheckResult(
                     true, "Too many transactions in 60 seconds - Velocity limit exceeded"
             );
         }
-        // Amount check
-        if (isAmountSuspicious(accountNumber, amount)) {
+        if (amountSuspicious) {
             return new FraudCheckResult(
                     true, "Unusual Transaction amount - exceeded threshold multiplier"
             );
         }
-        // Balance check
-        if (senderBalance.compareTo(BigDecimal.ZERO) > 0
-                && isBalanceCheckFailed(senderBalance, amount)) {
+        if (balance.compareTo(BigDecimal.ZERO) > 0
+                && isBalanceCheckFailed(balance, amount)) {
             return new FraudCheckResult(
                     true, "Transaction exceed allowed percentage of account balance"
             );
@@ -101,36 +185,46 @@ public class FraudDetectionService {
         return new FraudCheckResult(false, null);
     }
 
-    private boolean isVelocityExceeded(String accountNumber) {
-        String key = "fraud-velocity:" + accountNumber;
-        Long count = redisTemplate.opsForValue().increment(key);
+    private Long increaseVelocity(String accountNumber) {
+        Long count = redisTemplate.opsForValue().increment(velocityKey(accountNumber));
         if (count != null && count == 1) {
-            redisTemplate.expire(key, 60, TimeUnit.SECONDS);
+            redisTemplate.expire(velocityKey(accountNumber), 60, TimeUnit.SECONDS);
         }
+        return count;
+    }
+
+    private boolean isOverVelocity(String accountNumber, Long count) {
         log.info("Velocity check - account: {} count: {}/{}", accountNumber, count, maxTransactionPerMinute);
         return count != null && count > maxTransactionPerMinute;
     }
 
-    private boolean isAmountSuspicious(String accountNumber, BigDecimal amount) {
-        String averageKey = "fraud:average_amount:" + accountNumber;
-        String averageString = redisTemplate.opsForValue().get(averageKey);
-
-        if (averageString == null) {
-            redisTemplate.opsForValue().set(averageKey, amount.toString());
+    /** The first amount of an account has no average to compare with, so it is never suspicious. */
+    private boolean isOverAverage(String average, BigDecimal amount) {
+        if (average == null) {
             return false;
         }
-
-        BigDecimal averageAmount = new BigDecimal(averageString);
-        BigDecimal threshold = averageAmount.multiply(suspiciousAmountMultiplier);
-
-        BigDecimal newAverage = averageAmount.add(amount)
-                .divide(BigDecimal.valueOf(2), 2, RoundingMode.HALF_EVEN);
-        redisTemplate.opsForValue().set(averageKey, newAverage.toString());
-
+        BigDecimal threshold = new BigDecimal(average).multiply(suspiciousAmountMultiplier);
         log.info("Amount check - amount: {} threshold: {} suspicious: {}",
                 amount, threshold, amount.compareTo(threshold) > 0
         );
         return amount.compareTo(threshold) > 0;
+    }
+
+    private static String nextAverage(String average, BigDecimal amount) {
+        return average == null ? amount.toString()
+                : new BigDecimal(average).add(amount).divide(BigDecimal.valueOf(2), 2, RoundingMode.HALF_EVEN).toString();
+    }
+
+    private static String velocityKey(String accountNumber) {
+        return "fraud-velocity:" + accountNumber;
+    }
+
+    private static String averageKey(String accountNumber) {
+        return "fraud:average_amount:" + accountNumber;
+    }
+
+    private static String verdictKey(String transactionId) {
+        return "fraud:verdict:" + transactionId;
     }
 
     private boolean isBalanceCheckFailed(BigDecimal senderBalance, BigDecimal amount) {
