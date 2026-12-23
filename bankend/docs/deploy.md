@@ -52,6 +52,10 @@ The following variables are read by the Compose files. Required values have no p
 
 Money configuration also includes `CARD_DEPOSIT_MIN`, `WITHDRAWAL_MIN`, `WITHDRAWAL_MAX`, `WITHDRAWAL_DAILY_MAX`, `WITHDRAWAL_APPROVAL_THRESHOLD`, and `OUTBOUND_FEE`. Their defaults and service-specific runtime settings are documented in the service `application.yml` files. PIN secrets must be at least 32 bytes.
 
+## Secret checks at startup
+
+Every service checks its own secrets before it takes a request (`SecretRules` in `banking-common`). It does not start when `JWT_SECRET`, `INTERNAL_JWT_SECRET`, `OTP_HMAC_KEY`, `PIN_PEPPER` or `PIN_OTP_HMAC_KEY` is missing, shorter than 32 bytes, not random, a placeholder, or the same as another one. A placeholder for a Stripe, Flutterwave, Monnify or SMTP secret is refused too; leave it empty when it is not used. With the `prod` profile, an empty or default `MYSQL_PASSWORD` is also refused. The error names the setting and never its value. Changing `PIN_PEPPER` makes every existing PIN invalid.
+
 ## Production Compose
 
 Create an empty shared database in managed MySQL, provide the managed Kafka TLS credentials, and set `REDIS_URL` to the managed Redis connection URI. Then run `docker compose --env-file prod.env -f compose.yaml -f compose.prod.yaml up -d --build`. The MySQL app user needs privileges for each service's Flyway migrations. Bundled MySQL, Redis, and Kafka containers are opt-in profiles (`local-mysql`, `local-redis`, and `local-kafka`); normal production startup uses managed infrastructure. The production override enables the `prod` Spring profile, verifies MySQL server identity, suppresses internal service host ports, and leaves only the API gateway published. The payment-service rejects a test key under `prod`; use the simulator until a live payout integration is configured.

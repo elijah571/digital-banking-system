@@ -1,0 +1,79 @@
+package org.elibanking.common.security;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.boot.autoconfigure.AutoConfigurations;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+class SecretRulesTest {
+
+    private static final String GOOD = "p9Xk2vQ7mZ4tR8wL1nB6yH3jD5fG0sAc";
+    private static final String GOOD_TOO = "u4Wc7eN1oK9bT5rM2xV8qJ6hP3zY0lFd";
+
+    /** .env.example is public, so none of its values may ever work as a secret. */
+    @Test
+    void noSecretInTheExampleFileIsAccepted() throws IOException {
+        Map<String, String> example = new HashMap<>();
+        for (String line : Files.readAllLines(Path.of("../../.env.example"))) {
+            if (!line.startsWith("#") && line.contains("=")) {
+                example.put(line.substring(0, line.indexOf('=')), line.substring(line.indexOf('=') + 1));
+            }
+        }
+        for (var key : Map.of("auth.jwt-secret", "JWT_SECRET", "internal-auth.jwt-secret", "INTERNAL_JWT_SECRET",
+                "otp.hmac-key", "OTP_HMAC_KEY", "pin.pepper", "PIN_PEPPER", "pin.otp-hmac-key", "PIN_OTP_HMAC_KEY").entrySet()) {
+            assertThat(example).containsKey(key.getValue());
+            assertThat(problems(Map.of(key.getKey(), example.get(key.getValue())))).as(key.getValue()).hasSize(1);
+        }
+    }
+
+    @Test
+    void goodSecretsAreAccepted() {
+        assertThat(problems(Map.of("auth.jwt-secret", GOOD, "internal-auth.jwt-secret", GOOD_TOO, "stripe.secret-key", ""))).isEmpty();
+    }
+
+    @Test
+    void emptyShortRepeatedAndNotRandomSecretsAreRefused() {
+        assertThat(problems(Map.of("auth.jwt-secret", " "))).containsExactly("JWT_SECRET is not set");
+        assertThat(problems(Map.of("pin.pepper", "p9Xk2vQ7"))).containsExactly("PIN_PEPPER is shorter than 32 bytes");
+        assertThat(problems(Map.of("otp.hmac-key", "ab".repeat(20)))).containsExactly("OTP_HMAC_KEY is not random");
+        assertThat(problems(Map.of("auth.jwt-secret", GOOD, "internal-auth.jwt-secret", GOOD)))
+                .containsExactly("INTERNAL_JWT_SECRET is the same as JWT_SECRET");
+    }
+
+    @Test
+    void aPlaceholderFromAProviderIsRefusedAndAnEmptyOneMeansNotUsed() {
+        assertThat(problems(Map.of("stripe.webhook-secret", "whsec_xxx"))).containsExactly("STRIPE_WEBHOOK_SECRET is still a placeholder");
+        assertThat(problems(Map.of("stripe.webhook-secret", "whsec_9f3kQ2", "payout.monnify.api-key", ""))).isEmpty();
+    }
+
+    @Test
+    void theDatabasePasswordIsCheckedOnlyInProduction() {
+        Map<String, String> settings = Map.of("spring.datasource.password", "root");
+        assertThat(SecretRules.problems(settings::get, false)).isEmpty();
+        assertThat(SecretRules.problems(settings::get, true)).hasSize(1);
+    }
+
+    @Test
+    void aServiceDoesNotStartAndTheMessageNeverShowsTheValue() {
+        ApplicationContextRunner service = new ApplicationContextRunner()
+                .withConfiguration(AutoConfigurations.of(SecretCheckAutoConfiguration.class));
+        service.withPropertyValues("auth.jwt-secret=" + GOOD).run(context -> assertThat(context).hasNotFailed());
+        service.withPropertyValues("auth.jwt-secret=change-me-value-that-must-stay-private-0123").run(context -> {
+            assertThat(context).hasFailed();
+            assertThat(context.getStartupFailure()).hasMessageContaining("JWT_SECRET is still a placeholder")
+                    .hasMessageNotContaining("stay-private");
+        });
+    }
+
+    private static List<String> problems(Map<String, String> settings) {
+        return SecretRules.problems(settings::get, false);
+    }
+}

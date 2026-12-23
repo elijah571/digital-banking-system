@@ -140,10 +140,10 @@ digital-banking-system/
 
 ```bash
 cd bankend
-cp .env.example .env
+./scripts/generate-secrets.sh   # makes .env, and fills the signing keys with random values
 ```
 
-Set local secrets and the required bank and payout settings listed in [Configuration](#configuration). Do not use production credentials for local development. The Compose stack uses the payout simulator by default; external provider credentials are only needed for flows that explicitly use those providers.
+A service does not start while a signing key is missing, short, repeated or still a placeholder. Set the required bank and payout settings listed in [Configuration](#configuration). Do not use production credentials for local development. The Compose stack uses the payout simulator by default; external provider credentials are only needed for flows that explicitly use those providers.
 
 ### 2. Start the backend
 
@@ -197,7 +197,7 @@ The template also contains database, JWT, internal-service, OTP, admin, SMTP, an
 
 On existing installations, the next `account-service` startup applies V15 and drops the legacy asset-ledger tables. To permanently delete the separate `crypto_db` schema and its contents, run [remove-crypto-database.sql](bankend/scripts/remove-crypto-database.sql) once with a MySQL administrator account.
 
-Generate distinct local signing keys with a password manager or a cryptographically secure generator. Never reuse example values or commit `.env`, private keys, access tokens, or provider credentials. Production secrets must come from a secrets manager.
+`scripts/generate-secrets.sh` makes distinct local signing keys. For production, use a cryptographically secure generator. Never reuse example values or commit `.env`, private keys, access tokens, or provider credentials. Production secrets must come from a secrets manager.
 
 ## Build and verification
 
