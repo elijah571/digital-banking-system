@@ -1,7 +1,10 @@
 package org.elibanking.authservice.service;
 
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.elibanking.authservice.dto.AccessRequestView;
 import org.elibanking.authservice.dto.UpdateUserRequest;
 import org.elibanking.authservice.dto.UserResponse;
 import org.elibanking.authservice.entity.Role;
@@ -25,6 +28,8 @@ public class UserAdminService {
     private final UserRepository userRepository;
     private final OpaqueTokenService tokenService;
     private final JdbcTemplate jdbc;
+    private final EntityManager entityManager;
+    private final StaffAccessRequests requests;
 
     @Transactional(readOnly = true)
     public List<UserResponse> listUsers(boolean includeStaff) {
@@ -39,35 +44,129 @@ public class UserAdminService {
         return UserResponse.from(find(id));
     }
 
+    /** Exactly one of the two is set: the changed user, or the request that waits for a second admin. */
+    public record UpdateResult(UserResponse user, AccessRequestView request) {
+    }
+
+    /**
+     * Changes a role, or enables or disables a user. Giving or changing staff access only makes a request, and another super admin
+     * approves it (ROLE-1): with one stolen admin login, nobody can make a second admin to approve payments with. Taking access away
+     * works at once, so a stolen login can be stopped quickly.
+     */
     @Transactional
-    public UserResponse updateUser(String adminId, String id, UpdateUserRequest request) {
-        User user = find(id);
-        boolean self = user.getId().equals(adminId);
-        if (self && ((request.role() != null && request.role() != user.getRole())
-                || Boolean.FALSE.equals(request.enabled()))) {
+    public UpdateResult updateUser(String adminId, String id, UpdateUserRequest request) {
+        User user = lock(id);
+        Role role = request.role() == null ? user.getRole() : request.role();
+        boolean enabled = request.enabled() == null ? user.isEnabled() : request.enabled();
+        boolean roleChanged = role != user.getRole();
+        if (user.getId().equals(adminId) && (roleChanged || !enabled)) {
             throw new AuthException(HttpStatus.CONFLICT, "Admins cannot change their own role or disable themselves");
         }
+        if (user.getRole().isStaff() || role.isStaff()) {
+            requireActiveSuperAdmin(adminId, "You are not an active super admin");
+        }
+        boolean givesStaffAccess = role.isStaff() && (roleChanged || (enabled && !user.isEnabled()));
+        if (givesStaffAccess) {
+            AccessRequestView open = requests.findSame(user, role, enabled, adminId).orElseGet(() -> {
+                AccessRequestView created = requests.create(user, role, enabled, adminId);
+                audit(adminId, "STAFF_ACCESS_REQUESTED", created);
+                return created;
+            });
+            return new UpdateResult(null, open);
+        }
+        apply(adminId, user, role, enabled);
+        return new UpdateResult(UserResponse.from(user), null);
+    }
+
+    @Transactional(readOnly = true)
+    public List<AccessRequestView> accessRequests(String status) {
+        return requests.list(status);
+    }
+
+    @Transactional
+    public AccessRequestView approve(String adminId, long requestId) {
+        requireActiveSuperAdmin(adminId, "You are not an active super admin");
+        AccessRequestView request = requests.lock(requestId);
+        if (request.status().equals("APPROVED") && adminId.equals(request.decidedBy())) {
+            return request;   // the same click again
+        }
+        requirePending(request);
+        if (adminId.equalsIgnoreCase(request.requestedBy())) {
+            throw new AuthException(HttpStatus.FORBIDDEN, "You asked for this change, so another super admin must approve it");
+        }
+        if (adminId.equalsIgnoreCase(request.userId())) {
+            throw new AuthException(HttpStatus.FORBIDDEN, "This is your own access, so another super admin must approve it");
+        }
+        requireActiveSuperAdmin(request.requestedBy(), "The admin who asked for this is no longer an active super admin");
+        User user = lock(request.userId());
+        if (user.getRole() != request.previousRole() || user.isEnabled() != request.previousEnabled()) {
+            throw new AuthException(HttpStatus.CONFLICT, "The user has changed since this request. Reject it and ask again");
+        }
+        apply(adminId, user, request.requestedRole(), request.requestedEnabled());
+        AccessRequestView approved = requests.decide(requestId, "APPROVED", adminId);
+        audit(adminId, "STAFF_ACCESS_APPROVED", approved);
+        return approved;
+    }
+
+    /** The requester may do this too, to take back a mistake. */
+    @Transactional
+    public AccessRequestView reject(String adminId, long requestId) {
+        requireActiveSuperAdmin(adminId, "You are not an active super admin");
+        AccessRequestView request = requests.lock(requestId);
+        if (request.status().equals("REJECTED") && adminId.equals(request.decidedBy())) {
+            return request;
+        }
+        requirePending(request);
+        AccessRequestView rejected = requests.decide(requestId, "REJECTED", adminId);
+        audit(adminId, "STAFF_ACCESS_REJECTED", rejected);
+        return rejected;
+    }
+
+    private void apply(String adminId, User user, Role role, boolean enabled) {
         Role previousRole = user.getRole();
         boolean previousEnabled = user.isEnabled();
-        if (request.role() != null) {
-            boolean roleChanged = request.role() != user.getRole();
-            user.setRole(request.role());
-            if (roleChanged) tokenService.revokeAll(user, TokenType.REFRESH);
+        if (previousRole == role && previousEnabled == enabled) {
+            return;
         }
-        if (request.enabled() != null) {
-            user.setEnabled(request.enabled());
-            if (!request.enabled()) {
-                tokenService.revokeAll(user, TokenType.REFRESH);
-            }
+        user.setRole(role);
+        user.setEnabled(enabled);
+        if (previousRole != role || !enabled) {
+            tokenService.revokeAll(user, TokenType.REFRESH);
         }
-        if (previousRole != user.getRole() || previousEnabled != user.isEnabled()) {
-            jdbc.update("INSERT INTO auth_audit_log (actor, action, entity_type, entity_id, details) "
-                            + "VALUES (?, 'ADMIN_USER_ACCESS_UPDATED', 'USER', ?, "
-                            + "JSON_OBJECT('previousRole', ?, 'role', ?, 'previousEnabled', ?, 'enabled', ?))",
-                    adminId, id, previousRole.name(), user.getRole().name(), previousEnabled, user.isEnabled());
-            log.info("Admin {} updated user access {}: role={} enabled={}", adminId, id, user.getRole(), user.isEnabled());
+        jdbc.update("INSERT INTO auth_audit_log (actor, action, entity_type, entity_id, details) "
+                        + "VALUES (?, 'ADMIN_USER_ACCESS_UPDATED', 'USER', ?, "
+                        + "JSON_OBJECT('previousRole', ?, 'role', ?, 'previousEnabled', ?, 'enabled', ?))",
+                adminId, user.getId(), previousRole.name(), role.name(), previousEnabled, enabled);
+        log.info("Admin {} updated user access {}: role={} enabled={}", adminId, user.getId(), role, enabled);
+    }
+
+    private void audit(String adminId, String action, AccessRequestView request) {
+        jdbc.update("INSERT INTO auth_audit_log (actor, action, entity_type, entity_id, details) VALUES (?, ?, 'USER', ?, "
+                        + "JSON_OBJECT('requestId', ?, 'previousRole', ?, 'role', ?, 'enabled', ?, 'requestedBy', ?))",
+                adminId, action, request.userId(), request.id(), request.previousRole().name(), request.requestedRole().name(),
+                request.requestedEnabled(), request.requestedBy());
+    }
+
+    private static void requirePending(AccessRequestView request) {
+        if (!request.status().equals("PENDING")) {
+            throw new AuthException(HttpStatus.CONFLICT, "This access request is already " + request.status());
         }
-        return UserResponse.from(user);
+    }
+
+    /** Asks the database, not the token: a token stays valid for some minutes after its owner lost the role. */
+    private void requireActiveSuperAdmin(String adminId, String message) {
+        boolean active = adminId != null && userRepository.findById(adminId)
+                .filter(admin -> admin.isEnabled() && "ROLE_SUPER_ADMIN".equals(admin.getRole().staffRoleClaim())).isPresent();
+        if (!active) {
+            throw new AuthException(HttpStatus.FORBIDDEN, message);
+        }
+    }
+
+    /** Reads the user again under a lock, so two changes at the same moment happen one after the other. */
+    private User lock(String id) {
+        User user = find(id);
+        entityManager.refresh(user, LockModeType.PESSIMISTIC_WRITE);
+        return user;
     }
 
     private User find(String id) {

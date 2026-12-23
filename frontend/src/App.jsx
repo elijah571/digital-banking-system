@@ -684,8 +684,13 @@ function App() {
 
   const setUserEnabled = async (user, enabled) => {
     try {
-      await updateUserRequest({ id: user.id, body: { enabled } }).unwrap();
-      notify(`${user.fullName} was ${enabled ? 'enabled' : 'disabled'}.`, 'success');
+      const result = await updateUserRequest({ id: user.id, body: { enabled } }).unwrap();
+      notify(
+        result?.status === 'PENDING'
+          ? `Nothing changed yet. Another super admin must approve access for ${user.fullName}.`
+          : `${user.fullName} was ${enabled ? 'enabled' : 'disabled'}.`,
+        'success'
+      );
     } catch (failure) {
       const err = failure?.data?.detail || 'User status could not be updated.';
       notify(err, 'error');
@@ -695,8 +700,13 @@ function App() {
 
   const setUserRole = async (user, role) => {
     try {
-      await updateUserRequest({ id: user.id, body: { role } }).unwrap();
-      notify(`${user.fullName}'s access role was updated.`, 'success');
+      const result = await updateUserRequest({ id: user.id, body: { role } }).unwrap();
+      notify(
+        result?.status === 'PENDING'
+          ? `Nothing changed yet. Another super admin must approve the new role for ${user.fullName}.`
+          : `${user.fullName}'s access role was updated.`,
+        'success'
+      );
     } catch (failure) {
       const err = failure?.data?.detail || 'The user role could not be updated.';
       notify(err, 'error');

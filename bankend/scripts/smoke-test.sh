@@ -7,7 +7,7 @@
 # Verification links, reset tokens and OTPs are read from the notification-service log:
 #   - `docker compose logs notification-service`   (Docker; dev compose sets MAIL_LOG_CONTENT=true), or
 #   - $NOTIFICATION_LOG                             (./mvnw runs, e.g. /tmp/notification-service.log)
-# Admin credentials come from ADMIN_EMAIL / ADMIN_PASSWORD (environment or ../.env).
+# Admin credentials come from ADMIN_EMAIL / ADMIN_PASSWORD and SECOND_ADMIN_EMAIL / SECOND_ADMIN_PASSWORD (environment or ../.env).
 #
 # Requires: curl, jq
 set -uo pipefail
@@ -24,6 +24,8 @@ PASSWORD="Secret123"
 env_value() { grep -E "^$1=" "$ROOT_DIR/.env" 2>/dev/null | tail -1 | cut -d= -f2-; }
 ADMIN_EMAIL="${ADMIN_EMAIL:-$(env_value ADMIN_EMAIL)}"
 ADMIN_PASSWORD="${ADMIN_PASSWORD:-$(env_value ADMIN_PASSWORD)}"
+SECOND_ADMIN_EMAIL="${SECOND_ADMIN_EMAIL:-$(env_value SECOND_ADMIN_EMAIL)}"
+SECOND_ADMIN_PASSWORD="${SECOND_ADMIN_PASSWORD:-$(env_value SECOND_ADMIN_PASSWORD)}"
 WITHDRAWAL_MIN="${WITHDRAWAL_MIN:-$(env_value WITHDRAWAL_MIN)}"
 OWN_BANK_CODE="${OWN_BANK_CODE:-$(env_value OWN_BANK_CODE)}"
 SIM_BANK_CODE=001
@@ -280,6 +282,10 @@ else
   red "FAIL  ADMIN_EMAIL / ADMIN_PASSWORD not found (env or .env)"; FAIL=$((FAIL+1)); ADMIN_TOKEN=""; ADMIN_ID=""
 fi
 
+call POST /auth/login "{\"email\":\"$SECOND_ADMIN_EMAIL\",\"password\":\"$SECOND_ADMIN_PASSWORD\"}"
+check "POST /auth/login (second admin: SECOND_ADMIN_EMAIL / SECOND_ADMIN_PASSWORD)" 200 .user.role ADMIN
+SECOND_ADMIN=$(jq -r '.accessToken // empty' <<<"$BODY")
+
 # ================================================================ accounts
 echo "== Accounts — ownership"
 ACC='{"accountHolderName":"%s","phone":"%s","accountType":"%s","initialDeposit":%s}'
@@ -329,10 +335,7 @@ call GET "/accounts/0000000000" "" "$ADMIN_TOKEN";         check "GET  /accounts
 echo "== Accounts — admin operations"
 call PUT "/accounts/$B/credit?amount=100" "" "$Alice_TOKEN";  check "PUT  /accounts/{n}/credit (removed endpoint) -> 404" 404
 call PUT "/accounts/$B/credit?amount=100" "" "$ADMIN_TOKEN";  check "PUT  /accounts/{n}/credit (removed in 3c.3) as ADMIN -> 404" 404
-# An adjustment needs two admins (ADM-1): one asks, another approves. Second is made an admin only for these checks.
-signup Second
-call PATCH "/users/$Second_ID" '{"role":"ADMIN"}' "$ADMIN_TOKEN"; check "PATCH /users/{id} makes a second admin" 200 .role ADMIN
-call POST /auth/login "{\"email\":\"$Second_EMAIL\",\"password\":\"$PASSWORD\"}"; SECOND_ADMIN=$(jq -r .accessToken <<<"$BODY")
+# An adjustment needs two admins (ADM-1): one asks, another approves.
 call PUT "/admin/accounts/$B/credit?amount=100&reason=smoke" "" "$ADMIN_TOKEN" "Idempotency-Key: smoke-credit-$RUN_ID"; check "PUT  /admin/accounts/{n}/credit asks for approval" 202 .status PENDING
 ADJUSTMENT=$(jq -r .id <<<"$BODY")
 call GET "/accounts/$B/balance" "" "$Bob_TOKEN";              check "     no money moves before the approval" 200 '.=="500.00"' true
@@ -346,7 +349,6 @@ call PUT "/admin/accounts/$B/deduct?amount=999999&reason=smoke" "" "$ADMIN_TOKEN
 ADJUSTMENT=$(jq -r .id <<<"$BODY")
 call POST "/admin/adjustments/$ADJUSTMENT/approve" "" "$SECOND_ADMIN"; check "     approving it, insufficient -> 422" 422
 call POST "/admin/adjustments/$ADJUSTMENT/reject?reason=smoke" "" "$SECOND_ADMIN"; check "POST /admin/adjustments/{id}/reject" 200 .status REJECTED
-call PATCH "/users/$Second_ID" '{"role":"USER"}' "$ADMIN_TOKEN"; check "     the second admin is a user again" 200 .role USER
 call GET "/accounts/$B/balance" "" "$Bob_TOKEN";              check "     balance unchanged after credit+deduct" 200 '.=="500.00"' true
 
 # ================================================================ transfer PIN (wallet-plan 3.5, D2)
@@ -615,7 +617,11 @@ call GET "/users/$Bob_ID" "" "$ADMIN_TOKEN";        check "GET  /users/{id}" 200
 call PATCH "/users/$Bob_ID" '{"enabled":false}' "$ADMIN_TOKEN"; check "PATCH /users/{id} disable" 200 .enabled false
 call POST /auth/login "{\"email\":\"$Bob_EMAIL\",\"password\":\"$PASSWORD\"}"; check "     disabled user cannot log in -> 403" 403
 call PATCH "/users/$Bob_ID" '{"enabled":true}' "$ADMIN_TOKEN";  check "PATCH /users/{id} enable" 200 .enabled true
-call PATCH "/users/$Bob_ID" '{"role":"ADMIN"}' "$ADMIN_TOKEN";  check "PATCH /users/{id} promote to ADMIN" 200 .role ADMIN
+call PATCH "/users/$Bob_ID" '{"role":"ADMIN"}' "$ADMIN_TOKEN";  check "PATCH /users/{id} promote to ADMIN asks for approval" 202 .status PENDING
+ACCESS=$(jq -r .id <<<"$BODY")
+call GET "/users/access-requests" "" "$SECOND_ADMIN";  check "GET  /users/access-requests shows the request" 200 "any(.[]; .id == $ACCESS)" true
+call POST "/users/access-requests/$ACCESS/approve" "" "$ADMIN_TOKEN";  check "POST /users/access-requests/{id}/approve by the requester -> 403" 403
+call POST "/users/access-requests/$ACCESS/approve" "" "$SECOND_ADMIN"; check "POST /users/access-requests/{id}/approve by another admin" 200 .status APPROVED
 call POST /auth/login "{\"email\":\"$Bob_EMAIL\",\"password\":\"$PASSWORD\"}"; BOB_ADMIN=$(jq -r .accessToken <<<"$BODY")
 call GET /users "" "$BOB_ADMIN";                    check "     promoted user can use admin endpoints" 200
 call PATCH "/users/$Bob_ID" '{"role":"USER"}' "$ADMIN_TOKEN";   check "PATCH /users/{id} demote to USER" 200 .role USER

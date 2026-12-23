@@ -7,6 +7,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
+import org.elibanking.authservice.dto.AccessRequestView;
 import org.elibanking.authservice.dto.UpdateUserRequest;
 import org.elibanking.authservice.dto.UserResponse;
 import org.elibanking.authservice.exception.AuthException;
@@ -14,6 +15,7 @@ import org.elibanking.authservice.service.UserAdminService;
 import org.elibanking.common.security.AdminRbac;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
@@ -53,19 +55,44 @@ public class UserAdminController {
     @PatchMapping("/{id}")
     @Operation(summary = "Change a user's role and/or enable/disable them",
             description = "Disabling a user logs them out (refresh tokens revoked) and blocks future logins. "
-                    + "An admin cannot demote or disable themselves.")
+                    + "An admin cannot demote or disable themselves. Giving or changing staff access answers 202 with a request, "
+                    + "and another super admin must approve it.")
     @ApiResponse(responseCode = "200", description = "Updated user")
+    @ApiResponse(responseCode = "202", description = "Nothing changed yet: waiting for another super admin")
     @ApiResponse(responseCode = "404", description = "Not found", content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(responseCode = "409", description = "Admin tried to demote/disable themselves",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
-    public UserResponse update(@Parameter(hidden = true) @AuthenticationPrincipal Jwt jwt,
+    public ResponseEntity<Object> update(@Parameter(hidden = true) @AuthenticationPrincipal Jwt jwt,
                                @PathVariable String id,
                                @RequestBody UpdateUserRequest request) {
         UserResponse existing = userAdminService.getUser(id);
         String managePermission = request.role() != null || existing.role().isStaff()
                 ? AdminRbac.ADMIN_USERS_MANAGE : AdminRbac.CUSTOMERS_MANAGE;
         requirePermission(jwt, managePermission);
-        return userAdminService.updateUser(jwt.getSubject(), id, request);
+        UserAdminService.UpdateResult result = userAdminService.updateUser(jwt.getSubject(), id, request);
+        return result.request() == null ? ResponseEntity.ok(result.user()) : ResponseEntity.accepted().body(result.request());
+    }
+
+    @GetMapping("/access-requests")
+    @Operation(summary = "List requests to give or change staff access")
+    public List<AccessRequestView> accessRequests(@Parameter(hidden = true) @AuthenticationPrincipal Jwt jwt,
+                                                  @RequestParam(defaultValue = "PENDING") String status) {
+        requirePermission(jwt, AdminRbac.ADMIN_USERS_READ);
+        return userAdminService.accessRequests(status);
+    }
+
+    @PostMapping("/access-requests/{requestId}/approve")
+    @Operation(summary = "Approve a staff access request", description = "Only a super admin who did not make the request, and is not its subject.")
+    public AccessRequestView approve(@Parameter(hidden = true) @AuthenticationPrincipal Jwt jwt, @PathVariable long requestId) {
+        requirePermission(jwt, AdminRbac.ADMIN_USERS_MANAGE);
+        return userAdminService.approve(jwt.getSubject(), requestId);
+    }
+
+    @PostMapping("/access-requests/{requestId}/reject")
+    @Operation(summary = "Reject a staff access request, or take back your own")
+    public AccessRequestView reject(@Parameter(hidden = true) @AuthenticationPrincipal Jwt jwt, @PathVariable long requestId) {
+        requirePermission(jwt, AdminRbac.ADMIN_USERS_MANAGE);
+        return userAdminService.reject(jwt.getSubject(), requestId);
     }
 
     private static boolean hasPermission(Jwt jwt, String permission) {

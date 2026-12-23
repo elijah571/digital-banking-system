@@ -313,6 +313,8 @@ services:
       INTERNAL_PUBLIC_KEYS: "wallet-service=${WALLET_SERVICE_PUBLIC_KEY:?run scripts/generate-secrets.sh},notification-service=${NOTIFICATION_SERVICE_PUBLIC_KEY:?run scripts/generate-secrets.sh}"
       ADMIN_EMAIL: ${ADMIN_EMAIL:-}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      SECOND_ADMIN_EMAIL: ${SECOND_ADMIN_EMAIL:-}
+      SECOND_ADMIN_PASSWORD: ${SECOND_ADMIN_PASSWORD:-}
       APP_PUBLIC_URL: ${APP_PUBLIC_URL:-http://localhost:${GATEWAY_PORT:-8080}}
       PASSWORD_RESET_URL: ${PASSWORD_RESET_URL:-http://localhost:3000/reset-password}
     depends_on:
@@ -350,6 +352,7 @@ services:
       INTERNAL_PRIVATE_KEY: ${NOTIFICATION_SERVICE_PRIVATE_KEY:?run scripts/generate-secrets.sh}
       # Dev only: also log verification links / reset tokens so the smoke test can read them
       MAIL_LOG_CONTENT: ${MAIL_LOG_CONTENT:-true}
+      MAIL_LOG_ONLY: ${MAIL_LOG_ONLY:-false}
     depends_on:
       db-users:
         condition: service_completed_successfully

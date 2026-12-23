@@ -57,6 +57,10 @@ auth:
   password-reset-url: ${PASSWORD_RESET_URL:http://localhost:3000/reset-password}
   admin-email: ${ADMIN_EMAIL:}
   admin-password: ${ADMIN_PASSWORD:}
+  # A second super admin, a different person. Giving staff access needs two admins, so one alone cannot make the second.
+  second-admin-email: ${SECOND_ADMIN_EMAIL:}
+  second-admin-password: ${SECOND_ADMIN_PASSWORD:}
+  access-request-ttl: ${STAFF_ACCESS_REQUEST_TTL:24h}
   # Secure flag on refresh_token / XSRF-TOKEN cookies. Keep false for local http dev; set true in prod (https) via AUTH_COOKIE_SECURE.
   cookie-secure: ${AUTH_COOKIE_SECURE:false}
 

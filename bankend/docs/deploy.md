@@ -44,6 +44,7 @@ The following variables are read by the Compose files. Required values have no p
 | `PIN_OTP_HMAC_KEY` | HMAC key for wallet PIN verification codes. |
 | `OTP_HMAC_KEY` | HMAC key for transaction OTPs. |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | Initial administrator credentials. Replace the password after provisioning. |
+| `SECOND_ADMIN_EMAIL`, `SECOND_ADMIN_PASSWORD` | A second super admin, a different person with a different password. The email must not be registered yet. |
 | `STRIPE_PUBLISHABLE_KEY`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | Stripe card deposit integration. |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_MAIL`, `SMTP_PASSWORD`, `MAIL_FROM` | Outbound email delivery. |
 | `MAIL_LOG_CONTENT` | Development-only message logging switch; keep disabled in production. |
@@ -68,7 +69,16 @@ Adding money to an account, or taking it away, needs two super admins:
 1. The first admin asks: `PUT /api/v1/admin/accounts/{accountNumber}/credit` (or `/deduct`) with `amount`, `reason` and an `Idempotency-Key` header. The answer is `202` with an `id`. No money moves.
 2. A second admin looks at `GET /api/v1/admin/adjustments`, and calls `POST /api/v1/admin/adjustments/{id}/approve`, or `/reject?reason=...`. Only an approval moves the money.
 
-The requester and the owner of the account cannot approve. A request that nobody decides within `ADMIN_ADJUSTMENT_EXPIRES_AFTER` (24 hours) expires. Every step is in the audit log. So production needs at least two super admins, and each must be a different person.
+The requester and the owner of the account cannot approve. A request that nobody decides within `ADMIN_ADJUSTMENT_EXPIRES_AFTER` (24 hours) expires. Every step is in the audit log.
+
+## Staff access
+
+Two super admins are made at the first start, from `ADMIN_*` and `SECOND_ADMIN_*`. They must be two different people. After that:
+
+- **Giving or changing staff access** (`PATCH /api/v1/users/{id}` with a staff `role`, or enabling a disabled staff member) answers `202` with a request. Another super admin looks at `GET /api/v1/users/access-requests`, and calls `POST /api/v1/users/access-requests/{id}/approve` or `/reject`. A request expires after 24 hours (`STAFF_ACCESS_REQUEST_TTL`).
+- **Taking access away** (role `USER`, or `enabled: false`) works at once. Use it when a login may be stolen.
+
+If only one super admin is left, nobody can approve. Set `SECOND_ADMIN_EMAIL` to a new email with a new password and restart auth-service: it makes that super admin. Remove both passwords from the env file after the first login and password change.
 
 ## Changing the login key
 

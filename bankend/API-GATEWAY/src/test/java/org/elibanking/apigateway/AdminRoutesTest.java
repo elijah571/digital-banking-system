@@ -72,6 +72,7 @@ class AdminRoutesTest {
     @DynamicPropertySource
     static void accountService(DynamicPropertyRegistry registry) {
         registry.add("ACCOUNT_SERVICE_URL", () -> "http://localhost:" + UPSTREAM.getAddress().getPort());
+        registry.add("AUTH_SERVICE_URL", () -> "http://localhost:" + UPSTREAM.getAddress().getPort());
         registry.add("WALLET_SERVICE_URL", () -> "http://localhost:" + UPSTREAM.getAddress().getPort());
         registry.add("PAYMENT_SERVICE_URL", () -> "http://localhost:" + UPSTREAM.getAddress().getPort());
     }
@@ -130,7 +131,16 @@ class AdminRoutesTest {
     /** The approval of an admin credit or deduct goes to account-service, and only for a super admin (ADM-1). */
     @Test
     void adjustmentApprovalIsForSuperAdminsOnly() {
-        String approve = "/api/v1/admin/adjustments/7/approve";
+        approvalIsForSuperAdminsOnly("/api/v1/admin/adjustments/7/approve");
+    }
+
+    @Test
+    void staffAccessApprovalIsForSuperAdminsOnly() {
+        approvalIsForSuperAdminsOnly("/api/v1/users/access-requests/7/approve");
+        approvalIsForSuperAdminsOnly("/api/v1/users/access-requests/7/reject");
+    }
+
+    private void approvalIsForSuperAdminsOnly(String approve) {
         assertEquals(401, call(HttpMethod.POST, approve, null).status());
         assertEquals(403, call(HttpMethod.POST, approve, token("user-1", "USER")).status());
         assertTrue(RECEIVED.isEmpty());

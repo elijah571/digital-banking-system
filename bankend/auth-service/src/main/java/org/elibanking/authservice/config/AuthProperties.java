@@ -15,6 +15,9 @@ import java.time.Duration;
  * @param passwordResetUrl        page that lets the user choose a new password (token is appended as ?token=)
  * @param adminEmail              admin account created on first start (optional)
  * @param adminPassword           its initial password
+ * @param secondAdminEmail        second super admin, a different person: staff access and money adjustments need two (optional)
+ * @param secondAdminPassword     its initial password
+ * @param accessRequestTtl        how long a staff access request waits for the second admin
  * @param cookieSecure            whether auth cookies carry the {@code Secure} attribute (true in prod/https, false for local http dev)
  */
 @ConfigurationProperties(prefix = "auth")
@@ -29,6 +32,9 @@ public record AuthProperties(
         String passwordResetUrl,
         String adminEmail,
         String adminPassword,
+        String secondAdminEmail,
+        String secondAdminPassword,
+        Duration accessRequestTtl,
         boolean cookieSecure
 ) {
 }
