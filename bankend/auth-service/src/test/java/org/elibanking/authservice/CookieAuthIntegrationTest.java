@@ -1,5 +1,6 @@
 package org.elibanking.authservice;
 
+import org.elibanking.common.testsupport.TestServiceKeys;
 import jakarta.servlet.http.Cookie;
 import org.elibanking.authservice.entity.Role;
 import org.elibanking.authservice.entity.User;
@@ -39,7 +40,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  */
 @SpringBootTest(properties = {
         "auth.jwt-secret=" + TestTokens.USER_SECRET,
-        "internal-auth.jwt-secret=" + TestTokens.SERVICE_SECRET,
+        "internal-auth.public-keys=" + TestServiceKeys.PUBLIC_KEYS,
         "auth.admin-email=",
         "auth.admin-password=",
         "auth.cookie-secure=false"

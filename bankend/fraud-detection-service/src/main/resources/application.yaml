@@ -64,9 +64,11 @@ account:
 
 # Service tokens for calls to account-service (wallet-plan 3.7). The secret is shared with account-service and must be set.
 internal-auth:
-  jwt-secret: ${INTERNAL_JWT_SECRET:}
+  # This service signs its calls with its own private key. No other service has it.
+  private-key: ${INTERNAL_PRIVATE_KEY:}
+  # The services that may call this one, each with its public key: service=key,service=key
+  public-keys: ${INTERNAL_PUBLIC_KEYS:}
   # Calls from wallet-service (wallet-plan 3.7). A token must carry this issuer and name this service in aud.
-  jwt-issuer: elibanking-internal
   inbound-audience: fraud-detection-service
   subject: fraud-detection-service
   audience: account-service

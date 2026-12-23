@@ -121,7 +121,7 @@ services:
     environment:
       <<: [*prod-app-env, *prod-infra-env, *prod-redis-env]
       AUTH_SERVICE_URL: http://auth-service:8083
-      INTERNAL_JWT_SECRET: ${INTERNAL_JWT_SECRET:?set INTERNAL_JWT_SECRET in .env}
+      INTERNAL_PRIVATE_KEY: ${NOTIFICATION_SERVICE_PRIVATE_KEY:?run scripts/generate-secrets.sh}
       MAIL_LOG_CONTENT: "false"   # never log verification links / reset tokens in production
     depends_on: !override
       auth-service:

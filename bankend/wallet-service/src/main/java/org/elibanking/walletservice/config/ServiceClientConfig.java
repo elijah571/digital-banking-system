@@ -13,30 +13,30 @@ import org.springframework.context.annotation.Configuration;
 public class ServiceClientConfig {
 
     @Bean
-    ServiceTokens accountServiceTokens(@Value("${internal-auth.jwt-secret:}") String secret,
+    ServiceTokens accountServiceTokens(@Value("${internal-auth.private-key:}") String privateKey,
                                        @Value("${internal-auth.subject}") String subject,
                                        @Value("${account-service.audience}") String audience) {
-        return new ServiceTokens(secret, subject, audience);
+        return new ServiceTokens(privateKey, subject, audience);
     }
 
     @Bean
-    ServiceTokens paymentServiceTokens(@Value("${internal-auth.jwt-secret:}") String secret,
+    ServiceTokens paymentServiceTokens(@Value("${internal-auth.private-key:}") String privateKey,
                                        @Value("${internal-auth.subject}") String subject,
                                        @Value("${payment-service.audience}") String audience) {
-        return new ServiceTokens(secret, subject, audience);
+        return new ServiceTokens(privateKey, subject, audience);
     }
 
     @Bean
-    ServiceTokens fraudServiceTokens(@Value("${internal-auth.jwt-secret:}") String secret,
+    ServiceTokens fraudServiceTokens(@Value("${internal-auth.private-key:}") String privateKey,
                                      @Value("${internal-auth.subject}") String subject,
                                      @Value("${fraud-service.audience}") String audience) {
-        return new ServiceTokens(secret, subject, audience);
+        return new ServiceTokens(privateKey, subject, audience);
     }
 
     @Bean
-    ServiceTokens transactionServiceTokens(@Value("${internal-auth.jwt-secret:}") String secret,
+    ServiceTokens transactionServiceTokens(@Value("${internal-auth.private-key:}") String privateKey,
                                            @Value("${internal-auth.subject}") String subject,
                                            @Value("${transaction-service.audience}") String audience) {
-        return new ServiceTokens(secret, subject, audience);
+        return new ServiceTokens(privateKey, subject, audience);
     }
 }

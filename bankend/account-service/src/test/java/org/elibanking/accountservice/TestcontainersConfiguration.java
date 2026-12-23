@@ -1,5 +1,6 @@
 package org.elibanking.accountservice;
 
+import org.elibanking.common.testsupport.TestServiceKeys;
 import javax.sql.DataSource;
 import org.elibanking.common.testsupport.TestImages;
 import org.springframework.boot.kafka.autoconfigure.KafkaConnectionDetails;
@@ -62,7 +63,7 @@ public class TestcontainersConfiguration {
             registry.add("spring.kafka.bootstrap-servers", kafka::getBootstrapServers);
             // Test secrets for the two token kinds (TestTokens mints with the same values).
             registry.add("auth.jwt-secret", () -> TestTokens.USER_SECRET);
-            registry.add("internal-auth.jwt-secret", () -> TestTokens.SERVICE_SECRET);
+            registry.add("internal-auth.public-keys", () -> TestServiceKeys.PUBLIC_KEYS);
         };
     }
 

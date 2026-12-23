@@ -125,8 +125,10 @@ auth:
 
 internal-auth:
   # Service tokens (HS256). Minted by the calling service, with iss=elibanking-internal and role=SERVICE.
-  jwt-secret: ${INTERNAL_JWT_SECRET:}
-  jwt-issuer: elibanking-internal
+  # This service signs its calls with its own private key. No other service has it.
+  private-key: ${INTERNAL_PRIVATE_KEY:}
+  # The services that may call this one, each with its public key: service=key,service=key
+  public-keys: ${INTERNAL_PUBLIC_KEYS:}
   audience: wallet-service
   # The sub of the tokens this service mints when it calls another service (wallet-plan 3.7).
   subject: wallet-service

@@ -1,5 +1,6 @@
 package org.elibanking.transactionservice.security;
 
+import org.elibanking.common.testsupport.TestServiceKeys;
 import org.elibanking.common.security.ServiceTokens;
 import org.elibanking.transactionservice.TestcontainersConfiguration;
 import org.elibanking.transactionservice.client.AccountInfo;
@@ -29,7 +30,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * D8 (wallet-plan 3.7): transaction-service checks the user token itself, and X-User-* headers are never identity. The
  * gateway path is covered by the smoke test, which runs through it.
  */
-@SpringBootTest(properties = {"transfer.pin-required=false", "internal-auth.jwt-secret=transaction-service-test-secret-0123456789", "otp.hmac-key=transaction-service-test-otp-hmac-key-0123456789",
+@SpringBootTest(properties = {"transfer.pin-required=false", "internal-auth.private-key=" + TestServiceKeys.TRANSACTION,
+        "internal-auth.public-keys=" + TestServiceKeys.PUBLIC_KEYS, "otp.hmac-key=transaction-service-test-otp-hmac-key-0123456789",
         "auth.jwt-secret=" + UserTokens.SECRET, "outbox.relay.enabled=false", "transfer.recovery.enabled=false"})
 @AutoConfigureMockMvc
 @Import(TestcontainersConfiguration.class)
@@ -125,9 +127,8 @@ class TransactionAuthTest {
 
     @Test
     void internalAuditIsAvailableOnlyToWalletService() throws Exception {
-        String secret = "transaction-service-test-secret-0123456789";
-        String walletToken = new ServiceTokens(secret, "wallet-service", "transaction-service").token();
-        String otherServiceToken = new ServiceTokens(secret, "payment-service", "transaction-service").token();
+        String walletToken = new ServiceTokens(TestServiceKeys.WALLET, "wallet-service", "transaction-service").token();
+        String otherServiceToken = new ServiceTokens(TestServiceKeys.PAYMENT, "payment-service", "transaction-service").token();
 
         mvc.perform(get("/internal/v1/audit").header("Authorization", "Bearer " + walletToken))
                 .andExpect(status().isOk());

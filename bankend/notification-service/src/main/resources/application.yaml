@@ -75,7 +75,8 @@ notification:
     log-content: ${MAIL_LOG_CONTENT:false}
 
 internal-auth:
-  jwt-secret: ${INTERNAL_JWT_SECRET:}
+  # This service signs its calls with its own private key. No other service has it.
+  private-key: ${INTERNAL_PRIVATE_KEY:}
 
 auth-service:
   url: ${AUTH_SERVICE_URL:http://localhost:8083}

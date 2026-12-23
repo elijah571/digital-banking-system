@@ -1,5 +1,6 @@
 package org.elibanking.transactionservice.service;
 
+import org.elibanking.common.testsupport.TestServiceKeys;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
@@ -53,7 +54,8 @@ import static org.mockito.Mockito.when;
  * The money of a transfer never stays on hold because a fraud result got lost. Real MySQL, Kafka and Redis; the ledger is mocked. The
  * scheduled jobs are off, and the test runs them itself.
  */
-@SpringBootTest(properties = {"transfer.pin-required=false", "internal-auth.jwt-secret=transaction-service-test-secret-0123456789",
+@SpringBootTest(properties = {"transfer.pin-required=false", "internal-auth.private-key=" + TestServiceKeys.TRANSACTION,
+        "internal-auth.public-keys=" + TestServiceKeys.PUBLIC_KEYS,
         "otp.hmac-key=transaction-service-test-otp-hmac-key-0123456789",
         "auth.jwt-secret=" + UserTokens.SECRET, "outbox.relay.enabled=false", "transfer.recovery.enabled=false",
         "kafka.retry.initial-interval-ms=100", "kafka.retry.max-interval-ms=200", "kafka.retry.max-elapsed-ms=2000"})

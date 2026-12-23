@@ -59,8 +59,8 @@ auth:
 
 # Service tokens for the internal API (wallet-plan 3.7). Minted by the calling service with iss=elibanking-internal and role=SERVICE.
 internal-auth:
-  jwt-secret: ${INTERNAL_JWT_SECRET:}
-  jwt-issuer: elibanking-internal
+  # The services that may call this one, each with its public key: service=key,service=key
+  public-keys: ${INTERNAL_PUBLIC_KEYS:}
   audience: auth-service
 management:
   endpoints:

@@ -1,5 +1,6 @@
 package org.elibanking.frauddetectionservice.controller;
 
+import org.elibanking.common.testsupport.TestServiceKeys;
 import org.elibanking.common.security.ServiceTokens;
 import org.elibanking.frauddetectionservice.TestcontainersConfiguration;
 import org.elibanking.frauddetectionservice.client.AccountServiceClient;
@@ -21,12 +22,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /** The payout fraud check (wallet-plan 3.5, step 3): wallet-service only, with a service token, and the same rules as a transfer. */
-@SpringBootTest(properties = "internal-auth.jwt-secret=" + FraudCheckControllerTest.SECRET)
+@SpringBootTest(properties = {"internal-auth.private-key=" + TestServiceKeys.FRAUD,
+        "internal-auth.public-keys=" + TestServiceKeys.PUBLIC_KEYS})
 @AutoConfigureMockMvc
 @Import(TestcontainersConfiguration.class)
 class FraudCheckControllerTest {
 
-    static final String SECRET = "fraud-detection-service-test-secret-0123456789";
     private static final String PATH = "/internal/v1/fraud/check";
 
     @Autowired
@@ -83,14 +84,14 @@ class FraudCheckControllerTest {
 
     @Test
     void aWrongAudienceIsUnauthorized() throws Exception {
-        String wrongAudience = new ServiceTokens(SECRET, "wallet-service", "payment-service").token();
+        String wrongAudience = new ServiceTokens(TestServiceKeys.WALLET, "wallet-service", "payment-service").token();
 
         mvc.perform(check(wrongAudience, "WITHDRAWAL", account(), "10.00"))
                 .andExpect(status().isUnauthorized());
     }
 
     private static String token(String subject) {
-        return new ServiceTokens(SECRET, subject, "fraud-detection-service").token();
+        return new ServiceTokens(TestServiceKeys.of(subject), subject, "fraud-detection-service").token();
     }
 
     private static String account() {

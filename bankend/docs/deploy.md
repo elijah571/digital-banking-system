@@ -38,7 +38,7 @@ The following variables are read by the Compose files. Required values have no p
 | `KAFKA_BROKER`, `KAFKA_CA_CERT`, `KAFKA_ACCESS_CERT`, `KAFKA_ACCESS_KEY` | Managed Kafka bootstrap address and mutual-TLS credentials. |
 | `REDIS_URL`, `REDIS_SSL_ENABLED` | Managed Redis URI and TLS setting. Set the URI to `redis://default:<URL-encoded-password>@<host>:6379` (omit the `redis-cli --tls -u` wrapper); TLS is enabled by default. |
 | `JWT_SECRET` | User access-token signing and verification. |
-| `INTERNAL_JWT_SECRET` | Service-to-service token signing. |
+| `<NAME>_SERVICE_PRIVATE_KEY`, `<NAME>_SERVICE_PUBLIC_KEY` for `TRANSACTION`, `WALLET`, `PAYMENT`, `FRAUD` and `NOTIFICATION` | One key pair for each service that calls another one. The private key signs its service tokens and goes only to that service. The services it calls get the public key. Make missing ones with `./scripts/generate-secrets.sh prod.env`. |
 | `PIN_PEPPER` | Secret pepper for wallet PIN hashing. |
 | `PIN_OTP_HMAC_KEY` | HMAC key for wallet PIN verification codes. |
 | `OTP_HMAC_KEY` | HMAC key for transaction OTPs. |
@@ -54,7 +54,11 @@ Money configuration also includes `CARD_DEPOSIT_MIN`, `WITHDRAWAL_MIN`, `WITHDRA
 
 ## Secret checks at startup
 
-Every service checks its own secrets before it takes a request (`SecretRules` in `banking-common`). It does not start when `JWT_SECRET`, `INTERNAL_JWT_SECRET`, `OTP_HMAC_KEY`, `PIN_PEPPER` or `PIN_OTP_HMAC_KEY` is missing, shorter than 32 bytes, not random, a placeholder, or the same as another one. A placeholder for a Stripe, Flutterwave, Monnify or SMTP secret is refused too; leave it empty when it is not used. With the `prod` profile, an empty or default `MYSQL_PASSWORD` is also refused. The error names the setting and never its value. Changing `PIN_PEPPER` makes every existing PIN invalid.
+Every service checks its own secrets before it takes a request (`SecretRules` in `banking-common`). It does not start when `JWT_SECRET`, `OTP_HMAC_KEY`, `PIN_PEPPER` or `PIN_OTP_HMAC_KEY` is missing, shorter than 32 bytes, not random, a placeholder, or the same as another one. The same goes for a service key that is missing or not valid, and for a private key that does not match its public key. A placeholder for a Stripe, Flutterwave, Monnify or SMTP secret is refused too; leave it empty when it is not used. With the `prod` profile, an empty or default `MYSQL_PASSWORD` is also refused. The error names the setting and never its value. Changing `PIN_PEPPER` makes every existing PIN invalid.
+
+## Changing a service key
+
+Stop all services, empty the two lines of that service in the env file, run `./scripts/generate-secrets.sh <file>`, and start all services again. Old and new keys do not work together. Service tokens last five minutes, so nothing else has to change.
 
 ## Production Compose
 

@@ -1,5 +1,6 @@
 package org.elibanking.paymentservice;
 
+import org.elibanking.common.testsupport.TestServiceKeys;
 import org.elibanking.paymentservice.outbox.OutboxWriter;
 import org.elibanking.paymentservice.security.UserTokens;
 import org.junit.jupiter.api.Test;
@@ -25,7 +26,8 @@ import static org.springframework.http.MediaType.APPLICATION_JSON;
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
         "auth.jwt-secret=" + UserTokens.SECRET,
-        "internal-auth.jwt-secret=" + TestTokens.SERVICE_SECRET,
+        "internal-auth.private-key=" + TestServiceKeys.PAYMENT,
+        "internal-auth.public-keys=" + TestServiceKeys.PUBLIC_KEYS,
         "stripe.webhook-secret=" + DepositWebhookTest.WEBHOOK_SECRET,
         "outbox.relay.enabled=false"})
 @Import(TestcontainersConfiguration.class)

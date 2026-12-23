@@ -1,5 +1,6 @@
 package org.elibanking.transactionservice.service;
 
+import org.elibanking.common.testsupport.TestServiceKeys;
 import feign.FeignException;
 import feign.Request;
 import feign.Response;
@@ -50,7 +51,8 @@ import static org.mockito.Mockito.when;
  * The transfer saga on the ledger (wallet-plan 3.4, slice 3c.3): hold, settle and release, with the keys from section 3.4. The
  * account-service ledger is mocked here; its own behaviour (locks, idempotency, funds) is tested in account-service.
  */
-@SpringBootTest(properties = {"transfer.pin-required=false", "internal-auth.jwt-secret=transaction-service-test-secret-0123456789", "otp.hmac-key=transaction-service-test-otp-hmac-key-0123456789",
+@SpringBootTest(properties = {"transfer.pin-required=false", "internal-auth.private-key=" + TestServiceKeys.TRANSACTION,
+        "internal-auth.public-keys=" + TestServiceKeys.PUBLIC_KEYS, "otp.hmac-key=transaction-service-test-otp-hmac-key-0123456789",
         "auth.jwt-secret=" + UserTokens.SECRET, "outbox.relay.enabled=false", "transfer.recovery.enabled=false"})
 @Import(TestcontainersConfiguration.class)
 class TransferLedgerTest {

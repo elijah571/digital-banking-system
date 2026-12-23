@@ -3,6 +3,7 @@ package org.elibanking.transactionservice.security;
 import org.elibanking.common.security.AdminJwtAuthenticationConverter;
 import org.elibanking.common.security.AdminRbac;
 import org.elibanking.common.security.AuditorReadOnlyFilter;
+import org.elibanking.common.security.ServiceTokenDecoder;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -92,19 +93,8 @@ public class SecurityConfig {
     }
 
     @Bean("internalTokenDecoder")
-    JwtDecoder internalTokenDecoder(@Value("${internal-auth.jwt-secret:}") String secret,
+    JwtDecoder internalTokenDecoder(@Value("${internal-auth.public-keys:}") String publicKeys,
                                     @Value("${internal-auth.inbound-audience}") String audience) {
-        byte[] key = secret.getBytes(StandardCharsets.UTF_8);
-        if (key.length < 32) {
-            throw new IllegalStateException("INTERNAL_JWT_SECRET must be set and at least 32 bytes long");
-        }
-        NimbusJwtDecoder decoder = NimbusJwtDecoder.withSecretKey(new SecretKeySpec(key, "HmacSHA256"))
-                .macAlgorithm(MacAlgorithm.HS256).build();
-        decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(
-                JwtValidators.createDefaultWithIssuer("elibanking-internal"),
-                new JwtClaimValidator<String>(JwtClaimNames.SUB, sub -> sub != null && !sub.isBlank()),
-                new JwtClaimValidator<String>("role", "SERVICE"::equals),
-                new JwtClaimValidator<java.util.List<String>>("aud", aud -> aud != null && aud.contains(audience))));
-        return decoder;
+        return ServiceTokenDecoder.create(publicKeys, audience);
     }
 }

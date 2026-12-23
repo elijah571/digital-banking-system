@@ -1,5 +1,6 @@
 package org.elibanking.common.security;
 
+import org.elibanking.common.testsupport.TestServiceKeys;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
@@ -27,7 +28,7 @@ class SecretRulesTest {
                 example.put(line.substring(0, line.indexOf('=')), line.substring(line.indexOf('=') + 1));
             }
         }
-        for (var key : Map.of("auth.jwt-secret", "JWT_SECRET", "internal-auth.jwt-secret", "INTERNAL_JWT_SECRET",
+        for (var key : Map.of("auth.jwt-secret", "JWT_SECRET",
                 "otp.hmac-key", "OTP_HMAC_KEY", "pin.pepper", "PIN_PEPPER", "pin.otp-hmac-key", "PIN_OTP_HMAC_KEY").entrySet()) {
             assertThat(example).containsKey(key.getValue());
             assertThat(problems(Map.of(key.getKey(), example.get(key.getValue())))).as(key.getValue()).hasSize(1);
@@ -36,7 +37,7 @@ class SecretRulesTest {
 
     @Test
     void goodSecretsAreAccepted() {
-        assertThat(problems(Map.of("auth.jwt-secret", GOOD, "internal-auth.jwt-secret", GOOD_TOO, "stripe.secret-key", ""))).isEmpty();
+        assertThat(problems(Map.of("auth.jwt-secret", GOOD, "otp.hmac-key", GOOD_TOO, "stripe.secret-key", ""))).isEmpty();
     }
 
     @Test
@@ -44,14 +45,33 @@ class SecretRulesTest {
         assertThat(problems(Map.of("auth.jwt-secret", " "))).containsExactly("JWT_SECRET is not set");
         assertThat(problems(Map.of("pin.pepper", "p9Xk2vQ7"))).containsExactly("PIN_PEPPER is shorter than 32 bytes");
         assertThat(problems(Map.of("otp.hmac-key", "ab".repeat(20)))).containsExactly("OTP_HMAC_KEY is not random");
-        assertThat(problems(Map.of("auth.jwt-secret", GOOD, "internal-auth.jwt-secret", GOOD)))
-                .containsExactly("INTERNAL_JWT_SECRET is the same as JWT_SECRET");
+        assertThat(problems(Map.of("auth.jwt-secret", GOOD, "otp.hmac-key", GOOD)))
+                .containsExactly("OTP_HMAC_KEY is the same as JWT_SECRET");
     }
 
     @Test
     void aPlaceholderFromAProviderIsRefusedAndAnEmptyOneMeansNotUsed() {
         assertThat(problems(Map.of("stripe.webhook-secret", "whsec_xxx"))).containsExactly("STRIPE_WEBHOOK_SECRET is still a placeholder");
         assertThat(problems(Map.of("stripe.webhook-secret", "whsec_9f3kQ2", "payout.monnify.api-key", ""))).isEmpty();
+    }
+
+    @Test
+    void serviceKeysMustBeValidAndMatch() {
+        Map<String, String> good = Map.of("internal-auth.private-key", TestServiceKeys.WALLET,
+                "internal-auth.public-keys", TestServiceKeys.PUBLIC_KEYS, "internal-auth.subject", "wallet-service");
+        assertThat(problems(good)).isEmpty();
+        assertThat(problems(Map.of("internal-auth.private-key", ""))).containsExactly("INTERNAL_PRIVATE_KEY is not set");
+        assertThat(problems(Map.of("internal-auth.private-key", "abc"))).containsExactly("INTERNAL_PRIVATE_KEY is not a valid P-256 private key");
+        assertThat(problems(Map.of("internal-auth.public-keys", "wallet-service=")))
+                .containsExactly("INTERNAL_PUBLIC_KEYS has no valid P-256 public key for wallet-service");
+        Map<String, String> wrongPair = new HashMap<>(good);
+        wrongPair.put("internal-auth.private-key", TestServiceKeys.PAYMENT);
+        assertThat(problems(wrongPair)).containsExactly("INTERNAL_PRIVATE_KEY does not match the public key of wallet-service");
+        String wallet = TestServiceKeys.PUBLIC_KEYS.split("wallet-service=")[1].split(",")[0];
+        assertThat(problems(Map.of("internal-auth.public-keys", "a=" + wallet + ",b=" + wallet)))
+                .containsExactly("INTERNAL_PUBLIC_KEYS has the same key for a and b");
+        assertThat(SecretRules.problems(good::get, true)).containsExactly(
+                "INTERNAL_PRIVATE_KEY is a public test key", "INTERNAL_PUBLIC_KEYS has a public test key");
     }
 
     @Test

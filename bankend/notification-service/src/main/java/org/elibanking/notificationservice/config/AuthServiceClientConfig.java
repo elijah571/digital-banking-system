@@ -15,7 +15,7 @@ public class AuthServiceClientConfig {
     }
 
     @Bean
-    ServiceTokens notificationServiceTokens(@Value("${internal-auth.jwt-secret:}") String secret) {
-        return new ServiceTokens(secret, "notification-service", "auth-service");
+    ServiceTokens notificationServiceTokens(@Value("${internal-auth.private-key:}") String privateKey) {
+        return new ServiceTokens(privateKey, "notification-service", "auth-service");
     }
 }

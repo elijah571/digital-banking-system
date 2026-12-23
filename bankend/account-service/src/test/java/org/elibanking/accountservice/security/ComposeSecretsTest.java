@@ -8,39 +8,69 @@ import org.yaml.snakeyaml.constructor.SafeConstructor;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * The compose files decide which containers get INTERNAL_JWT_SECRET, which signs the service tokens (wallet-plan 3.7).
- * Notification-service uses its token only for the allow-listed, minimal recipient lookup. It must not get the user JWT
- * secret. The test reads both files so security-sensitive config drift fails the build.
+ * The compose files decide which container gets which key. A private key signs the calls of one service, so it must go to that service
+ * and to no other. Otherwise one break-in would again open every service (SEC-1). The test reads both files, so a mistake fails the build.
  */
 class ComposeSecretsTest {
 
-    private static final String SECRET = "INTERNAL_JWT_SECRET";
     private static final String BASE = "../compose.yaml";
     private static final String PROD = "../compose.prod.yaml";
+    private static final List<String> SERVICES = List.of("account-service", "transaction-service", "wallet-service", "payment-service",
+            "fraud-detection-service", "notification-service", "auth-service", "api-gateway");
+    private static final Map<String, String> PRIVATE_KEYS = Map.of(
+            "transaction-service", "TRANSACTION_SERVICE_PRIVATE_KEY",
+            "wallet-service", "WALLET_SERVICE_PRIVATE_KEY",
+            "payment-service", "PAYMENT_SERVICE_PRIVATE_KEY",
+            "fraud-detection-service", "FRAUD_SERVICE_PRIVATE_KEY",
+            "notification-service", "NOTIFICATION_SERVICE_PRIVATE_KEY");
 
     @Test
-    void notificationServiceGetsOnlyItsInternalServiceTokenSecret() throws IOException {
+    void everyPrivateKeyGoesOnlyToItsOwnService() throws IOException {
         for (String file : List.of(BASE, PROD)) {
-            Map<String, Object> environment = environment(file, "notification-service");
-            assertTrue(environment.containsKey(SECRET),
-                    file + ": notification-service needs " + SECRET + " for its allow-listed recipient lookup");
-            assertFalse(environment.containsKey("JWT_SECRET"),
-                    file + ": notification-service must not receive the user JWT secret");
+            for (String service : SERVICES) {
+                String environment = environment(file, service).toString();
+                PRIVATE_KEYS.forEach((owner, key) -> {
+                    if (!owner.equals(service)) {
+                        assertFalse(environment.contains(key), file + ": " + service + " must not receive " + key);
+                    } else if (file.equals(BASE)) {
+                        assertTrue(environment.contains("INTERNAL_PRIVATE_KEY=${" + key), service + " needs " + key);
+                    }
+                });
+            }
         }
     }
 
     @Test
-    void theServicesThatSignOrCheckServiceTokensDoGetTheSecret() throws IOException {
-        for (String service : List.of("account-service", "transaction-service", "payment-service",
-                "fraud-detection-service", "notification-service")) {
-            assertTrue(environment(BASE, service).containsKey(SECRET), service + " needs " + SECRET);
+    void notificationServiceDoesNotGetTheUserSecret() throws IOException {
+        for (String file : List.of(BASE, PROD)) {
+            assertFalse(environment(file, "notification-service").containsKey("JWT_SECRET"),
+                    file + ": notification-service must not receive the user JWT secret");
+        }
+    }
+
+    /** The same callers as in the allow-list of each service. */
+    @Test
+    void everyServiceKnowsOnlyTheCallersItAccepts() throws IOException {
+        Map<String, List<String>> callers = Map.of(
+                "account-service", List.of("transaction-service", "wallet-service", "payment-service", "fraud-detection-service"),
+                "wallet-service", List.of("transaction-service", "wallet-service"),
+                "transaction-service", List.of("wallet-service"),
+                "payment-service", List.of("wallet-service"),
+                "fraud-detection-service", List.of("wallet-service"),
+                "auth-service", List.of("wallet-service", "notification-service"));
+        for (var entry : callers.entrySet()) {
+            String keys = (String) environment(BASE, entry.getKey()).get("INTERNAL_PUBLIC_KEYS");
+            assertEquals(entry.getValue(), Arrays.stream(keys.split(",")).map(key -> key.substring(0, key.indexOf('='))).toList(),
+                    entry.getKey());
         }
     }
 

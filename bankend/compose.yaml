@@ -113,9 +113,9 @@ services:
       <<: *app-env
       # Opening deposits (wallet-plan 3.4, D4): on in dev. Prod leaves it off, so accounts open at 0.
       ACCOUNT_OPENING_DEPOSIT_ENABLED: "true"
-      # Both are required (compose stops if they are missing). Same JWT_SECRET as auth-service; INTERNAL_JWT_SECRET is for service tokens.
+      # Required (compose stops if they are missing). Same JWT_SECRET as auth-service. INTERNAL_PUBLIC_KEYS: the services that may call this one.
       JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
-      INTERNAL_JWT_SECRET: ${INTERNAL_JWT_SECRET:?set INTERNAL_JWT_SECRET in .env}
+      INTERNAL_PUBLIC_KEYS: "transaction-service=${TRANSACTION_SERVICE_PUBLIC_KEY:?run scripts/generate-secrets.sh},wallet-service=${WALLET_SERVICE_PUBLIC_KEY:?run scripts/generate-secrets.sh},payment-service=${PAYMENT_SERVICE_PUBLIC_KEY:?run scripts/generate-secrets.sh},fraud-detection-service=${FRAUD_SERVICE_PUBLIC_KEY:?run scripts/generate-secrets.sh}"
       ACCOUNT_VERIFIED_DAILY_LIMIT: ${ACCOUNT_VERIFIED_DAILY_LIMIT:-5000000.00}
     depends_on: *app-depends
     ports:
@@ -150,7 +150,8 @@ services:
       FRAUD_SERVICE_URL: http://fraud-detection-service:8084
       # Verifies the user tokens from auth-service, and the SERVICE tokens from transaction-service and auth-service's callers.
       JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
-      INTERNAL_JWT_SECRET: ${INTERNAL_JWT_SECRET:?set INTERNAL_JWT_SECRET in .env}
+      INTERNAL_PRIVATE_KEY: ${WALLET_SERVICE_PRIVATE_KEY:?run scripts/generate-secrets.sh}
+      INTERNAL_PUBLIC_KEYS: "transaction-service=${TRANSACTION_SERVICE_PUBLIC_KEY:?run scripts/generate-secrets.sh},wallet-service=${WALLET_SERVICE_PUBLIC_KEY:?run scripts/generate-secrets.sh}"
       # The keyed hash of a PIN (threat model T3, D-P7) and the key for the PIN code (T2). Each at least 32 bytes.
       PIN_PEPPER: ${PIN_PEPPER:?set PIN_PEPPER in .env}
       PIN_OTP_HMAC_KEY: ${PIN_OTP_HMAC_KEY:?set PIN_OTP_HMAC_KEY in .env}
@@ -178,7 +179,8 @@ services:
       # Verifies the user tokens from auth-service (D8). The same value as the gateway's and auth-service's.
       JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
       # Signs this service's calls to account-service (wallet-plan 3.7). The same value as account-service's.
-      INTERNAL_JWT_SECRET: ${INTERNAL_JWT_SECRET:?set INTERNAL_JWT_SECRET in .env}
+      INTERNAL_PRIVATE_KEY: ${TRANSACTION_SERVICE_PRIVATE_KEY:?run scripts/generate-secrets.sh}
+      INTERNAL_PUBLIC_KEYS: "wallet-service=${WALLET_SERVICE_PUBLIC_KEY:?run scripts/generate-secrets.sh}"
       # HMAC key for the transfer OTP hash (wallet-plan 3c.5). Only this service has it, at least 32 bytes.
       OTP_HMAC_KEY: ${OTP_HMAC_KEY:?set OTP_HMAC_KEY in .env}
     depends_on:
@@ -200,7 +202,8 @@ services:
     environment:
       <<: *app-env
       # Signs this service's calls to account-service (wallet-plan 3.7). The same value as account-service's.
-      INTERNAL_JWT_SECRET: ${INTERNAL_JWT_SECRET:?set INTERNAL_JWT_SECRET in .env}
+      INTERNAL_PRIVATE_KEY: ${FRAUD_SERVICE_PRIVATE_KEY:?run scripts/generate-secrets.sh}
+      INTERNAL_PUBLIC_KEYS: "wallet-service=${WALLET_SERVICE_PUBLIC_KEY:?run scripts/generate-secrets.sh}"
     depends_on:
       <<: *app-depends
       account-service:
@@ -239,7 +242,8 @@ services:
       PAYOUT_SIM_DEFAULT_OUTCOME: ${PAYOUT_SIM_DEFAULT_OUTCOME:-success}
       PAYOUT_SIM_DELAY_MS: ${PAYOUT_SIM_DELAY_MS:-0}
       # Signs this service's calls to account-service (wallet-plan 3.7). The same value as account-service's.
-      INTERNAL_JWT_SECRET: ${INTERNAL_JWT_SECRET:?set INTERNAL_JWT_SECRET in .env}
+      INTERNAL_PRIVATE_KEY: ${PAYMENT_SERVICE_PRIVATE_KEY:?run scripts/generate-secrets.sh}
+      INTERNAL_PUBLIC_KEYS: "wallet-service=${WALLET_SERVICE_PUBLIC_KEY:?run scripts/generate-secrets.sh}"
     depends_on:
       <<: *app-depends
       account-service:
@@ -260,7 +264,7 @@ services:
       <<: *app-env
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
       # Service tokens for the internal password check (wallet-plan 3.7, threat model D-P10). Same value as wallet's.
-      INTERNAL_JWT_SECRET: ${INTERNAL_JWT_SECRET:?set INTERNAL_JWT_SECRET in .env}
+      INTERNAL_PUBLIC_KEYS: "wallet-service=${WALLET_SERVICE_PUBLIC_KEY:?run scripts/generate-secrets.sh},notification-service=${NOTIFICATION_SERVICE_PUBLIC_KEY:?run scripts/generate-secrets.sh}"
       ADMIN_EMAIL: ${ADMIN_EMAIL:-}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
       APP_PUBLIC_URL: ${APP_PUBLIC_URL:-http://localhost:8080}
@@ -294,7 +298,7 @@ services:
       # Accepts one mailbox or "Display Name <mailbox>"; use an address verified by the SMTP provider.
       MAIL_FROM: ${MAIL_FROM:-}
       AUTH_SERVICE_URL: http://auth-service:8083
-      INTERNAL_JWT_SECRET: ${INTERNAL_JWT_SECRET:?set INTERNAL_JWT_SECRET in .env}
+      INTERNAL_PRIVATE_KEY: ${NOTIFICATION_SERVICE_PRIVATE_KEY:?run scripts/generate-secrets.sh}
       # Dev only: also log verification links / reset tokens so the smoke test can read them
       MAIL_LOG_CONTENT: ${MAIL_LOG_CONTENT:-true}
     depends_on:

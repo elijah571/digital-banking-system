@@ -1,6 +1,10 @@
 package org.elibanking.common.security;
 
+import org.elibanking.common.testsupport.TestServiceKeys;
+
 import java.nio.charset.StandardCharsets;
+import java.security.interfaces.ECPrivateKey;
+import java.security.interfaces.ECPublicKey;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -20,7 +24,6 @@ public final class SecretRules {
     /** Keys that we make ourselves. Each must be long and random, and no two may be the same. */
     private static final Map<String, String> OWN_KEYS = ordered(
             "auth.jwt-secret", "JWT_SECRET",
-            "internal-auth.jwt-secret", "INTERNAL_JWT_SECRET",
             "otp.hmac-key", "OTP_HMAC_KEY",
             "pin.pepper", "PIN_PEPPER",
             "pin.otp-hmac-key", "PIN_OTP_HMAC_KEY");
@@ -69,6 +72,7 @@ public final class SecretRules {
                 }
             }
         });
+        problems.addAll(serviceKeyProblems(settings, production));
         PROVIDER_SECRETS.forEach((property, name) -> {
             String value = settings.apply(property);
             if (value != null && !value.isBlank() && isPlaceholder(value)) {
@@ -79,6 +83,43 @@ public final class SecretRules {
         if (production && database != null
                 && (database.isBlank() || database.equalsIgnoreCase("root") || isPlaceholder(database))) {
             problems.add("MYSQL_PASSWORD is empty, a default or a placeholder");
+        }
+        return problems;
+    }
+
+    /** The key pair of this service, and the public keys of the services that call it ({@link ServiceKeys}). */
+    private static List<String> serviceKeyProblems(UnaryOperator<String> settings, boolean production) {
+        List<String> problems = new ArrayList<>();
+        String privateKey = settings.apply("internal-auth.private-key");
+        String publicKeys = settings.apply("internal-auth.public-keys");
+        ECPrivateKey mine = null;
+        Map<String, ECPublicKey> callers = Map.of();
+        if (privateKey != null) {
+            try {
+                mine = ServiceKeys.privateKey(privateKey);
+            } catch (IllegalArgumentException e) {
+                problems.add(e.getMessage());
+            }
+        }
+        if (publicKeys != null) {
+            try {
+                callers = ServiceKeys.publicKeys(publicKeys);
+            } catch (IllegalArgumentException e) {
+                problems.add(e.getMessage());
+            }
+        }
+        String subject = settings.apply("internal-auth.subject");
+        ECPublicKey myPublicKey = subject == null ? null : callers.get(subject);
+        if (mine != null && myPublicKey != null && !ServiceKeys.belongTogether(mine, myPublicKey)) {
+            problems.add("INTERNAL_PRIVATE_KEY does not match the public key of " + subject);
+        }
+        if (production) {
+            if (privateKey != null && TestServiceKeys.isTestKey(privateKey)) {
+                problems.add("INTERNAL_PRIVATE_KEY is a public test key");
+            }
+            if (publicKeys != null && TestServiceKeys.isTestKey(publicKeys)) {
+                problems.add("INTERNAL_PUBLIC_KEYS has a public test key");
+            }
         }
         return problems;
     }

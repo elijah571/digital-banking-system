@@ -1,5 +1,6 @@
 package org.elibanking.frauddetectionservice.service;
 
+import org.elibanking.common.testsupport.TestServiceKeys;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
@@ -41,7 +42,8 @@ import static org.mockito.Mockito.when;
 
 /** A fraud check is never lost, and repeating it never changes the answer. Real Kafka and Redis; account-service is mocked. */
 @SpringBootTest(properties = {
-        "internal-auth.jwt-secret=fraud-detection-service-test-secret-0123456789",
+        "internal-auth.private-key=" + TestServiceKeys.FRAUD,
+        "internal-auth.public-keys=" + TestServiceKeys.PUBLIC_KEYS,
         "kafka.retry.initial-interval-ms=50", "kafka.retry.max-interval-ms=100", "kafka.retry.max-elapsed-ms=1000"})
 @Import(TestcontainersConfiguration.class)
 class FraudEventRetryTest {

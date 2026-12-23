@@ -1,6 +1,8 @@
 package org.elibanking.accountservice.security;
 
 import org.elibanking.common.security.AdminJwtAuthenticationConverter;
+import org.elibanking.common.security.ServiceTokenDecoder;
+import org.elibanking.common.security.ServiceTokens;
 
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Value;
@@ -11,10 +13,7 @@ import org.springframework.security.authentication.AuthenticationManagerResolver
 import org.springframework.security.authentication.ProviderManager;
 import org.springframework.security.core.authority.mapping.GrantedAuthoritiesMapper;
 import org.springframework.security.oauth2.core.OAuth2TokenValidator;
-import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
 import org.springframework.security.oauth2.jwt.Jwt;
-import org.springframework.security.oauth2.jwt.JwtClaimNames;
-import org.springframework.security.oauth2.jwt.JwtClaimValidator;
 import org.springframework.security.oauth2.jwt.JwtValidators;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
@@ -26,17 +25,16 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtIss
 
 import javax.crypto.spec.SecretKeySpec;
 import java.nio.charset.StandardCharsets;
-import java.util.List;
 import java.util.Map;
 
 /**
  * Two kinds of bearer token, told apart by the issuer (wallet-plan 3.7):
  * <ul>
  *   <li>user tokens from auth-service: HS256 with JWT_SECRET, {@code iss=elibanking-auth}, role from the {@code role} claim;</li>
- *   <li>service tokens: HS256 with INTERNAL_JWT_SECRET, {@code iss=elibanking-internal}, {@code role=SERVICE}, and
+ *   <li>service tokens: ES256 with the private key of the calling service, {@code iss=elibanking-internal}, {@code role=SERVICE}, and
  *       {@code aud} containing this service.</li>
  * </ul>
- * A token of one kind never validates as the other, because the secrets differ and the issuer and role are checked.
+ * A token of one kind never validates as the other, because the keys differ and the issuer and role are checked.
  */
 @Configuration
 class TokenConfig {
@@ -45,8 +43,7 @@ class TokenConfig {
     AuthenticationManagerResolver<HttpServletRequest> bearerTokens(
             @Value("${auth.jwt-secret:}") String userSecret,
             @Value("${auth.jwt-issuer}") String userIssuer,
-            @Value("${internal-auth.jwt-secret:}") String serviceSecret,
-            @Value("${internal-auth.jwt-issuer}") String serviceIssuer,
+            @Value("${internal-auth.public-keys:}") String servicePublicKeys,
             @Value("${internal-auth.audience}") String audience) {
         var authorities = new AdminJwtAuthenticationConverter();
 
@@ -55,12 +52,12 @@ class TokenConfig {
         user.setJwtAuthenticationConverter(authorities);
 
         JwtAuthenticationProvider service = new JwtAuthenticationProvider(
-                hs256(serviceSecret, "INTERNAL_JWT_SECRET", serviceValidator(serviceIssuer, audience)));
+                ServiceTokenDecoder.create(servicePublicKeys, audience));
         service.setJwtAuthenticationConverter(authorities);
 
         Map<String, AuthenticationManager> managers = Map.of(
                 userIssuer, new ProviderManager(user),
-                serviceIssuer, new ProviderManager(service));
+                ServiceTokens.ISSUER, new ProviderManager(service));
         AuthenticationManagerResolver<String> byIssuer = issuer -> {
             AuthenticationManager manager = managers.get(issuer);
             if (manager == null) {
@@ -83,16 +80,4 @@ class TokenConfig {
         decoder.setJwtValidator(validator);
         return decoder;
     }
-
-    static OAuth2TokenValidator<Jwt> serviceValidator(String issuer, String audience) {
-        return new DelegatingOAuth2TokenValidator<>(
-                JwtValidators.createDefaultWithIssuer(issuer),
-                new JwtClaimValidator<List<String>>(JwtClaimNames.AUD,
-                        aud -> aud != null && aud.contains(audience)),
-                new JwtClaimValidator<String>("role", "SERVICE"::equals),
-                // The subject is the audit actor (wallet-plan 3.9); account_audit_log.actor is VARCHAR(100).
-                new JwtClaimValidator<String>(JwtClaimNames.SUB,
-                        sub -> sub != null && !sub.isBlank() && sub.length() <= 100));
-    }
-
 }

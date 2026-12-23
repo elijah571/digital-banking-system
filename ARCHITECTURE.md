@@ -359,7 +359,7 @@ Recovery is built in rather than done by hand:
 | ---------------- | -------------------------------------------------------------------------- |
 | Authentication   | Short-lived JWT access tokens with single-use, rotating refresh tokens     |
 | Authorization    | JWT and role checks at gateway/service boundaries; ownership re-checked in the responsible service |
-| Internal APIs    | Short-lived signed service tokens carrying caller, audience, allow-list    |
+| Internal APIs    | Short-lived service tokens, signed with a key pair per calling service, with audience and allow-list |
 | Transport        | TLS at the public edge; service and infra ports stay private in prod       |
 | Secrets          | Environment variables from a secrets manager, never in git                 |
 | Input            | Validation at the edge, parameterized queries only                         |

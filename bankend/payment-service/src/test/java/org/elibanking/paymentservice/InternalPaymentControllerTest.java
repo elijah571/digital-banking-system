@@ -1,5 +1,6 @@
 package org.elibanking.paymentservice;
 
+import org.elibanking.common.testsupport.TestServiceKeys;
 import org.elibanking.paymentservice.security.UserTokens;
 import org.elibanking.paymentservice.stripe.StripeIntents;
 import org.junit.jupiter.api.Test;
@@ -24,7 +25,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * The internal intent endpoint (wallet-plan 3.5, G1): wallet-service only, NGN only, and the amount is converted to kobo exactly.
  * Stripe is a mock, so no network call is made.
  */
-@SpringBootTest(properties = {"auth.jwt-secret=" + UserTokens.SECRET, "internal-auth.jwt-secret=" + TestTokens.SERVICE_SECRET})
+@SpringBootTest(properties = {"auth.jwt-secret=" + UserTokens.SECRET, "internal-auth.private-key=" + TestServiceKeys.PAYMENT,
+        "internal-auth.public-keys=" + TestServiceKeys.PUBLIC_KEYS})
 @AutoConfigureMockMvc
 @Import(TestcontainersConfiguration.class)
 class InternalPaymentControllerTest {

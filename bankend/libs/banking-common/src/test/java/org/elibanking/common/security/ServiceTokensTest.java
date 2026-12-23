@@ -1,11 +1,11 @@
 package org.elibanking.common.security;
 
-import com.nimbusds.jose.crypto.MACVerifier;
+import com.nimbusds.jose.crypto.ECDSAVerifier;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
+import org.elibanking.common.testsupport.TestServiceKeys;
 import org.junit.jupiter.api.Test;
 
-import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -20,15 +20,14 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ServiceTokensTest {
 
-    private static final String SECRET = "banking-common-test-secret-0123456789";
     private static final Instant START = Instant.parse("2026-11-04T10:00:00Z");
 
     @Test
     void theTokenNamesTheCallerAndTheCalleeAndLastsFiveMinutes() throws Exception {
-        ServiceTokens tokens = new ServiceTokens(SECRET, "transaction-service", "account-service", new Ticking(START));
+        ServiceTokens tokens = new ServiceTokens(TestServiceKeys.TRANSACTION, "transaction-service", "account-service", new Ticking(START));
 
         SignedJWT jwt = SignedJWT.parse(tokens.token());
-        assertTrue(jwt.verify(new MACVerifier(SECRET.getBytes(StandardCharsets.UTF_8))), "signed with the shared secret");
+        assertTrue(jwt.verify(new ECDSAVerifier(ServiceKeys.publicKeys(TestServiceKeys.PUBLIC_KEYS).get("transaction-service"))), "signed with its own key");
         JWTClaimsSet claims = jwt.getJWTClaimsSet();
         assertEquals(ServiceTokens.ISSUER, claims.getIssuer());
         assertEquals("transaction-service", claims.getSubject(), "the subject is the calling service");
@@ -41,7 +40,7 @@ class ServiceTokensTest {
     @Test
     void theSameTokenIsReusedUntilItIsNearlyExpiredThenRenewed() {
         Ticking clock = new Ticking(START);
-        ServiceTokens tokens = new ServiceTokens(SECRET, "payment-service", "account-service", clock);
+        ServiceTokens tokens = new ServiceTokens(TestServiceKeys.PAYMENT, "payment-service", "account-service", clock);
 
         String first = tokens.token();
         clock.at(START.plus(Duration.ofMinutes(1)));
@@ -52,17 +51,17 @@ class ServiceTokensTest {
     }
 
     @Test
-    void aTokenIsNotMintedWithoutAUsableSecretNameOrAudience() {
+    void aTokenIsNotMintedWithoutAUsableKeyNameOrAudience() {
         assertThrows(IllegalArgumentException.class,
-                () -> new ServiceTokens("too-short", "transaction-service", "account-service"), "secret under 32 bytes");
+                () -> new ServiceTokens("not-a-key", "transaction-service", "account-service"), "not a key");
         assertThrows(IllegalArgumentException.class,
-                () -> new ServiceTokens(null, "transaction-service", "account-service"), "no secret");
+                () -> new ServiceTokens(null, "transaction-service", "account-service"), "no key");
         assertThrows(IllegalArgumentException.class,
-                () -> new ServiceTokens(SECRET, " ", "account-service"), "blank subject");
+                () -> new ServiceTokens(TestServiceKeys.TRANSACTION, " ", "account-service"), "blank subject");
         assertThrows(IllegalArgumentException.class,
-                () -> new ServiceTokens(SECRET, "x".repeat(101), "account-service"), "subject over 100 characters");
+                () -> new ServiceTokens(TestServiceKeys.TRANSACTION, "x".repeat(101), "account-service"), "subject over 100 characters");
         assertThrows(IllegalArgumentException.class,
-                () -> new ServiceTokens(SECRET, "transaction-service", ""), "blank audience");
+                () -> new ServiceTokens(TestServiceKeys.TRANSACTION, "transaction-service", ""), "blank audience");
     }
 
     /** A clock the test can move forward without sleeping. */

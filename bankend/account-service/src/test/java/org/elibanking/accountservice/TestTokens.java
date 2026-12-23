@@ -1,7 +1,10 @@
 package org.elibanking.accountservice;
 
+import org.elibanking.common.security.ServiceKeys;
+import org.elibanking.common.testsupport.TestServiceKeys;
 import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.JWSHeader;
+import com.nimbusds.jose.crypto.ECDSASigner;
 import com.nimbusds.jose.crypto.MACSigner;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
@@ -15,9 +18,9 @@ import java.util.List;
 /** Mints tokens the way auth-service and the calling services do, for tests only. */
 public final class TestTokens {
 
-    /** Test values for the two secrets. Both are at least 32 bytes, as the application requires. */
+    /** Test values. Both are at least 32 bytes, as the application requires. WRONG_SECRET is one that no service knows. */
     public static final String USER_SECRET = "user-secret-for-tests-0123456789abcdef";
-    public static final String SERVICE_SECRET = "service-secret-for-tests-0123456789abcdef";
+    public static final String WRONG_SECRET = "wrong-secret-for-tests-0123456789abcdef";
 
     public static final String USER_ISSUER = "elibanking-auth";
     public static final String SERVICE_ISSUER = "elibanking-internal";
@@ -44,22 +47,39 @@ public final class TestTokens {
     }
 
     public static String serviceTokenFor(String audience) {
-        return sign(SERVICE_SECRET, SERVICE_ISSUER, audience, "transaction-service", "SERVICE", Duration.ofMinutes(5));
+        return signAsService(audience, "transaction-service");
     }
 
     /** A valid service token whose subject is the named service (for the allow-list tests). */
     public static String serviceTokenAs(String subject) {
-        return sign(SERVICE_SECRET, SERVICE_ISSUER, AUDIENCE, subject, "SERVICE", Duration.ofMinutes(5));
+        return signAsService(AUDIENCE, subject);
     }
 
     /** A valid service token with no subject: it has no actor, so account-service must refuse it. */
     public static String serviceTokenWithoutSubject() {
-        return sign(SERVICE_SECRET, SERVICE_ISSUER, AUDIENCE, null, "SERVICE", Duration.ofMinutes(5));
+        return signAsService(AUDIENCE, null);
     }
 
-    /** A user-issuer token signed with the service secret: the signature does not match the user decoder. */
+    /** A user-issuer token signed with a wrong secret: the signature does not match the user decoder. */
     public static String userTokenWithTheWrongSecret(String userId) {
-        return sign(SERVICE_SECRET, USER_ISSUER, null, userId, "ADMIN", Duration.ofMinutes(10));
+        return sign(WRONG_SECRET, USER_ISSUER, null, userId, "ADMIN", Duration.ofMinutes(10));
+    }
+
+    /** Signs with the private key of the service in {@code subject}, the way that service does. */
+    private static String signAsService(String audience, String subject) {
+        Instant now = Instant.now();
+        JWTClaimsSet claims = new JWTClaimsSet.Builder()
+                .issuer(SERVICE_ISSUER).subject(subject).audience(audience)
+                .issueTime(Date.from(now.minus(Duration.ofMinutes(1))))
+                .expirationTime(Date.from(now.plus(Duration.ofMinutes(5))))
+                .claim("role", "SERVICE").build();
+        try {
+            SignedJWT jwt = new SignedJWT(new JWSHeader(JWSAlgorithm.ES256), claims);
+            jwt.sign(new ECDSASigner(ServiceKeys.privateKey(TestServiceKeys.of(subject))));
+            return jwt.serialize();
+        } catch (Exception e) {
+            throw new IllegalStateException("could not sign a test service token", e);
+        }
     }
 
     private static String sign(String secret, String issuer, String audience, String subject, String role,

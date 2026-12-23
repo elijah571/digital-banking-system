@@ -1,5 +1,6 @@
 package org.elibanking.authservice;
 
+import org.elibanking.common.testsupport.TestServiceKeys;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
@@ -39,7 +40,7 @@ import static org.springframework.http.MediaType.APPLICATION_JSON;
  * Real MySQL and Redis. The tests use fresh user ids, because the limit is per user.
  */
 @SpringBootTest(properties = {"auth.jwt-secret=" + TestTokens.USER_SECRET,
-        "internal-auth.jwt-secret=" + TestTokens.SERVICE_SECRET})
+        "internal-auth.public-keys=" + TestServiceKeys.PUBLIC_KEYS})
 @AutoConfigureMockMvc
 @Import(TestcontainersConfiguration.class)
 class InternalAuthTest {
