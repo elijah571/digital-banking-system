@@ -7,6 +7,7 @@ import { Button } from '../../components/buttons/Button';
 import { Field } from '../../components/common/Field';
 import { money } from '../../data';
 import { isValidAmount } from '../../utils/money';
+import { BANK_PAYOUT_MIN } from '../../utils/limits';
 
 export function WithdrawPage({
   accounts = [],
@@ -147,14 +148,14 @@ export function WithdrawPage({
             <Field
               label="Amount (NGN)"
               type="number"
-              min="100"
+              min={BANK_PAYOUT_MIN}
               step="100"
               placeholder="0.00"
               value={withdrawal.amount}
               onChange={(e) => setWithdrawal((old) => ({ ...old, amount: e.target.value }))}
               disabled={isLoading}
               required
-              hint="Minimum withdrawal amount: ₦100.00"
+              hint={`Minimum withdrawal amount: ${money(BANK_PAYOUT_MIN)}`}
             />
 
             {error && (

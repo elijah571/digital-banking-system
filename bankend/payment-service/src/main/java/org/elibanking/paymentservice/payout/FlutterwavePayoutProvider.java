@@ -93,6 +93,7 @@ public class FlutterwavePayoutProvider implements PayoutProvider {
                     .body(body).retrieve().body(JsonNode.class));
         } catch (HttpClientErrorException rejected) {
             if (isDefinitiveRejection(rejected)) {
+                ProviderRefusal.log(getProviderName(), reference, rejected);
                 return new SendResult(reference, SendStatus.FAILED);
             }
             throw rejected;

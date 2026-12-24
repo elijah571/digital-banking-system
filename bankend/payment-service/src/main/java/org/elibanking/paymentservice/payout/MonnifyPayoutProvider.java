@@ -102,6 +102,7 @@ public final class MonnifyPayoutProvider implements PayoutProvider {
         } catch (HttpStatusCodeException rejected) {
             int statusCode = rejected.getStatusCode().value();
             if (statusCode >= 400 && statusCode < 500 && statusCode != 409 && statusCode != 429) {
+                ProviderRefusal.log(getProviderName(), reference, rejected);
                 return new SendResult(reference, SendStatus.FAILED);
             }
             throw rejected;
