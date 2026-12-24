@@ -1,0 +1,94 @@
+import React, { useState } from 'react';
+import { Wallet } from 'lucide-react';
+import { PageHeader } from '../../components/layout/PageHeader';
+import { Button } from '../../components/buttons/Button';
+import { ListPanel } from '../../components/common/ListPanel';
+import { ListFilters } from '../../components/common/ListFilters';
+import { Modal } from '../../components/modals/Modal';
+import { StatusBadge } from '../../components/feedback/StatusBadge';
+import { useAllAccountsQuery, useBlockAccountMutation } from '../../store/api';
+import { money } from '../../data';
+import { hasPermission } from '../../utils/permissions';
+import { localTime } from '../../utils/time';
+
+const STATUSES = [['', 'All'], ['ACTIVE', 'Active'], ['BLOCKED', 'Blocked'], ['CLOSED', 'Closed']];
+const TONES = { ACTIVE: 'green', BLOCKED: 'red', CLOSED: 'slate' };
+
+export function AccountsAdminPage({ currentUser, showToast }) {
+  const [text, setText] = useState('');
+  const [status, setStatus] = useState('');
+  const [blocking, setBlocking] = useState(null);
+  const [error, setError] = useState('');
+  const query = useAllAccountsQuery(undefined, { skip: !hasPermission(currentUser, 'accounts.read'), refetchOnMountOrArgChange: true });
+  const [block, blockState] = useBlockAccountMutation();
+  const mayBlock = hasPermission(currentUser, 'accounts.freeze');
+
+  const wanted = text.trim().toLowerCase();
+  const rows = (query.data || []).filter((row) => (!status || row.status === status)
+    && `${row.accountNumber} ${row.accountHolderName} ${row.email} ${row.phone}`.toLowerCase().includes(wanted));
+
+  const confirm = async () => {
+    setError('');
+    try {
+      await block(blocking.accountNumber).unwrap();
+      showToast?.(`Account ending ${blocking.accountNumber.slice(-4)} is blocked.`, 'success');
+      setBlocking(null);
+    } catch (failure) {
+      setError(failure?.data?.detail || 'The account could not be blocked. Refresh and try again.');
+    }
+  };
+
+  return (
+    <div className="fade-in">
+      <PageHeader title="Accounts" description="The newest 200 accounts in the bank, with their balance and status." />
+      <ListFilters text={text} onText={setText} placeholder="Name, email, phone or account number" options={STATUSES} value={status} onChange={setStatus} />
+      <ListPanel title={`${rows.length} account${rows.length === 1 ? '' : 's'}`} icon={Wallet} query={query} rows={rows} empty="No account matches">
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[820px] text-left text-xs">
+            <thead>
+              <tr className="border-b border-slate-100 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                <th className="px-5 py-3">Owner</th><th className="px-4 py-3">Account</th><th className="px-4 py-3">Balance</th>
+                <th className="px-4 py-3">Daily limit</th><th className="px-4 py-3">Opened</th><th className="px-4 py-3">Status</th>
+                {mayBlock && <th className="px-5 py-3 text-right">Action</th>}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row) => (
+                <tr key={row.id} className="border-b border-slate-50 last:border-0">
+                  <td className="px-5 py-3.5"><p className="font-semibold text-ink">{row.accountHolderName}</p><p className="mt-0.5 text-slate-500">{row.email}</p></td>
+                  <td className="px-4 py-3.5"><p className="font-mono text-ink">{row.accountNumber}</p><p className="mt-0.5 text-slate-500">{row.accountType} · {row.accountTier}</p></td>
+                  <td className="whitespace-nowrap px-4 py-3.5 font-semibold text-ink">{money(row.balance)}</td>
+                  <td className="whitespace-nowrap px-4 py-3.5 text-slate-600">{row.dailyTransactionLimit ? money(row.dailyTransactionLimit) : '—'}</td>
+                  <td className="px-4 py-3.5 text-slate-600">{localTime(row.createdAt)}</td>
+                  <td className="px-4 py-3.5"><StatusBadge tone={TONES[row.status]}>{row.status}</StatusBadge></td>
+                  {mayBlock && (
+                    <td className="px-5 py-3.5 text-right">
+                      {row.status === 'ACTIVE' && (
+                        <button type="button" className="min-h-8 font-semibold text-rose-700 hover:text-rose-800"
+                          onClick={() => { setError(''); setBlocking(row); }}>Block</button>
+                      )}
+                    </td>
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </ListPanel>
+
+      {blocking && (
+        <Modal title="Block this account?" subtitle={`${blocking.accountHolderName} · ${blocking.accountNumber}`}
+          onClose={blockState.isLoading ? undefined : () => setBlocking(null)} showClose={!blockState.isLoading}>
+          <p className="text-xs leading-5 text-slate-600">The customer cannot move money until the account is active again. This app has no unblock button yet.</p>
+          {error && <p role="alert" className="mt-3 rounded-xl bg-rose-50 p-3 text-xs text-rose-700">{error}</p>}
+          <div className="mt-5 flex gap-2">
+            <Button variant="secondary" className="flex-1" disabled={blockState.isLoading} onClick={() => setBlocking(null)}>Cancel</Button>
+            <Button variant="danger" className="flex-1" isLoading={blockState.isLoading} loadingText="Blocking…" onClick={confirm}>Block account</Button>
+          </div>
+        </Modal>
+      )}
+    </div>
+  );
+}
+
+export default AccountsAdminPage;

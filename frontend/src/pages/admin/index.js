@@ -6,3 +6,7 @@ export * from './CustomersPage';
 export * from './ReconciliationPage';
 export * from './KycReviewsPage';
 export * from './ApprovalsPage';
+export * from './StaffHomePage';
+export * from './AccountsAdminPage';
+export * from './TransactionsAdminPage';
+export * from './StaffPage';

@@ -69,6 +69,18 @@ class IdentityVerificationServiceTest {
     }
 
     @Test
+    void anAuditorSeesTheReviewsButCannotDecide() {
+        Caller auditor = new Caller("auditor-1", "auditor@example.test", "ROLE_AUDITOR",
+                org.elibanking.common.security.AdminRbac.permissionsFor("ROLE_AUDITOR"));
+
+        org.junit.jupiter.api.Assertions.assertDoesNotThrow(() -> verificationService.pendingReviews(auditor));
+        org.junit.jupiter.api.Assertions.assertThrows(org.elibanking.accountservice.exception.AccountOperationException.class,
+                () -> verificationService.review(auditor, caller.userId(), "IDENTITY", true, null));
+        org.junit.jupiter.api.Assertions.assertThrows(org.elibanking.accountservice.exception.AccountOperationException.class,
+                () -> verificationService.pendingReviews(caller));
+    }
+
+    @Test
     void aReviewOfAnUnknownCustomerIsNotFound() {
         Caller admin = new Caller("admin-1", "admin@example.test", "ADMIN");
         org.junit.jupiter.api.Assertions.assertThrows(org.elibanking.accountservice.exception.AccountNotFoundException.class,

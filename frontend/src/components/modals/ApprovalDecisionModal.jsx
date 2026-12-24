@@ -6,7 +6,7 @@ import { Field } from '../common/Field';
 /** Shows the full request again before a decision, so nobody approves with one wrong click. */
 export function ApprovalDecisionModal({ decision, facts = [], onClose, onConfirm, isLoading = false, error = '' }) {
   const [reason, setReason] = useState('');
-  const { type, title, effect, needsReason, own } = decision;
+  const { type, title, effect, needsReason, own, confirmLabel } = decision;
   const approving = type === 'approve';
 
   const handleSubmit = (event) => {
@@ -60,7 +60,7 @@ export function ApprovalDecisionModal({ decision, facts = [], onClose, onConfirm
             isLoading={isLoading}
             loadingText="Saving…"
           >
-            {approving ? 'Approve' : own ? 'Take back' : 'Reject'}
+            {confirmLabel || (approving ? 'Approve' : own ? 'Take back' : 'Reject')}
           </Button>
         </div>
       </form>

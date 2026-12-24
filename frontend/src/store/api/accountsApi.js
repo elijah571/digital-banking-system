@@ -61,6 +61,8 @@ export const accountsApi = baseApi.injectEndpoints({
       query: (number) => ({
         url: `/api/v1/accounts/${encodeURIComponent(number)}/block`,
         method: 'PUT',
+        // The backend answers a success with a sentence, and an error with JSON.
+        responseHandler: (response) => (response.ok ? response.text() : response.json()),
       }),
       invalidatesTags: ['Account'],
     }),
