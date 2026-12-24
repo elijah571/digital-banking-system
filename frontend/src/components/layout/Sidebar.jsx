@@ -18,12 +18,14 @@ import {
   Send,
   Settings,
   ShieldAlert,
+  UserCog,
   Users,
   Wallet,
   X,
 } from 'lucide-react';
 import { BrandMark } from './BrandMark';
 import { hasPermission, isSuperAdmin } from '../../utils/permissions';
+import { homeView, staffRole, STAFF_HOMES } from '../../utils/staffHomes';
 
 const customerLinks = [
   { label: 'Overview', view: 'overview', icon: Grid2X2 },
@@ -39,13 +41,15 @@ const customerLinks = [
 ];
 
 const adminLinks = [
-  { label: 'Dashboard', view: 'ops-dashboard', icon: Grid2X2 },
   { label: 'Approvals', view: 'approvals', icon: CheckCheck, superAdminOnly: true },
   { label: 'KYC review', view: 'kyc-reviews', icon: FileCheck2, permission: 'kyc.read' },
   { label: 'Payout queue', view: 'payouts', icon: FileClock, badge: 'Queue', permission: 'payouts.read' },
   { label: 'Risk alerts', view: 'risk-alerts', icon: ShieldAlert, permission: 'risk.alerts.read' },
   { label: 'Audit log', view: 'audit-log', icon: FileCheck2, permission: 'audit.logs.read' },
   { label: 'Customers', view: 'customers', icon: Users, permission: 'customers.read' },
+  { label: 'Accounts', view: 'admin-accounts', icon: Wallet, permission: 'accounts.read' },
+  { label: 'Transactions', view: 'admin-transactions', icon: ReceiptText, permission: 'transactions.read' },
+  { label: 'Staff', view: 'staff', icon: UserCog, permission: 'admin.users.read' },
   { label: 'Reconciliation', view: 'reconciliation', icon: Activity, permission: 'reconciliation.read' },
 ];
 
@@ -62,9 +66,12 @@ export function Sidebar({
   onLogout,
 }) {
   const links = adminMode
-    ? adminLinks.filter((link) =>
-        link.superAdminOnly ? isSuperAdmin(currentUser) : !link.permission || hasPermission(currentUser, link.permission)
-      )
+    ? [
+        { label: STAFF_HOMES[staffRole(currentUser)]?.title || 'Dashboard', view: homeView(currentUser), icon: Grid2X2 },
+        ...adminLinks.filter((link) =>
+          link.superAdminOnly ? isSuperAdmin(currentUser) : !link.permission || hasPermission(currentUser, link.permission)
+        ),
+      ]
     : customerLinks;
 
   const navigate = (nextView) => {
@@ -108,7 +115,7 @@ export function Sidebar({
           <button
             onClick={() => {
               setAdminMode(!adminMode);
-              navigate(adminMode ? 'overview' : 'ops-dashboard');
+              navigate(adminMode ? 'overview' : homeView(currentUser));
             }}
             className="mt-6 flex min-h-10 w-full items-center justify-center gap-2 rounded-xl bg-brand px-3 text-[13px] font-semibold text-ink transition hover:bg-gold-600"
           >
@@ -158,6 +165,27 @@ export function Sidebar({
             );
           })}
         </nav>
+
+        {adminMode && isSuperAdmin(currentUser) && (
+          <>
+            <div className="mb-2 mt-6 px-3 text-[10px] font-bold uppercase tracking-[0.18em] text-slate-500">Team pages</div>
+            <nav className="space-y-1" aria-label="Team pages">
+              {Object.entries(STAFF_HOMES).filter(([role]) => role !== 'ROLE_SUPER_ADMIN').map(([role, home]) => (
+                <button
+                  key={role}
+                  onClick={() => navigate(home.view)}
+                  className={`flex w-full items-center rounded-xl border-l-2 px-3 py-2 text-left text-[13px] font-medium transition ${
+                    view === home.view
+                      ? 'border-brand bg-white/10 text-white'
+                      : 'border-transparent text-slate-400 hover:bg-white/[0.06] hover:text-white'
+                  }`}
+                >
+                  {home.title}
+                </button>
+              ))}
+            </nav>
+          </>
+        )}
 
         {!adminMode && (
           <>

@@ -36,9 +36,14 @@ import {
   ReconciliationPage,
   KycReviewsPage,
   ApprovalsPage,
+  StaffHomePage,
+  AccountsAdminPage,
+  TransactionsAdminPage,
+  StaffPage,
   AuthPage,
 } from './pages';
 import {
+  baseApi,
   refreshSession,
   useAccountStatementQuery,
   useAdminAuditQuery,
@@ -66,7 +71,8 @@ import {
   useVerificationStatusQuery,
   useVerifyTransferMutation,
 } from './store/api';
-import { hasPermission, isStaffUser } from './utils/permissions';
+import { hasPermission, isStaffUser, isSuperAdmin } from './utils/permissions';
+import { homeView, roleOfHome, STAFF_HOMES, staffRole } from './utils/staffHomes';
 import { setAccessToken, clearAuth } from './store/slices/authSlice';
 import { exceedsBalance, isValidAmount, toAmountString } from './utils/money';
 
@@ -80,7 +86,13 @@ const ADMIN_VIEWS = new Set([
   'reconciliation',
   'kyc-reviews',
   'approvals',
+  'admin-accounts',
+  'admin-transactions',
+  'staff',
+  ...Object.values(STAFF_HOMES).map((home) => home.view),
 ]);
+
+const AUTH_VIEWS = new Set(['login', 'register', 'forgot-password', 'reset-password', 'verify-email']);
 
 const viewTitles = {
   overview: 'Overview',
@@ -108,19 +120,31 @@ const viewTitles = {
   reconciliation: 'Reconciliation',
   'kyc-reviews': 'KYC review',
   approvals: 'Approvals',
+  'admin-accounts': 'Accounts',
+  'admin-transactions': 'Transactions',
+  staff: 'Staff',
+  ...Object.fromEntries(Object.values(STAFF_HOMES).map((home) => [home.view, home.title])),
 };
 
+// A new session gets a new Session component. So everything the last person loaded or typed is gone, and the next person on the
+// same computer never sees it.
 function App() {
+  const [session, setSession] = useState(0);
+  return <Session key={session} restore={session === 0} onEnd={() => setSession((number) => number + 1)} />;
+}
+
+// `restore` is true only when the page loads: then an earlier sign-in may still be valid.
+function Session({ restore, onEnd }) {
   const dispatch = useDispatch();
   // Access token + auth lifecycle live in memory (Redux), never localStorage.
   const accessToken = useSelector((state) => state.auth.accessToken);
   const authStatus = useSelector((state) => state.auth.status);
   const [authInitializing, setAuthInitializing] = useState(
-    typeof window === 'undefined' || window.location.pathname !== '/reset-password'
+    restore && (typeof window === 'undefined' || window.location.pathname !== '/reset-password')
   );
 
   const [view, setView] = useState(() =>
-    typeof window !== 'undefined' && window.location.pathname === '/reset-password'
+    restore && typeof window !== 'undefined' && window.location.pathname === '/reset-password'
       ? 'reset-password'
       : 'login'
   );
@@ -131,6 +155,8 @@ function App() {
   const [beneficiaries, setBeneficiaries] = useState([]);
   const [notifications, setNotifications] = useState([]);
   const [adminMode, setAdminMode] = useState(false);
+  // True from a sign-in or a reload until we know who the user is, and so which page is theirs.
+  const [landing, setLanding] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [toast, setToast] = useState(null);
 
@@ -302,7 +328,7 @@ function App() {
   // HttpOnly refresh_token cookie. No localStorage involved. On the
   // reset-password route we skip this entirely.
   useEffect(() => {
-    if (typeof window !== 'undefined' && window.location.pathname === '/reset-password') {
+    if (!restore || (typeof window !== 'undefined' && window.location.pathname === '/reset-password')) {
       return;
     }
     let cancelled = false;
@@ -313,6 +339,7 @@ function App() {
         if (accessToken) {
           dispatch(setAccessToken(accessToken));
           setView('overview');
+          setLanding(true);
         } else {
           dispatch(clearAuth());
         }
@@ -323,15 +350,32 @@ function App() {
     return () => {
       cancelled = true;
     };
-  }, [dispatch]);
+  }, [dispatch, restore]);
 
   useEffect(() => {
     if (currentUserFailed) {
       // Session is no longer valid — clear in-memory auth and route to login.
       dispatch(clearAuth());
-      setView('login');
+      dispatch(baseApi.util.resetApiState());
+      onEnd();
     }
-  }, [currentUserFailed, dispatch]);
+  }, [currentUserFailed, dispatch, onEnd]);
+
+  // The login ended by itself, for example because it could not be renewed. Do not leave the old page on the screen.
+  useEffect(() => {
+    if (authStatus === 'unauthenticated' && !authInitializing && !AUTH_VIEWS.has(view)) {
+      dispatch(baseApi.util.resetApiState());
+      onEnd();
+    }
+  }, [authStatus, authInitializing, view, dispatch, onEnd]);
+
+  // Staff start on their own page, customers on the overview. The role comes from the backend.
+  useEffect(() => {
+    if (!landing || !currentUser) return;
+    setAdminMode(isAdmin);
+    setView(homeView(currentUser));
+    setLanding(false);
+  }, [landing, currentUser, isAdmin]);
 
   useEffect(() => {
     if (!isAdmin && adminMode) {
@@ -379,10 +423,8 @@ function App() {
       // Local sign-out proceeds regardless
     }
     dispatch(clearAuth());
-    setAdminMode(false);
-    setAccounts([]);
-    setTransactions([]);
-    moveTo('login');
+    dispatch(baseApi.util.resetApiState());
+    onEnd();
   };
 
   const addBeneficiary = (beneficiary) => {
@@ -740,7 +782,7 @@ function App() {
     }
   };
 
-  const isAuthView = ['login', 'register', 'forgot-password', 'reset-password', 'verify-email'].includes(view);
+  const isAuthView = AUTH_VIEWS.has(view);
 
   // While the silent refresh is in flight we don't yet know if there's a session.
   // Show a loading screen (unless we're already on a public auth view) so we
@@ -763,9 +805,20 @@ function App() {
       <AuthPage
         view={view}
         setView={setView}
-        onSignIn={() => moveTo('overview')}
+        onSignIn={() => {
+          setLanding(true);
+          moveTo('overview');
+        }}
         showToast={notify}
       />
+    );
+  }
+
+  if (landing) {
+    return (
+      <div className="grid min-h-screen place-items-center bg-canvas" role="status">
+        <p className="text-xs font-semibold uppercase tracking-[0.15em] text-slate-500">Opening your page…</p>
+      </div>
     );
   }
 
@@ -796,6 +849,12 @@ function App() {
 
   // Active Screen Rendering
   const screen = (() => {
+    const homeRole = roleOfHome(view);
+    if (homeRole && homeRole !== 'ROLE_SUPER_ADMIN') {
+      // A super admin may open every team page. Others see their own.
+      const role = isSuperAdmin(currentUser) ? homeRole : staffRole(currentUser);
+      return <StaffHomePage key={role} role={role} currentUser={currentUser} setView={moveTo} />;
+    }
     switch (view) {
       case 'accounts':
         return (
@@ -1010,6 +1069,12 @@ function App() {
         return <KycReviewsPage showToast={notify} currentUser={currentUser} />;
       case 'approvals':
         return <ApprovalsPage showToast={notify} currentUser={currentUser} />;
+      case 'admin-accounts':
+        return <AccountsAdminPage showToast={notify} currentUser={currentUser} />;
+      case 'admin-transactions':
+        return <TransactionsAdminPage currentUser={currentUser} />;
+      case 'staff':
+        return <StaffPage showToast={notify} currentUser={currentUser} setView={moveTo} />;
       default:
         return (
           <OverviewPage

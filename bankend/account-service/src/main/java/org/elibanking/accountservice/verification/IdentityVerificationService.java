@@ -116,7 +116,7 @@ public class IdentityVerificationService {
 
     @Transactional(readOnly = true)
     public List<java.util.Map<String, Object>> pendingReviews(Caller caller) {
-        requireAdmin(caller);
+        requirePermission(caller, org.elibanking.common.security.AdminRbac.KYC_READ);
         return jdbc.queryForList("""
                 SELECT v.owner_id AS ownerId, v.identity_status AS identityStatus, v.upgrade_status AS upgradeStatus,
                        v.document_type AS documentType, v.address_document_type AS addressDocumentType,
@@ -132,7 +132,7 @@ public class IdentityVerificationService {
 
     @Transactional
     public VerificationStatusResponse review(Caller caller, String ownerId, String type, boolean approve, String reason) {
-        requireAdmin(caller);
+        requirePermission(caller, org.elibanking.common.security.AdminRbac.KYC_REVIEW);
         if (ownerId.equals(caller.userId())) throw new AccountAccessDeniedException("This is your own request, so another person must review it");
         String column = "IDENTITY".equals(type) ? "identity_status" : "UPGRADE".equals(type) ? "upgrade_status" : null;
         if (column == null) throw new AccountOperationException("Review type must be IDENTITY or UPGRADE");
@@ -149,9 +149,9 @@ public class IdentityVerificationService {
         return statusFor(ownerId);
     }
 
-    private static void requireAdmin(Caller caller) {
-        if (caller == null || !caller.hasPermission(org.elibanking.common.security.AdminRbac.KYC_REVIEW)) {
-            throw new AccountOperationException("KYC review permission is required");
+    private static void requirePermission(Caller caller, String permission) {
+        if (caller == null || !caller.hasPermission(permission)) {
+            throw new AccountOperationException("This needs the permission " + permission);
         }
     }
 

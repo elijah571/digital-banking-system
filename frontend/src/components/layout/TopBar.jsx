@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Menu, Bell } from 'lucide-react';
+import { homeView } from '../../utils/staffHomes';
 
 export function TopBar({
   setView,
@@ -69,7 +70,7 @@ export function TopBar({
           )}
         </div>
         <button
-          onClick={() => setView(adminMode ? 'ops-dashboard' : 'settings')}
+          onClick={() => setView(adminMode ? homeView(currentUser) : 'settings')}
           className="grid h-9 w-9 place-items-center rounded-xl border border-slate-200 bg-white text-xs font-bold text-ink shadow-sm"
           title="Profile settings"
         >
