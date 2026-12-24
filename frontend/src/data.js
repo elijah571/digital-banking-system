@@ -50,9 +50,9 @@ export const initialNotifications = [
 
 export const banks = ['Access Bank', 'First Bank', 'GTBank', 'UBA', 'Zenith Bank', 'Stanbic IBTC', 'Fidelity Bank'].sort();
 
-export const money = (value) =>
+export const money = (value, currency = 'NGN') =>
   new Intl.NumberFormat('en-NG', {
     style: 'currency',
-    currency: 'NGN',
+    currency,
     minimumFractionDigits: 2,
   }).format(value);

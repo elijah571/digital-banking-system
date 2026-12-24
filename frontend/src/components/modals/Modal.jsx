@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { Panel } from '../common/Panel';
 
@@ -23,7 +24,8 @@ export function Modal({
 
   if (!isOpen) return null;
 
-  return (
+  // On <body>, because the page's fade-in animation would keep a fixed box inside the page.
+  return createPortal(
     <div
       className="fixed inset-0 z-50 grid place-items-center bg-slate-950/45 p-4 backdrop-blur-[2px] transition fade-in"
       onClick={onClose}
@@ -52,7 +54,8 @@ export function Modal({
         )}
         <div className={title || showClose ? 'mt-4' : ''}>{children}</div>
       </Panel>
-    </div>
+    </div>,
+    document.body
   );
 }
 

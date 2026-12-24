@@ -16,7 +16,20 @@ export const adminApi = baseApi.injectEndpoints({
         method: 'PATCH',
         body,
       }),
-      invalidatesTags: ['User'],
+      invalidatesTags: ['User', 'AccessRequest', 'Audit'],
+    }),
+    accessRequests: build.query({
+      query: (status = 'PENDING') => ({ url: '/api/v1/users/access-requests', params: { status } }),
+      providesTags: ['AccessRequest'],
+    }),
+    // A failed decision also reloads the list: someone else may have decided first.
+    approveAccessRequest: build.mutation({
+      query: (id) => ({ url: `/api/v1/users/access-requests/${encodeURIComponent(id)}/approve`, method: 'POST' }),
+      invalidatesTags: ['AccessRequest', 'User', 'Audit'],
+    }),
+    rejectAccessRequest: build.mutation({
+      query: (id) => ({ url: `/api/v1/users/access-requests/${encodeURIComponent(id)}/reject`, method: 'POST' }),
+      invalidatesTags: ['AccessRequest', 'Audit'],
     }),
     pendingPayouts: build.query({
       query: (params) => ({ url: '/api/v1/admin/payouts', params }),
@@ -71,7 +84,23 @@ export const adminApi = baseApi.injectEndpoints({
         params: { amount, reason },
         headers: { 'Idempotency-Key': idempotencyKey },
       }),
-      invalidatesTags: ['Account', 'Reconciliation', 'Audit'],
+      invalidatesTags: ['Adjustment', 'Audit'],
+    }),
+    adjustments: build.query({
+      query: (status = 'PENDING') => ({ url: '/api/v1/admin/adjustments', params: { status, limit: 200 } }),
+      providesTags: ['Adjustment'],
+    }),
+    approveAdjustment: build.mutation({
+      query: (id) => ({ url: `/api/v1/admin/adjustments/${encodeURIComponent(id)}/approve`, method: 'POST' }),
+      invalidatesTags: ['Adjustment', 'Account', 'Reconciliation', 'Audit'],
+    }),
+    rejectAdjustment: build.mutation({
+      query: ({ id, reason }) => ({
+        url: `/api/v1/admin/adjustments/${encodeURIComponent(id)}/reject`,
+        method: 'POST',
+        params: { reason },
+      }),
+      invalidatesTags: ['Adjustment', 'Audit'],
     }),
     approvePayout: build.mutation({
       query: ({ id }) => ({
@@ -111,6 +140,12 @@ export const {
   useReconciliationQuery,
   useLazyReconciliationQuery,
   useAdjustAccountMutation,
+  useAdjustmentsQuery,
+  useApproveAdjustmentMutation,
+  useRejectAdjustmentMutation,
+  useAccessRequestsQuery,
+  useApproveAccessRequestMutation,
+  useRejectAccessRequestMutation,
   useApprovePayoutMutation,
   useRejectPayoutMutation,
   useKycReviewsQuery,

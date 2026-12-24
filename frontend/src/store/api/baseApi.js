@@ -41,6 +41,24 @@ const rawBaseQuery = fetchBaseQuery({
   },
 });
 
+// Asks for a new access token with the HttpOnly refresh cookie, and gives null when there is no session. The gateway refuses this
+// call without the CSRF header. Calls at the same moment share one request, because a refresh token works only once.
+let refreshInFlight = null;
+export function refreshSession() {
+  refreshInFlight ??= (async () => {
+    const csrf = readCsrfToken();
+    const response = await fetch(`${gatewayUrl}/api/v1/auth/refresh`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'x-request-id': crypto.randomUUID(), ...(csrf ? { 'x-xsrf-token': csrf } : {}) },
+    });
+    return response.ok ? (await response.json())?.accessToken || null : null;
+  })()
+    .catch(() => null)
+    .finally(() => { refreshInFlight = null; });
+  return refreshInFlight;
+}
+
 // Single-flight refresh: multiple concurrent 401s must trigger exactly ONE
 // /auth/refresh call. All other requests wait on this mutex, then retry.
 const refreshMutex = new Mutex();
@@ -57,19 +75,10 @@ const baseQueryWithReauth = async (args, api, extraOptions) => {
       // We are the first 401 — acquire the lock and perform the single refresh.
       const release = await refreshMutex.acquire();
       try {
-        const refreshed = await rawBaseQuery(
-          {
-            url: '/api/v1/auth/refresh',
-            method: 'POST',
-            // No body: backend reads the HttpOnly refresh_token cookie.
-            headers: { 'x-skip-auth': 'true' },
-          },
-          api,
-          extraOptions
-        );
-        if (refreshed.data?.accessToken) {
+        const accessToken = await refreshSession();
+        if (accessToken) {
           // Store the new access token in memory and retry the original request.
-          api.dispatch(setAccessToken(refreshed.data.accessToken));
+          api.dispatch(setAccessToken(accessToken));
           result = await rawBaseQuery(args, api, extraOptions);
         } else {
           // Refresh failed — clear in-memory auth; UI will route to login.
@@ -103,6 +112,8 @@ export const baseApi = createApi({
     'Audit',
     'Reconciliation',
     'KycReview',
+    'Adjustment',
+    'AccessRequest',
   ],
   endpoints: () => ({}),
 });

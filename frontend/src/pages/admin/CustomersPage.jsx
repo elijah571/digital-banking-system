@@ -5,18 +5,7 @@ import { Panel } from '../../components/common/Panel';
 import { StatusBadge } from '../../components/feedback/StatusBadge';
 import { AdjustBalanceModal } from '../../components/modals/AdjustBalanceModal';
 import { money } from '../../data';
-import { hasPermission, isSuperAdmin } from '../../utils/permissions';
-
-const staffRoles = [
-  ['USER', 'Customer'],
-  ['ROLE_SUPER_ADMIN', 'Super admin'],
-  ['ROLE_COMPLIANCE_OFFICER', 'Compliance officer'],
-  ['ROLE_TREASURY_APPROVER', 'Treasury approver'],
-  ['ROLE_FINANCE_RECON_ADMIN', 'Finance reconciliation'],
-  ['ROLE_RISK_ANALYST', 'Risk analyst'],
-  ['ROLE_CUSTOMER_SUPPORT', 'Customer support'],
-  ['ROLE_AUDITOR', 'Auditor'],
-];
+import { hasPermission, isSuperAdmin, staffRoles } from '../../utils/permissions';
 
 export function CustomersPage({
   users = [],

@@ -4,3 +4,4 @@ export * from './WithdrawalModal';
 export * from './TransactionDetailsModal';
 export * from './AdjustBalanceModal';
 export * from './PayoutReviewModal';
+export * from './ApprovalDecisionModal';

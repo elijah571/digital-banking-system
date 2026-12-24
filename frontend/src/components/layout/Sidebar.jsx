@@ -5,6 +5,7 @@ import {
   ArrowUpRight,
   BadgeCheck,
   Bell,
+  CheckCheck,
   CircleHelp,
   FileCheck2,
   FileClock,
@@ -22,7 +23,7 @@ import {
   X,
 } from 'lucide-react';
 import { BrandMark } from './BrandMark';
-import { hasPermission } from '../../utils/permissions';
+import { hasPermission, isSuperAdmin } from '../../utils/permissions';
 
 const customerLinks = [
   { label: 'Overview', view: 'overview', icon: Grid2X2 },
@@ -39,6 +40,7 @@ const customerLinks = [
 
 const adminLinks = [
   { label: 'Dashboard', view: 'ops-dashboard', icon: Grid2X2 },
+  { label: 'Approvals', view: 'approvals', icon: CheckCheck, superAdminOnly: true },
   { label: 'KYC review', view: 'kyc-reviews', icon: FileCheck2, permission: 'kyc.read' },
   { label: 'Payout queue', view: 'payouts', icon: FileClock, badge: 'Queue', permission: 'payouts.read' },
   { label: 'Risk alerts', view: 'risk-alerts', icon: ShieldAlert, permission: 'risk.alerts.read' },
@@ -60,7 +62,9 @@ export function Sidebar({
   onLogout,
 }) {
   const links = adminMode
-    ? adminLinks.filter((link) => !link.permission || hasPermission(currentUser, link.permission))
+    ? adminLinks.filter((link) =>
+        link.superAdminOnly ? isSuperAdmin(currentUser) : !link.permission || hasPermission(currentUser, link.permission)
+      )
     : customerLinks;
 
   const navigate = (nextView) => {
