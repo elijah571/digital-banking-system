@@ -26,14 +26,14 @@ class FlutterwaveWebhookServiceTest {
     private static final String SECRET = "whsec_test_123";
 
     private JdbcTemplate jdbc;
-    private OutboxWriter outbox;
+    private OutboxWriter payment_outbox;
     private FlutterwaveWebhookService service;
 
     @BeforeEach
     void setUp() {
         jdbc = mock(JdbcTemplate.class);
-        outbox = mock(OutboxWriter.class);
-        service = new FlutterwaveWebhookService(jdbc, outbox, new ObjectMapper());
+        payment_outbox = mock(OutboxWriter.class);
+        service = new FlutterwaveWebhookService(jdbc, payment_outbox, new ObjectMapper());
         ReflectionTestUtils.setField(service, "webhookSecret", SECRET);
     }
 
@@ -44,7 +44,7 @@ class FlutterwaveWebhookServiceTest {
 
         service.record(body("transfer.completed", "out-000000000001", "SUCCESSFUL", "8500.00"));
 
-        verify(outbox).append(eq("payment.payout.success"), eq("out-1"), eq("out-1"), any());
+        verify(payment_outbox).append(eq("payment.payout.success"), eq("out-1"), eq("out-1"), any());
     }
 
     @Test
@@ -53,7 +53,7 @@ class FlutterwaveWebhookServiceTest {
 
         service.record(body("transfer.completed", "out-000000000002", "FAILED", "100.00"));
 
-        verify(outbox).append(eq("payment.payout.failed"), eq("out-2"), eq("out-2"), any());
+        verify(payment_outbox).append(eq("payment.payout.failed"), eq("out-2"), eq("out-2"), any());
     }
 
     @Test
@@ -62,7 +62,7 @@ class FlutterwaveWebhookServiceTest {
 
         service.record(body("transfer.completed", "out-000000000003", "REVERSED", "100.00"));
 
-        verify(outbox).append(eq("payment.payout.reversed"), eq("out-3"), eq("out-3"), any());
+        verify(payment_outbox).append(eq("payment.payout.reversed"), eq("out-3"), eq("out-3"), any());
     }
 
     @Test
@@ -87,18 +87,18 @@ class FlutterwaveWebhookServiceTest {
     @Test
     void aDuplicateEventIsRecordedOnlyOnce() {
         when(jdbc.update(anyString(), eq(FlutterwaveWebhookService.CONSUMER), anyString()))
-                .thenThrow(new DuplicateKeyException("duplicate processed_event"));
+                .thenThrow(new DuplicateKeyException("duplicate payment_processed_event"));
 
         service.record(body("transfer.completed", "out-000000000001", "SUCCESSFUL", "8500.00"));
 
-        verifyNoInteractions(outbox);
+        verifyNoInteractions(payment_outbox);
     }
 
     @Test
     void aReferenceOutsideThePayoutNamespaceIsIgnored() {
         service.record(body("transfer.completed", "tx-000000000001", "SUCCESSFUL", "100.00"));
 
-        verifyNoInteractions(outbox);
+        verifyNoInteractions(payment_outbox);
         verifyNoInteractions(jdbc);
     }
 
@@ -106,7 +106,7 @@ class FlutterwaveWebhookServiceTest {
     void anUnrelatedEventIsIgnored() {
         service.record(body("charge.completed", "out-000000000001", "SUCCESSFUL", "100.00"));
 
-        verifyNoInteractions(outbox);
+        verifyNoInteractions(payment_outbox);
         verifyNoInteractions(jdbc);
     }
 

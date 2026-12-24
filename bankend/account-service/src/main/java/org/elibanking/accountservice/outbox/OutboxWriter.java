@@ -9,7 +9,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * Appends an event to the {@code outbox} table in the business transaction (wallet-plan 3.8). A relay publishes it
+ * Appends an event to the {@code account_outbox} table in the business transaction (wallet-plan 3.8). A relay publishes it
  * later, so an event exists if and only if the change it describes committed. It must run inside a transaction
  * ({@code MANDATORY}).
  *
@@ -38,7 +38,7 @@ public class OutboxWriter {
                 + ",\"correlationId\":" + (correlationId == null ? "null" : JsonStrings.quote(correlationId))
                 + ",\"payload\":" + payloadJson
                 + "}";
-        jdbc.update("INSERT INTO outbox (event_id, topic, event_type, aggregate_id, payload) VALUES (?, ?, ?, ?, ?)",
+        jdbc.update("INSERT INTO account_outbox (event_id, topic, event_type, aggregate_id, payload) VALUES (?, ?, ?, ?, ?)",
                 eventId, topic, eventType, aggregateId, envelope);
         return eventId;
     }

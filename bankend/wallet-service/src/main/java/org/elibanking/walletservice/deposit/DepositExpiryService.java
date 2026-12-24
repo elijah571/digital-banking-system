@@ -72,7 +72,7 @@ public class DepositExpiryService {
                 return false;
             }
             fresh.setStatus(DepositStatus.EXPIRED);
-            jdbc.update("INSERT INTO audit_log (actor, action, entity_type, entity_id, details)"
+            jdbc.update("INSERT INTO wallet_audit_log (actor, action, entity_type, entity_id, details)"
                             + " VALUES ('wallet-service', 'DEPOSIT_EXPIRED', 'deposit', ?, JSON_OBJECT('detail', ?))",
                     depositId, intentId == null ? "no intent was recorded" : "intent cancelled at Stripe");
             return true;

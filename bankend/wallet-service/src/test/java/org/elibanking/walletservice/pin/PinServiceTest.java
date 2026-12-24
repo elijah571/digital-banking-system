@@ -158,12 +158,12 @@ class PinServiceTest {
     }
 
     private int auditRows(String user) {
-        return jdbc.queryForObject("SELECT COUNT(*) FROM audit_log WHERE entity_type = 'PIN_CREDENTIAL' AND entity_id = ?",
+        return jdbc.queryForObject("SELECT COUNT(*) FROM wallet_audit_log WHERE entity_type = 'PIN_CREDENTIAL' AND entity_id = ?",
                 Integer.class, user);
     }
 
     private int auditRows(String user, String action) {
-        return jdbc.queryForObject("SELECT COUNT(*) FROM audit_log WHERE entity_id = ? AND action = ?",
+        return jdbc.queryForObject("SELECT COUNT(*) FROM wallet_audit_log WHERE entity_id = ? AND action = ?",
                 Integer.class, user, action);
     }
 }

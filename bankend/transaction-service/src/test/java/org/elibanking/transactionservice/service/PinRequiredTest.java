@@ -1,5 +1,6 @@
 package org.elibanking.transactionservice.service;
 
+import org.elibanking.common.testsupport.TestServiceKeys;
 import org.elibanking.transactionservice.TestcontainersConfiguration;
 import org.elibanking.transactionservice.client.AccountInfo;
 import org.elibanking.transactionservice.client.AccountService;
@@ -9,7 +10,6 @@ import org.elibanking.transactionservice.entity.TransactionStatus;
 import org.elibanking.transactionservice.entity.TransactionType;
 import org.elibanking.transactionservice.exception.TransactionAccessDeniedException;
 import org.elibanking.transactionservice.security.Caller;
-import org.elibanking.transactionservice.security.UserTokens;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -29,8 +29,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /** TRANSFER_PIN_REQUIRED on (wallet-plan 8.22): every transfer needs a PIN the verifier accepts, and nothing moves otherwise. */
-@SpringBootTest(properties = {"internal-auth.jwt-secret=transaction-service-test-secret-0123456789", "otp.hmac-key=transaction-service-test-otp-hmac-key-0123456789",
-        "auth.jwt-secret=" + UserTokens.SECRET, "outbox.relay.enabled=false", "transfer.recovery.enabled=false",
+@SpringBootTest(properties = {"internal-auth.private-key=" + TestServiceKeys.TRANSACTION,
+        "internal-auth.public-keys=" + TestServiceKeys.PUBLIC_KEYS, "otp.hmac-key=transaction-service-test-otp-hmac-key-0123456789",
+        "auth.public-key=" + TestServiceKeys.LOGIN_PUBLIC, "outbox.relay.enabled=false", "transfer.recovery.enabled=false",
         "transfer.pin-required=true"})
 @Import(TestcontainersConfiguration.class)
 class PinRequiredTest {

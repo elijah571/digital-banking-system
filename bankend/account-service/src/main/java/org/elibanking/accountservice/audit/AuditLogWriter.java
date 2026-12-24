@@ -6,7 +6,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Writes one {@code audit_log} row. It must run inside the business transaction it describes ({@code MANDATORY}), so
+ * Writes one {@code account_audit_log} row. It must run inside the business transaction it describes ({@code MANDATORY}), so
  * the change and its audit row commit or roll back together (wallet-plan 3.9).
  */
 @Service
@@ -24,7 +24,7 @@ public class AuditLogWriter {
     @Transactional(propagation = Propagation.MANDATORY)
     public void record(String actor, String action, String entityType, String entityId, String correlationId,
                        String detailsJson) {
-        jdbc.update("INSERT INTO audit_log (actor, action, entity_type, entity_id, correlation_id, details)"
+        jdbc.update("INSERT INTO account_audit_log (actor, action, entity_type, entity_id, correlation_id, details)"
                 + " VALUES (?, ?, ?, ?, ?, ?)", actor, action, entityType, entityId, correlationId, detailsJson);
     }
 }

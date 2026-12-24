@@ -1,7 +1,7 @@
 package org.elibanking.paymentservice;
 
+import org.elibanking.common.testsupport.TestServiceKeys;
 import org.elibanking.paymentservice.outbox.OutboxRelay;
-import org.elibanking.paymentservice.security.UserTokens;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -31,8 +31,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /** The relay sends a recorded deposit event to Kafka once, and marks its row sent (wallet-plan 3.8). */
 @SpringBootTest(properties = {
-        "auth.jwt-secret=" + UserTokens.SECRET,
-        "internal-auth.jwt-secret=" + TestTokens.SERVICE_SECRET,
+        "auth.public-key=" + TestServiceKeys.LOGIN_PUBLIC,
+        "internal-auth.private-key=" + TestServiceKeys.PAYMENT,
+        "internal-auth.public-keys=" + TestServiceKeys.PUBLIC_KEYS,
         "stripe.webhook-secret=" + DepositWebhookTest.WEBHOOK_SECRET,
         "outbox.relay.enabled=false"})
 @AutoConfigureMockMvc
@@ -70,8 +71,8 @@ class DepositOutboxRelayTest {
 
         verify(kafka, org.mockito.Mockito.times(1)).send(argThat((ProducerRecord<String, Object> record) ->
                 "payment.intent.succeeded".equals(record.topic()) && deposit.equals(record.key())));
-        assertNotNull(jdbc.queryForObject("SELECT sent_at FROM outbox WHERE aggregate_id = ?", java.sql.Timestamp.class, deposit));
-        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM outbox WHERE aggregate_id = ?", Integer.class, deposit));
+        assertNotNull(jdbc.queryForObject("SELECT sent_at FROM payment_outbox WHERE aggregate_id = ?", java.sql.Timestamp.class, deposit));
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM payment_outbox WHERE aggregate_id = ?", Integer.class, deposit));
     }
 
     @SuppressWarnings({"unchecked", "rawtypes"})

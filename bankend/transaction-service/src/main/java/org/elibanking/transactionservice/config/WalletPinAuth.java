@@ -20,9 +20,9 @@ public class WalletPinAuth {
     }
 
     @Bean
-    public ServiceTokens walletServiceTokens(@Value("${internal-auth.jwt-secret:}") String secret,
+    public ServiceTokens walletServiceTokens(@Value("${internal-auth.private-key:}") String privateKey,
                                              @Value("${internal-auth.subject}") String subject,
                                              @Value("${wallet-service.audience}") String audience) {
-        return new ServiceTokens(secret, subject, audience);
+        return new ServiceTokens(privateKey, subject, audience);
     }
 }

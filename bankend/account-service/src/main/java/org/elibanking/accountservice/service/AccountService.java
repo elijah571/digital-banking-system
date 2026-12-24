@@ -1,5 +1,6 @@
 package org.elibanking.accountservice.service;
 
+import org.elibanking.common.web.Mask;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.elibanking.accountservice.dto.AccountResponse;
@@ -82,7 +83,7 @@ public class AccountService {
         Account savedAccount = accountRepository.saveAndFlush(account);
         ledger.openAccount(savedAccount.getId(), "NGN", deposit);
         savedAccount.setBalance(deposit.setScale(2, RoundingMode.UNNECESSARY));
-        log.info("Account created: {}", savedAccount.getAccountNumber());
+        log.info("Account created: {}", Mask.account(savedAccount.getAccountNumber()));
         return mapToResponse(savedAccount);
     }
 
@@ -173,12 +174,12 @@ public class AccountService {
      */
     @Transactional
     public void blockAccount(String accountNumber) {
-        log.info("Blocking account: {}", accountNumber);
+        log.info("Blocking account: {}", Mask.account(accountNumber));
         Account account = accountRepository.findByAccountNumber(accountNumber)
                 .orElseThrow(() -> new AccountNotFoundException("Account not found: " + accountNumber));
         account.setAccountStatus(AccountStatus.BLOCKED);
         accountRepository.save(account);
-        log.info("Account blocked successfully: {}", accountNumber);
+        log.info("Account blocked successfully: {}", Mask.account(accountNumber));
     }
 
     private String generateAccountNumber() {

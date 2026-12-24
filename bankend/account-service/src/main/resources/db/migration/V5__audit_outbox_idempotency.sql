@@ -1,8 +1,8 @@
--- V5: audit log, transactional outbox, consumer dedupe and idempotency records (wallet-plan 3.6, 3.8, 3.9, fix 2).
+-- V5: audit log, transactional account_outbox, consumer dedupe and idempotency records (wallet-plan 3.6, 3.8, 3.9, fix 2).
 -- Expand only: new tables, nothing existing is changed.
 
 -- Append-only: every change is written in the business transaction and is never edited or removed.
-CREATE TABLE audit_log (
+CREATE TABLE account_audit_log (
   id             BIGINT       NOT NULL AUTO_INCREMENT,
   occurred_at    DATETIME(6)  NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
   actor          VARCHAR(100) NULL,
@@ -15,13 +15,13 @@ CREATE TABLE audit_log (
   KEY ix_audit_log_entity (entity_type, entity_id, id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
-CREATE TRIGGER audit_log_no_update BEFORE UPDATE ON audit_log FOR EACH ROW
-  SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'audit_log is append-only';
-CREATE TRIGGER audit_log_no_delete BEFORE DELETE ON audit_log FOR EACH ROW
-  SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'audit_log is append-only';
+CREATE TRIGGER account_audit_log_no_update BEFORE UPDATE ON account_audit_log FOR EACH ROW
+  SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'account_audit_log is append-only';
+CREATE TRIGGER account_audit_log_no_delete BEFORE DELETE ON account_audit_log FOR EACH ROW
+  SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'account_audit_log is append-only';
 
 -- Written in the same transaction as the change it describes. A relay publishes unsent rows (3.8).
-CREATE TABLE outbox (
+CREATE TABLE account_outbox (
   id           BIGINT       NOT NULL AUTO_INCREMENT,
   event_id     CHAR(36)     NOT NULL,
   topic        VARCHAR(100) NOT NULL,
@@ -37,7 +37,7 @@ CREATE TABLE outbox (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- Consumers deduplicate on the event id, per consumer (3.8).
-CREATE TABLE processed_event (
+CREATE TABLE account_processed_event (
   consumer     VARCHAR(100) NOT NULL,
   event_id     CHAR(36)     NOT NULL,
   processed_at DATETIME(6)  NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
@@ -46,7 +46,7 @@ CREATE TABLE processed_event (
 
 -- A request claims its key with a lease (fix 2). An IN_PROGRESS row whose lease has expired may be taken over.
 -- lease_until has no database default: the application always sets it from the database clock.
-CREATE TABLE idempotency_record (
+CREATE TABLE account_idempotency_record (
   id              BIGINT       NOT NULL AUTO_INCREMENT,
   scope           VARCHAR(255) NOT NULL,                    -- user id plus route
   idem_key        VARCHAR(255) NOT NULL,

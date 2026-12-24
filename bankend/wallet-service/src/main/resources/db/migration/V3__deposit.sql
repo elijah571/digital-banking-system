@@ -19,7 +19,7 @@ CREATE TABLE deposit (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- Idempotency for POST /api/v1/wallet/deposits (wallet-plan 3.6). The same flow as account-service's and transaction-service's.
-CREATE TABLE idempotency_record (
+CREATE TABLE wallet_idempotency_record (
   id              BIGINT       NOT NULL AUTO_INCREMENT,
   scope           VARCHAR(255) NOT NULL,                    -- user id plus route
   idem_key        VARCHAR(255) NOT NULL,

@@ -3,9 +3,9 @@ spring:
     name: fraud-detection-service
 
   datasource:
-    url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3306}/fraud_detection_db?createDatabaseIfNotExist=${MYSQL_CREATE_DB:true}&useSSL=${MYSQL_USE_SSL:false}&allowPublicKeyRetrieval=true&serverTimezone=UTC
-    username: ${MYSQL_USER:root}
-    password: ${MYSQL_PASSWORD:root}
+    url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3306}/${MYSQL_DATABASE:fraud_detection_db}?createDatabaseIfNotExist=${MYSQL_CREATE_DB:false}&sslMode=${MYSQL_SSL_MODE:PREFERRED}&serverTimezone=UTC
+    username: ${MYSQL_USER:fraud_svc}
+    password: ${MYSQL_PASSWORD:${FRAUD_DB_PASSWORD:}}
     driver-class-name: com.mysql.cj.jdbc.Driver
 
   jpa:
@@ -29,8 +29,9 @@ spring:
       group-id: fraud-service-group
       auto-offset-reset: earliest
       key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
-      value-deserializer: org.springframework.kafka.support.serializer.JacksonJsonDeserializer
+      value-deserializer: org.springframework.kafka.support.serializer.ErrorHandlingDeserializer
       properties:
+        spring.deserializer.value.delegate.class: org.springframework.kafka.support.serializer.JacksonJsonDeserializer
         spring:
           json:
             trusted:
@@ -63,9 +64,11 @@ account:
 
 # Service tokens for calls to account-service (wallet-plan 3.7). The secret is shared with account-service and must be set.
 internal-auth:
-  jwt-secret: ${INTERNAL_JWT_SECRET:}
+  # This service signs its calls with its own private key. No other service has it.
+  private-key: ${INTERNAL_PRIVATE_KEY:}
+  # The services that may call this one, each with its public key: service=key,service=key
+  public-keys: ${INTERNAL_PUBLIC_KEYS:}
   # Calls from wallet-service (wallet-plan 3.7). A token must carry this issuer and name this service in aud.
-  jwt-issuer: elibanking-internal
   inbound-audience: fraud-detection-service
   subject: fraud-detection-service
   audience: account-service

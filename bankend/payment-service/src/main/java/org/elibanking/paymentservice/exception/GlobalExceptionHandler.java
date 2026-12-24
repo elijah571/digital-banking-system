@@ -2,8 +2,10 @@ package org.elibanking.paymentservice.exception;
 
 import com.stripe.exception.StripeException;
 import lombok.extern.slf4j.Slf4j;
+import org.elibanking.common.web.ErrorAnswers;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -69,13 +71,9 @@ public class GlobalExceptionHandler {
         return ProblemDetail.forStatusAndDetail(HttpStatus.INTERNAL_SERVER_ERROR, "Provider event not recorded; the provider will retry");
     }
 
-    /** Any unexpected error: logged server-side with the stack trace; the client gets a generic 500 (no internals). */
+    /** Everything else: a mistake of the caller is a 4xx, and only a mistake of ours is a 500 (see {@link ErrorAnswers}). */
     @ExceptionHandler(Exception.class)
-    public ProblemDetail handleUnexpected(Exception e) {
-        log.error("Unexpected error handling request", e);
-        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
-                HttpStatus.INTERNAL_SERVER_ERROR, "An unexpected error occurred");
-        problem.setTitle("Internal Server Error");
-        return problem;
+    public ResponseEntity<ProblemDetail> handleUnexpected(Exception e) {
+        return ErrorAnswers.of(e, log);
     }
 }

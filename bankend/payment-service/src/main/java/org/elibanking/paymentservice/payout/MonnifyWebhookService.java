@@ -25,14 +25,14 @@ import java.util.Map;
 public class MonnifyWebhookService {
     private final JdbcTemplate jdbc;
     private final ObjectMapper mapper;
-    private final OutboxWriter outbox;
+    private final OutboxWriter payment_outbox;
     private final String secret;
 
-    public MonnifyWebhookService(JdbcTemplate jdbc, ObjectMapper mapper, OutboxWriter outbox,
+    public MonnifyWebhookService(JdbcTemplate jdbc, ObjectMapper mapper, OutboxWriter payment_outbox,
                                  @Value("${payout.monnify.webhook-secret:}") String secret) {
         this.jdbc = jdbc;
         this.mapper = mapper;
-        this.outbox = outbox;
+        this.payment_outbox = payment_outbox;
         this.secret = secret;
     }
 
@@ -52,7 +52,7 @@ public class MonnifyWebhookService {
         String eventId = firstText(root, "eventId", "id");
         if (eventId == null || eventId.isBlank()) eventId = root.path("eventType").asText("unknown") + ":" + reference;
         try {
-            jdbc.update("INSERT INTO processed_event (consumer,event_id) VALUES ('monnify-payout-webhook',?)", eventId);
+            jdbc.update("INSERT INTO payment_processed_event (consumer,event_id) VALUES ('monnify-payout-webhook',?)", eventId);
         } catch (DuplicateKeyException duplicate) {
             return;
         }
@@ -69,7 +69,7 @@ public class MonnifyWebhookService {
         event.put("version", 1);
         event.put("occurredAt", Instant.now().toString());
         event.put("payload", payload);
-        outbox.append("payment.payout.updated", key, key, event);
+        payment_outbox.append("payment.payout.updated", key, key, event);
     }
 
     private void verify(String body, String supplied) {

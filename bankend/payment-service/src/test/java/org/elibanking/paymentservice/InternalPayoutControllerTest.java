@@ -1,6 +1,6 @@
 package org.elibanking.paymentservice;
 
-import org.elibanking.paymentservice.security.UserTokens;
+import org.elibanking.common.testsupport.TestServiceKeys;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -16,8 +16,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /** The bank list and the name enquiry (wallet-plan 8.4, 8.7): wallet-service only, and the simulator's three outcomes. */
 @SpringBootTest(properties = {
-        "auth.jwt-secret=" + UserTokens.SECRET,
-        "internal-auth.jwt-secret=" + TestTokens.SERVICE_SECRET,
+        "auth.public-key=" + TestServiceKeys.LOGIN_PUBLIC,
+        "internal-auth.private-key=" + TestServiceKeys.PAYMENT,
+        "internal-auth.public-keys=" + TestServiceKeys.PUBLIC_KEYS,
         // Keep this test deterministic when the developer's .env has Monnify webhook credentials.
         "payout.monnify.webhook-secret="
 })

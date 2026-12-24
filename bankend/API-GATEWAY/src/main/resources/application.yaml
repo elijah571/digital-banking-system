@@ -4,7 +4,7 @@ server:
 spring:
   application:
     name: API-GATEWAY
-  # Local runs: read JWT_SECRET from the project-root .env (ignored if absent, e.g. in Docker)
+  # Local runs: read LOGIN_PUBLIC_KEY from the project-root .env (ignored if absent, e.g. in Docker)
   config:
     import: optional:file:../.env[.properties]
 
@@ -148,6 +148,20 @@ spring:
               predicates:
                 - Path=/api/v1/webhooks/monnify
                 - Method=POST
+              filters:
+                - name: RequestSize   # the short form "RequestSize=..." is ignored
+                  args:
+                    maxSize: 256KB
+            # Payout results from Flutterwave. payment-service checks the verif-hash header against FLUTTERWAVE_WEBHOOK_SECRET.
+            - id: payment-service-flutterwave-webhook
+              uri: ${PAYMENT_SERVICE_URL:http://localhost:8085}
+              predicates:
+                - Path=/webhooks/flutterwave
+                - Method=POST
+              filters:
+                - name: RequestSize   # the short form "RequestSize=..." is ignored
+                  args:
+                    maxSize: 256KB
 
             # OpenAPI specs of each service, exposed through the gateway for the combined Swagger UI
             - id: auth-service-docs
@@ -182,7 +196,8 @@ spring:
                 - RewritePath=/docs/wallet-service/(?<path>.*), /$\{path}
 # Shared with auth-service: the gateway validates the JWTs it issues
 auth:
-  jwt-secret: ${JWT_SECRET:}
+  # Checks login tokens. Only auth-service has the private key that makes them.
+  public-key: ${LOGIN_PUBLIC_KEY:}
   jwt-issuer: elibanking-auth
 
 # Combined Swagger UI: http://localhost:8080/swagger-ui.html (service picker in the top-right dropdown)

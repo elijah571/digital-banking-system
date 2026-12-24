@@ -18,7 +18,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * Records a Stripe event for a wallet deposit (wallet-plan 3.5, 3.8). The event goes to the outbox with its Stripe event id, and
+ * Records a Stripe event for a wallet deposit (wallet-plan 3.5, 3.8). The event goes to the payment_outbox with its Stripe event id, and
  * the id is recorded as processed in the same transaction. A second delivery of the same event finds the id and does nothing.
  * A failure throws, so the webhook answers 500 and Stripe retries it.
  */
@@ -32,13 +32,13 @@ public class DepositEvents {
     static final String FAILED_TOPIC = "payment.intent.failed";
 
     private final JdbcTemplate jdbc;
-    private final OutboxWriter outbox;
+    private final OutboxWriter payment_outbox;
 
     @Transactional
     public void record(Event event, PaymentIntent intent, String providerReceipt) {
         String depositId = intent.getMetadata().get("depositId");
         try {
-            jdbc.update("INSERT INTO processed_event (consumer, event_id) VALUES (?, ?)", CONSUMER, event.getId());
+            jdbc.update("INSERT INTO payment_processed_event (consumer, event_id) VALUES (?, ?)", CONSUMER, event.getId());
         } catch (DuplicateKeyException alreadyProcessed) {
             log.info("Stripe event {} was already recorded; nothing to do", event.getId());
             return;
@@ -66,7 +66,7 @@ public class DepositEvents {
         envelope.put("payload", body);
 
         try {
-            outbox.append(succeeded ? SUCCEEDED_TOPIC : FAILED_TOPIC, depositId, depositId, envelope);
+            payment_outbox.append(succeeded ? SUCCEEDED_TOPIC : FAILED_TOPIC, depositId, depositId, envelope);
         } catch (RuntimeException e) {
             throw new DepositNotRecordedException(event.getId(), e);
         }

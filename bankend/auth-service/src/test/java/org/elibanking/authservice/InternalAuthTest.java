@@ -1,5 +1,6 @@
 package org.elibanking.authservice;
 
+import org.elibanking.common.testsupport.TestServiceKeys;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
@@ -38,8 +39,9 @@ import static org.springframework.http.MediaType.APPLICATION_JSON;
  * The internal password check that wallet-service uses to set the PIN (wallet-plan 3.5, threat model T7, T8, T4 and D-P10).
  * Real MySQL and Redis. The tests use fresh user ids, because the limit is per user.
  */
-@SpringBootTest(properties = {"auth.jwt-secret=" + TestTokens.USER_SECRET,
-        "internal-auth.jwt-secret=" + TestTokens.SERVICE_SECRET})
+@SpringBootTest(properties = {"auth.private-key=" + TestServiceKeys.LOGIN,
+        "auth.public-key=" + TestServiceKeys.LOGIN_PUBLIC,
+        "internal-auth.public-keys=" + TestServiceKeys.PUBLIC_KEYS})
 @AutoConfigureMockMvc
 @Import(TestcontainersConfiguration.class)
 class InternalAuthTest {
@@ -179,14 +181,14 @@ class InternalAuthTest {
         mvc.perform(check(wallet(), user, PASSWORD)).andExpect(status().isTooManyRequests());
 
         Integer rows = jdbc.queryForObject(
-                "SELECT COUNT(*) FROM audit_log WHERE entity_type = 'USER' AND entity_id = ?", Integer.class, user);
+                "SELECT COUNT(*) FROM auth_audit_log WHERE entity_type = 'USER' AND entity_id = ?", Integer.class, user);
         Integer refused = jdbc.queryForObject(
-                "SELECT COUNT(*) FROM audit_log WHERE entity_id = ? AND action = 'PASSWORD_CHECK_LIMITED'",
+                "SELECT COUNT(*) FROM auth_audit_log WHERE entity_id = ? AND action = 'PASSWORD_CHECK_LIMITED'",
                 Integer.class, user);
         assertEquals(6, rows, "five verdicts and one refusal, one row each");
         assertEquals(1, refused);
         Integer rejected = jdbc.queryForObject(
-                "SELECT COUNT(*) FROM audit_log WHERE entity_id = ? AND action = 'PASSWORD_REJECTED'", Integer.class, user);
+                "SELECT COUNT(*) FROM auth_audit_log WHERE entity_id = ? AND action = 'PASSWORD_REJECTED'", Integer.class, user);
         assertEquals(1, rejected);
     }
 

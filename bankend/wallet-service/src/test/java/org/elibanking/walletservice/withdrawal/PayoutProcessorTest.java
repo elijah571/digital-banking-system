@@ -88,7 +88,7 @@ class PayoutProcessorTest {
         processor.advance(id);
 
         assertEquals("COMPLETED", stateOf(id));
-        verify(accounts, times(1)).postEntry(eq("OUTBOUND_SETTLE"), eq("out-" + id + "-settle"), anyString(), anyString(), anyList());
+        verify(accounts, times(1)).postEntry(eq("OUTBOUND_SETTLE"), eq("out-" + id + "-final"), anyString(), anyString(), anyList());
         assertEquals("5000.00", usage(account), "a completed payout keeps counting against the day");
     }
 
@@ -102,7 +102,7 @@ class PayoutProcessorTest {
         processor.advance(id);
 
         assertEquals("FAILED", stateOf(id));
-        verify(accounts, times(1)).postEntry(eq("OUTBOUND_RELEASE"), eq("out-" + id + "-release"), anyString(), anyString(), anyList());
+        verify(accounts, times(1)).postEntry(eq("OUTBOUND_RELEASE"), eq("out-" + id + "-final"), anyString(), anyString(), anyList());
         assertEquals("0.00", usage(account), "a payout that failed gives its allowance back");
     }
 
@@ -147,7 +147,7 @@ class PayoutProcessorTest {
         assertEquals("COMPLETED", stateOf(id));
         verify(payments, times(1)).payoutStatus("out-" + id);
         verify(payments, never()).sendPayout(anyString(), anyString(), anyString(), anyString(), any(), any());
-        verify(accounts, times(1)).postEntry(eq("OUTBOUND_SETTLE"), eq("out-" + id + "-settle"), anyString(), anyString(), anyList());
+        verify(accounts, times(1)).postEntry(eq("OUTBOUND_SETTLE"), eq("out-" + id + "-final"), anyString(), anyString(), anyList());
     }
 
     @Test
@@ -180,7 +180,7 @@ class PayoutProcessorTest {
         processor.advance(id);
 
         assertEquals("REVERSED", stateOf(id));
-        verify(accounts, times(1)).postEntry(eq("OUTBOUND_RELEASE"), eq("out-" + id + "-release"), anyString(), anyString(), anyList());
+        verify(accounts, times(1)).postEntry(eq("OUTBOUND_RELEASE"), eq("out-" + id + "-final"), anyString(), anyString(), anyList());
         verify(accounts, never()).postEntry(eq("OUTBOUND_SETTLE"), anyString(), anyString(), anyString(), anyList());
         assertEquals("0.00", usage(account));
     }
@@ -235,7 +235,7 @@ class PayoutProcessorTest {
 
         @SuppressWarnings("unchecked")
         ArgumentCaptor<List<AccountServiceClient.LedgerLine>> lines = ArgumentCaptor.forClass(List.class);
-        verify(accounts).postEntry(eq("OUTBOUND_SETTLE"), eq("out-" + id + "-settle"), anyString(), anyString(), lines.capture());
+        verify(accounts).postEntry(eq("OUTBOUND_SETTLE"), eq("out-" + id + "-final"), anyString(), anyString(), lines.capture());
         List<AccountServiceClient.LedgerLine> settle = lines.getValue();
         assertEquals(2, settle.size(), "a settle is a single balanced transfer, suspense -> clearing");
         AccountServiceClient.LedgerLine debit = settle.stream().filter(l -> "DEBIT".equals(l.side())).findFirst().orElseThrow();
@@ -259,7 +259,7 @@ class PayoutProcessorTest {
 
         @SuppressWarnings("unchecked")
         ArgumentCaptor<List<AccountServiceClient.LedgerLine>> lines = ArgumentCaptor.forClass(List.class);
-        verify(accounts).postEntry(eq("OUTBOUND_RELEASE"), eq("out-" + id + "-release"), anyString(), anyString(), lines.capture());
+        verify(accounts).postEntry(eq("OUTBOUND_RELEASE"), eq("out-" + id + "-final"), anyString(), anyString(), lines.capture());
         List<AccountServiceClient.LedgerLine> release = lines.getValue();
         AccountServiceClient.LedgerLine suspenseDebit = release.stream()
                 .filter(l -> "DEBIT".equals(l.side()) && "PAYOUT_PAYABLE:NGN".equals(l.systemAccount())).findFirst().orElseThrow();
@@ -309,7 +309,7 @@ class PayoutProcessorTest {
         processor.advance(id);
 
         assertEquals("COMPLETED", stateOf(id));
-        verify(accounts, times(1)).postEntry(eq("OUTBOUND_SETTLE"), eq("out-" + id + "-settle"), anyString(), anyString(), anyList());
+        verify(accounts, times(1)).postEntry(eq("OUTBOUND_SETTLE"), eq("out-" + id + "-final"), anyString(), anyString(), anyList());
         // Settlement on the monnify rail clears to that provider's clearing account, proving the active provider drove the entry.
         @SuppressWarnings("unchecked")
         ArgumentCaptor<List<AccountServiceClient.LedgerLine>> lines = ArgumentCaptor.forClass(List.class);

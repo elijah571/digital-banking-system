@@ -138,7 +138,7 @@ class DepositExpiryTest {
     }
 
     private int auditRows(String depositId, String action) {
-        return jdbc.queryForObject("SELECT COUNT(*) FROM audit_log WHERE entity_type = 'deposit' AND entity_id = ? AND action = ?",
+        return jdbc.queryForObject("SELECT COUNT(*) FROM wallet_audit_log WHERE entity_type = 'deposit' AND entity_id = ? AND action = ?",
                 Integer.class, depositId, action);
     }
 }

@@ -19,7 +19,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
 /**
- * Publishes unsent outbox rows to Kafka (wallet-plan 3.8). Rows are locked with {@code FOR UPDATE SKIP LOCKED}, so several
+ * Publishes unsent account_outbox rows to Kafka (wallet-plan 3.8). Rows are locked with {@code FOR UPDATE SKIP LOCKED}, so several
  * relays can run side by side without publishing a row twice. A row is marked sent only after Kafka acknowledged it. If a
  * send fails, the batch rolls back and its rows stay unsent, so they are retried. Consumers deduplicate on the event id.
  */
@@ -50,7 +50,7 @@ public class OutboxRelay {
     @Transactional
     public int publishPending(int batchSize) {
         List<Pending> rows = jdbc.query("""
-                        SELECT id, topic, aggregate_id, payload FROM outbox
+                        SELECT id, topic, aggregate_id, payload FROM account_outbox
                         WHERE sent_at IS NULL ORDER BY id LIMIT ? FOR UPDATE SKIP LOCKED
                         """,
                 (rs, n) -> new Pending(rs.getLong("id"), rs.getString("topic"), rs.getString("aggregate_id"),
@@ -60,12 +60,12 @@ public class OutboxRelay {
         for (Pending row : rows) {
             try {
                 send(row);
-                jdbc.update("UPDATE outbox SET sent_at = CURRENT_TIMESTAMP(6), attempts = attempts + 1 WHERE id = ?",
+                jdbc.update("UPDATE account_outbox SET sent_at = CURRENT_TIMESTAMP(6), attempts = attempts + 1 WHERE id = ?",
                         row.id());
                 published++;
             } catch (RuntimeException e) {
-                jdbc.update("UPDATE outbox SET attempts = attempts + 1 WHERE id = ?", row.id());
-                log.warn("outbox event {} not published, will retry: {}", row.id(), e.getMessage());
+                jdbc.update("UPDATE account_outbox SET attempts = attempts + 1 WHERE id = ?", row.id());
+                log.warn("account_outbox event {} not published, will retry: {}", row.id(), e.getMessage());
             }
         }
         return published;
@@ -82,7 +82,7 @@ public class OutboxRelay {
         try {
             tx.executeWithoutResult(status -> publishPending(100));
         } catch (RuntimeException e) {
-            log.warn("outbox relay pass failed; unsent rows stay queued: {}", e.getMessage());
+            log.warn("account_outbox relay pass failed; unsent rows stay queued: {}", e.getMessage());
         }
     }
 
@@ -96,9 +96,9 @@ public class OutboxRelay {
             throw e;
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            throw new IllegalStateException("interrupted while publishing outbox event " + row.id(), e);
+            throw new IllegalStateException("interrupted while publishing account_outbox event " + row.id(), e);
         } catch (ExecutionException | TimeoutException e) {
-            throw new IllegalStateException("could not publish outbox event " + row.id(), e);
+            throw new IllegalStateException("could not publish account_outbox event " + row.id(), e);
         }
     }
 

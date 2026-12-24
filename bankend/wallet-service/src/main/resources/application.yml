@@ -6,12 +6,14 @@ spring:
     name: wallet-service
 
   datasource:
-    url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3306}/wallet_db?createDatabaseIfNotExist=${MYSQL_CREATE_DB:true}&useSSL=${MYSQL_USE_SSL:false}&allowPublicKeyRetrieval=true&serverTimezone=UTC
-    username: ${MYSQL_USER:root}
-    password: ${MYSQL_PASSWORD:root}
+    url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3306}/${MYSQL_DATABASE:wallet_db}?createDatabaseIfNotExist=${MYSQL_CREATE_DB:false}&sslMode=${MYSQL_SSL_MODE:PREFERRED}&serverTimezone=UTC
+    username: ${MYSQL_USER:wallet_svc}
+    password: ${MYSQL_PASSWORD:${WALLET_DB_PASSWORD:}}
     driver-class-name: com.mysql.cj.jdbc.Driver
 
   flyway:
+    connect-retries: 5   # MySQL can be slow while everything starts: wait 1, 2, 4, 8 and 16 seconds, then give up
+    table: wallet_flyway_schema_history
     # wallet_db is new, so V1 creates the whole schema. There is no older schema to baseline.
     baseline-on-migrate: false
 
@@ -118,14 +120,16 @@ fraud-service:
 
 # Authentication (wallet-plan 3.7). Every route needs a verified token.
 auth:
-  # Same secret and issuer as auth-service (user tokens, HS256).
-  jwt-secret: ${JWT_SECRET:}
+  # Checks login tokens. Only auth-service has the private key that makes them.
+  public-key: ${LOGIN_PUBLIC_KEY:}
   jwt-issuer: elibanking-auth
 
 internal-auth:
-  # Service tokens (HS256). Minted by the calling service, with iss=elibanking-internal and role=SERVICE.
-  jwt-secret: ${INTERNAL_JWT_SECRET:}
-  jwt-issuer: elibanking-internal
+  # Service tokens (ES256). Minted by the calling service, with iss=elibanking-internal and role=SERVICE.
+  # This service signs its calls with its own private key. No other service has it.
+  private-key: ${INTERNAL_PRIVATE_KEY:}
+  # The services that may call this one, each with its public key: service=key,service=key
+  public-keys: ${INTERNAL_PUBLIC_KEYS:}
   audience: wallet-service
   # The sub of the tokens this service mints when it calls another service (wallet-plan 3.7).
   subject: wallet-service

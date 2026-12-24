@@ -42,6 +42,11 @@ public final class OutboundPayoutStateMachine {
         return LEGAL.getOrDefault(from, EnumSet.noneOf(PayoutState.class)).contains(to);
     }
 
+    /** The payout has ended: it was paid, or its money was given back. Only a bank reversal can still change a paid one. */
+    public static boolean finished(PayoutState state) {
+        return state == PayoutState.COMPLETED || GIVE_BACK.contains(state);
+    }
+
     /** Refuses a move that is not in the table. */
     public static void require(PayoutState from, PayoutState to) {
         if (!allowed(from, to)) {

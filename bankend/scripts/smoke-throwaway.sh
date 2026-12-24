@@ -127,6 +127,7 @@ COMPOSE=(docker compose -p "$PROJECT" -f compose.yaml -f "$OVERRIDE")
 "${COMPOSE[@]}" build > "$OUT/build.log" 2>&1 || { echo "build failed: see $OUT/build.log"; exit 2; }
 "${COMPOSE[@]}" up -d --wait --wait-timeout 300 mysql redis kafka > "$OUT/infrastructure-up.log" 2>&1 \
   || { for svc in mysql redis kafka; do capture_service_diagnostics "$svc"; done; echo "infrastructure failed: see $OUT/infrastructure-up.log"; exit 2; }
+"${COMPOSE[@]}" run --rm --no-deps -T db-users > "$OUT/db-users.log" 2>&1 || { echo "db-users failed: see $OUT/db-users.log"; exit 2; }
 for svc in account-service wallet-service auth-service notification-service payment-service fraud-detection-service transaction-service api-gateway; do
   "${COMPOSE[@]}" up -d --no-deps --wait --wait-timeout "$APP_WAIT_TIMEOUT" "$svc" > "$OUT/$svc-start.log" 2>&1 \
     || { capture_service_diagnostics "$svc"; echo "$svc failed to become healthy: see $OUT/$svc-start.log"; exit 2; }

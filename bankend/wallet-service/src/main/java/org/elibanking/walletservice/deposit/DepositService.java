@@ -112,7 +112,7 @@ public class DepositService {
             Deposit deposit = Deposit.pending(UUID.randomUUID().toString(), userId, request.accountNumber(), amount,
                     CURRENCY, Instant.now().plus(expiry));
             deposits.save(deposit);
-            jdbc.update("INSERT INTO audit_log (actor, action, entity_type, entity_id, details)"
+            jdbc.update("INSERT INTO wallet_audit_log (actor, action, entity_type, entity_id, details)"
                             + " VALUES (?, 'DEPOSIT_REQUESTED', 'deposit', ?, JSON_OBJECT('amount', ?, 'currency', ?))",
                     userId, deposit.getId(), amount.toPlainString(), CURRENCY);
             idempotency.recordResource(scope, key, deposit.getId());

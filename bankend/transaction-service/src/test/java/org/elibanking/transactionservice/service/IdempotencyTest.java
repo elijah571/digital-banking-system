@@ -1,5 +1,6 @@
 package org.elibanking.transactionservice.service;
 
+import org.elibanking.common.testsupport.TestServiceKeys;
 import feign.FeignException;
 import feign.Request;
 import feign.Response;
@@ -17,7 +18,6 @@ import org.elibanking.transactionservice.exception.TransactionRejectedException;
 import org.elibanking.transactionservice.idempotency.IdempotencyService;
 import org.elibanking.transactionservice.repository.TransactionRepository;
 import org.elibanking.transactionservice.security.Caller;
-import org.elibanking.transactionservice.security.UserTokens;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -48,8 +48,9 @@ import static org.mockito.Mockito.when;
  * POST /api/v1/transactions with an Idempotency-Key (wallet-plan 3.6). The ledger is mocked; its own idempotency is tested in
  * account-service. The money-safety case is the crash after the transfer was saved: the retry resumes that transfer.
  */
-@SpringBootTest(properties = {"transfer.pin-required=false", "internal-auth.jwt-secret=transaction-service-test-secret-0123456789", "otp.hmac-key=transaction-service-test-otp-hmac-key-0123456789",
-        "auth.jwt-secret=" + UserTokens.SECRET, "outbox.relay.enabled=false", "transfer.recovery.enabled=false", "transfer.own-bank-code=999"})
+@SpringBootTest(properties = {"transfer.pin-required=false", "internal-auth.private-key=" + TestServiceKeys.TRANSACTION,
+        "internal-auth.public-keys=" + TestServiceKeys.PUBLIC_KEYS, "otp.hmac-key=transaction-service-test-otp-hmac-key-0123456789",
+        "auth.public-key=" + TestServiceKeys.LOGIN_PUBLIC, "outbox.relay.enabled=false", "transfer.recovery.enabled=false", "transfer.own-bank-code=999"})
 @Import(TestcontainersConfiguration.class)
 class IdempotencyTest {
 
@@ -167,11 +168,11 @@ class IdempotencyTest {
 
         // The first attempt saves the transfer, and then the ledger is down.
         assertThrows(FeignException.class, () -> transfers.transfer(key, request, INTERNAL));
-        String savedId = jdbc.queryForObject("SELECT transaction_id FROM idempotency_record WHERE idem_key = ?", String.class, key);
+        String savedId = jdbc.queryForObject("SELECT transaction_id FROM transaction_idempotency_record WHERE idem_key = ?", String.class, key);
         assertEquals(1, transactions.findBySenderAccountNumberOrderByCreatedAtDesc(sender).size());
 
         // The first attempt is gone (its lease ends), and the retry takes over.
-        jdbc.update("UPDATE idempotency_record SET lease_until = CURRENT_TIMESTAMP(6) - INTERVAL 1 MINUTE WHERE idem_key = ?", key);
+        jdbc.update("UPDATE transaction_idempotency_record SET lease_until = CURRENT_TIMESTAMP(6) - INTERVAL 1 MINUTE WHERE idem_key = ?", key);
         TransactionResponse resumed = transfers.transfer(key, request, INTERNAL);
 
         assertEquals(savedId, resumed.getId(), "the retry resumes the transfer the first attempt saved");

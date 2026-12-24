@@ -17,7 +17,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 
 /**
  * The one place a payout changes state (wallet-plan 8.3). Every move is checked against the table, and in the same transaction it
- * writes the audit row and the outbox event {@code wallet.payout.<state>}. A move into a give-back state also returns the amount to the
+ * writes the audit row and the wallet_outbox event {@code wallet.payout.<state>}. A move into a give-back state also returns the amount to the
  * day's usage. Callers run inside their own transaction (MANDATORY), so a move and its audit and event commit or roll back together.
  */
 @Service
@@ -26,25 +26,25 @@ public class PayoutTransitions {
     /** The day a payout's usage is counted on: the Nigerian business day (8.3, D13). */
     public static final ZoneId BUSINESS_ZONE = ZoneId.of("Africa/Lagos");
 
-    private final OutboxWriter outbox;
+    private final OutboxWriter wallet_outbox;
     private final JdbcTemplate jdbc;
     private final String payoutProvider;
 
-    public PayoutTransitions(OutboxWriter outbox, JdbcTemplate jdbc) {
-        this(outbox, jdbc, "simulator");
+    public PayoutTransitions(OutboxWriter wallet_outbox, JdbcTemplate jdbc) {
+        this(wallet_outbox, jdbc, "simulator");
     }
 
     @Autowired
-    public PayoutTransitions(OutboxWriter outbox, JdbcTemplate jdbc,
+    public PayoutTransitions(OutboxWriter wallet_outbox, JdbcTemplate jdbc,
                              @Value("${payout.provider:simulator}") String payoutProvider) {
-        this.outbox = outbox;
+        this.wallet_outbox = wallet_outbox;
         this.jdbc = jdbc;
         this.payoutProvider = payoutProvider;
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
     public void requested(OutboundPayout payout, String actor) {
-        jdbc.update("INSERT INTO audit_log (actor, action, entity_type, entity_id, details)"
+        jdbc.update("INSERT INTO wallet_audit_log (actor, action, entity_type, entity_id, details)"
                         + " VALUES (?, 'PAYOUT_REQUESTED', 'outbound_payout', ?, JSON_OBJECT('amount', ?, 'currency', ?))",
                 actor, String.valueOf(payout.getId()), payout.getAmount().toPlainString(), payout.getCurrency());
         appendEvent(payout, null, PayoutState.REQUESTED, "outbound payout requested");
@@ -62,12 +62,18 @@ public class PayoutTransitions {
         audit(payout, from, to, reason);
         appendEvent(payout, from, to, reason);
         if (to == PayoutState.PENDING_PROVIDER) {
-            appendDispatchRequest(payout);
+            appendDispatchRequest(payout, false);
         }
     }
 
+    /** Sends the provider request again, in case the first one was lost. payment-service ignores it when it has the payout already. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void requestDispatchAgain(OutboundPayout payout) {
+        appendDispatchRequest(payout, true);
+    }
+
     /** The provider request is durable in the same transaction as the ledger hold and payout state. */
-    private void appendDispatchRequest(OutboundPayout payout) {
+    private void appendDispatchRequest(OutboundPayout payout, boolean recovery) {
         Map<String, Object> envelope = new LinkedHashMap<>();
         envelope.put("eventId", UUID.randomUUID().toString());
         envelope.put("type", "payout.requested");
@@ -82,9 +88,10 @@ public class PayoutTransitions {
         body.put("destinationAccountName", payout.getDestinationAccountName());
         body.put("narration", payout.getNarration());
         body.put("idempotencyKey", payout.ledgerKey());
+        if (recovery) body.put("recovery", true);
         body.put("provider", payout.getActiveProvider() == null ? payoutProvider : payout.getActiveProvider());
         envelope.put("payload", body);
-        outbox.append("payout.requested", payout.ledgerKey(), payout.ledgerKey(), envelope);
+        wallet_outbox.append("payout.requested", payout.ledgerKey(), payout.ledgerKey(), envelope);
     }
 
     private void appendEvent(OutboundPayout payout, PayoutState from, PayoutState to, String reason) {
@@ -108,7 +115,7 @@ public class PayoutTransitions {
         body.put("to", to.name());
         body.put("reason", reason == null ? "" : reason);
         envelope.put("payload", body);
-        outbox.append("wallet.payout." + to.name().toLowerCase(), key, key, envelope);
+        wallet_outbox.append("wallet.payout." + to.name().toLowerCase(), key, key, envelope);
     }
 
     /** Returns the amount to the usage of the day the payout was opened. The usage is never taken below zero. */
@@ -123,7 +130,7 @@ public class PayoutTransitions {
     }
 
     private void audit(OutboundPayout payout, PayoutState from, PayoutState to, String reason) {
-        jdbc.update("INSERT INTO audit_log (actor, action, entity_type, entity_id, details)"
+        jdbc.update("INSERT INTO wallet_audit_log (actor, action, entity_type, entity_id, details)"
                         + " VALUES ('wallet-service', ?, 'outbound_payout', ?, JSON_OBJECT('from', ?, 'to', ?, 'reason', ?))",
                 "PAYOUT_" + to.name(), String.valueOf(payout.getId()), from.name(), to.name(), reason == null ? "" : reason);
     }

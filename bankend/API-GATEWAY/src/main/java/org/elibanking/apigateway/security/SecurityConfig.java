@@ -9,9 +9,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.config.annotation.web.reactive.EnableWebFluxSecurity;
 import org.springframework.security.config.web.server.ServerHttpSecurity;
-import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
-import org.springframework.security.oauth2.jwt.JwtValidators;
-import org.springframework.security.oauth2.jwt.NimbusReactiveJwtDecoder;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.ReactiveJwtDecoder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
@@ -21,15 +19,15 @@ import org.springframework.security.web.server.context.NoOpServerSecurityContext
 import org.springframework.web.server.ServerWebExchange;
 import org.elibanking.common.security.AdminJwtAuthenticationConverter;
 import org.elibanking.common.security.AdminRbac;
+import org.elibanking.common.security.UserTokenDecoder;
 import reactor.core.publisher.Mono;
 
-import javax.crypto.spec.SecretKeySpec;
 import java.nio.charset.StandardCharsets;
 
 /**
  * All authentication and role checks happen here, in one place.
  * <ul>
- *   <li>public: auth flows (register, login, verify, reset…), Stripe webhook, health, Swagger</li>
+ *   <li>public: auth flows (register, login, verify, reset…), Stripe, Monnify and Flutterwave webhooks, health, Swagger</li>
  *   <li>ADMIN: user management, block / deduct / credit, list all accounts / transactions, /api/v1/admin/** (account-service admin endpoints), actuator</li>
  *   <li>everything else under /api: any logged-in user (ownership is checked by each service)</li>
  * </ul>
@@ -60,9 +58,11 @@ public class SecurityConfig {
                         .pathMatchers(PUBLIC_AUTH).permitAll()
                         .pathMatchers(HttpMethod.POST, "/api/v1/payments/webhook").permitAll()
                         .pathMatchers(HttpMethod.POST, "/api/v1/webhooks/monnify").permitAll()
+                        .pathMatchers(HttpMethod.POST, "/webhooks/flutterwave").permitAll()
                         .pathMatchers("/actuator/health", "/actuator/health/**", "/actuator/info").permitAll()
                         .pathMatchers(PUBLIC_DOCS).permitAll()
                         .pathMatchers(HttpMethod.GET, "/api/v1/users", "/api/v1/users/**").hasAnyAuthority(AdminRbac.CUSTOMERS_READ, AdminRbac.ADMIN_USERS_READ)
+                        .pathMatchers(HttpMethod.POST, "/api/v1/users/access-requests/*/approve", "/api/v1/users/access-requests/*/reject").hasAuthority(AdminRbac.ADMIN_USERS_MANAGE)
                         .pathMatchers(HttpMethod.PATCH, "/api/v1/users/**").hasAnyAuthority(AdminRbac.CUSTOMERS_MANAGE, AdminRbac.ADMIN_USERS_MANAGE)
                         .pathMatchers(HttpMethod.GET, "/api/v1/accounts").hasAuthority(AdminRbac.ACCOUNTS_READ)
                         .pathMatchers(HttpMethod.PUT, "/api/v1/accounts/*/block").hasAuthority(AdminRbac.ACCOUNTS_FREEZE)
@@ -92,20 +92,13 @@ public class SecurityConfig {
                 .build();
     }
 
-    /** HS256 tokens signed by auth-service with the shared JWT_SECRET; issuer and expiry are validated. */
+    /** Tokens signed by auth-service, checked with its public key; issuer, subject and expiry are validated. */
     @Bean
-    public ReactiveJwtDecoder jwtDecoder(@Value("${auth.jwt-secret:}") String secret,
+    public ReactiveJwtDecoder jwtDecoder(@Value("${auth.public-key:}") String publicKey,
                                          @Value("${auth.jwt-issuer}") String issuer) {
-        byte[] key = secret.getBytes(StandardCharsets.UTF_8);
-        if (key.length < 32) {
-            throw new IllegalStateException("JWT_SECRET must be set and at least 32 bytes (same value as auth-service)");
-        }
-        NimbusReactiveJwtDecoder decoder = NimbusReactiveJwtDecoder
-                .withSecretKey(new SecretKeySpec(key, "HmacSHA256"))
-                .macAlgorithm(MacAlgorithm.HS256)
-                .build();
-        decoder.setJwtValidator(JwtValidators.createDefaultWithIssuer(issuer));
-        return decoder;
+        JwtDecoder decoder = UserTokenDecoder.create(publicKey, issuer);
+        // The check only calculates. It never waits for a network or a disk, so it may run on the event loop.
+        return token -> Mono.fromCallable(() -> decoder.decode(token));
     }
 
     /** Read signed role and granular authority claims minted by auth-service. */

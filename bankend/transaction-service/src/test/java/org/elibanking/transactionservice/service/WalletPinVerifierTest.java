@@ -1,5 +1,6 @@
 package org.elibanking.transactionservice.service;
 
+import org.elibanking.common.testsupport.TestServiceKeys;
 import org.elibanking.common.security.ServiceTokens;
 import org.elibanking.transactionservice.exception.PinLockedException;
 import org.elibanking.transactionservice.exception.PinUnavailableException;
@@ -30,7 +31,7 @@ class WalletPinVerifierTest {
 
     private final RestClient.Builder builder = RestClient.builder();
     private final MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
-    private final ServiceTokens tokens = new ServiceTokens("transaction-service-test-secret-0123456789",
+    private final ServiceTokens tokens = new ServiceTokens(TestServiceKeys.TRANSACTION,
             "transaction-service", "wallet-service");
     private final WalletPinVerifier verifier = new WalletPinVerifier(builder, WALLET, tokens);
 

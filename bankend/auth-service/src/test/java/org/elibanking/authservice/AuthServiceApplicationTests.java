@@ -1,5 +1,6 @@
 package org.elibanking.authservice;
 
+import org.elibanking.common.testsupport.TestServiceKeys;
 import jakarta.persistence.EntityManager;
 import org.elibanking.authservice.service.UserAdminService;
 import org.junit.jupiter.api.Test;
@@ -21,8 +22,9 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest(properties = {
-        "auth.jwt-secret=test-secret-test-secret-test-secret-0123456789",
-        "internal-auth.jwt-secret=" + TestTokens.SERVICE_SECRET,
+        "auth.private-key=" + TestServiceKeys.LOGIN,
+        "auth.public-key=" + TestServiceKeys.LOGIN_PUBLIC,
+        "internal-auth.public-keys=" + TestServiceKeys.PUBLIC_KEYS,
         "auth.admin-email=",
         "auth.admin-password="
 })

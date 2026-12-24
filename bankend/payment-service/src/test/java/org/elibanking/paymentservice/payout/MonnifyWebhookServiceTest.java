@@ -31,14 +31,14 @@ class MonnifyWebhookServiceTest {
     private static final String BODY = "{\"eventType\":\"DISBURSEMENT_SUCCESSFUL\",\"eventData\":{" +
             "\"transactionReference\":\"out-000000000042\",\"amount\":100.00,\"currency\":\"NGN\"}}";
     private JdbcTemplate jdbc;
-    private OutboxWriter outbox;
+    private OutboxWriter payment_outbox;
     private MonnifyWebhookService service;
 
     @BeforeEach
     void setUp() {
         jdbc = mock(JdbcTemplate.class);
-        outbox = mock(OutboxWriter.class);
-        service = new MonnifyWebhookService(jdbc, new ObjectMapper(), outbox, SECRET);
+        payment_outbox = mock(OutboxWriter.class);
+        service = new MonnifyWebhookService(jdbc, new ObjectMapper(), payment_outbox, SECRET);
     }
 
     @Test
@@ -46,14 +46,14 @@ class MonnifyWebhookServiceTest {
         when(jdbc.update(anyString(), anyString())).thenReturn(1);
         when(jdbc.queryForObject(anyString(), eq(Integer.class), anyString())).thenReturn(1);
         service.record(BODY, sign(BODY));
-        verify(outbox).append(eq("payment.payout.updated"), eq("out-42"), eq("out-42"), any());
+        verify(payment_outbox).append(eq("payment.payout.updated"), eq("out-42"), eq("out-42"), any());
     }
 
     @Test
     void rejectsInvalidSignatureBeforeParsingOrWriting() {
         assertEquals(HttpStatus.BAD_REQUEST, assertThrows(ResponseStatusException.class,
                 () -> service.record(BODY, "0".repeat(128))).getStatusCode());
-        verifyNoInteractions(jdbc, outbox);
+        verifyNoInteractions(jdbc, payment_outbox);
     }
 
     @Test
@@ -68,7 +68,7 @@ class MonnifyWebhookServiceTest {
         when(jdbc.queryForObject(anyString(), eq(Integer.class), anyString())).thenReturn(1);
         when(jdbc.update(anyString(), anyString())).thenThrow(new DuplicateKeyException("duplicate"));
         service.record(BODY, sign(BODY));
-        verifyNoInteractions(outbox);
+        verifyNoInteractions(payment_outbox);
     }
 
     private static String sign(String body) throws Exception {

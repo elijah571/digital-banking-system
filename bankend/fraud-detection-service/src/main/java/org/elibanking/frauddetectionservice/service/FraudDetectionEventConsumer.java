@@ -25,11 +25,7 @@ public class FraudDetectionEventConsumer {
         Map<String, Object> body = KafkaEventEnvelope.payload(payload);
         log.info("Received transaction for fraud check: {}", body.get("transactionId"));
         KafkaEventEnvelope.withContext(payload, () -> {
-            try {
-                fraudDetectionService.checkTransaction(body);
-            } catch (Exception e) {
-                log.error("Error processing transaction for fraud check: {}", body.get("transactionId"), e);
-            }
+            fraudDetectionService.checkTransaction(body);
         });
     }
 }

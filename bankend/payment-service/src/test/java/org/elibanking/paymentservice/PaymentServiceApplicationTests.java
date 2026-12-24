@@ -1,11 +1,11 @@
 package org.elibanking.paymentservice;
 
+import org.elibanking.common.testsupport.TestServiceKeys;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
-import org.elibanking.paymentservice.security.UserTokens;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -13,8 +13,9 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 @SpringBootTest(properties = {
         "stripe.secret-key=",
         "stripe.webhook-secret=",
-        "internal-auth.jwt-secret=payment-service-test-secret-0123456789",
-        "auth.jwt-secret=" + UserTokens.SECRET,
+        "internal-auth.private-key=" + TestServiceKeys.PAYMENT,
+        "internal-auth.public-keys=" + TestServiceKeys.PUBLIC_KEYS,
+        "auth.public-key=" + TestServiceKeys.LOGIN_PUBLIC,
         "payout.provider=simulator",
         "payout.monnify.api-key=",
         "payout.monnify.secret-key=",

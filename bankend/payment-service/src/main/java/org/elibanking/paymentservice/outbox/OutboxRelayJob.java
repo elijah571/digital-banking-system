@@ -5,7 +5,7 @@ import org.springframework.core.env.Environment;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-/** Runs the outbox relay on a schedule. Tests turn it off and call the relay themselves, so runs are deterministic. */
+/** Runs the payment_outbox relay on a schedule. Tests turn it off and call the relay themselves, so runs are deterministic. */
 @Component
 @RequiredArgsConstructor
 public class OutboxRelayJob {

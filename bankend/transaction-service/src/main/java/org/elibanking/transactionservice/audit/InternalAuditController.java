@@ -25,7 +25,7 @@ public class InternalAuditController {
         int size = Math.max(1, Math.min(limit, 200));
         Timestamp cutoff = beforeAt == null ? null : Timestamp.from(beforeAt);
         return jdbc.query("SELECT id, occurred_at, actor, action, entity_type, entity_id, correlation_id, " +
-                        "CAST(details AS CHAR) details FROM audit_log WHERE (? IS NULL OR occurred_at < ? " +
+                        "CAST(details AS CHAR) details FROM transaction_audit_log WHERE (? IS NULL OR occurred_at < ? " +
                         "OR (occurred_at = ? AND id < ?)) ORDER BY occurred_at DESC, id DESC LIMIT ?",
                 (rs, n) -> new Entry(rs.getLong("id"), rs.getTimestamp("occurred_at").toInstant(),
                         rs.getString("actor"), rs.getString("action"), rs.getString("entity_type"),

@@ -27,7 +27,7 @@ class PayoutDispatchServiceTest {
     private JdbcTemplate jdbc;
     private TransactionTemplate tx;
     private PayoutProvider provider;
-    private OutboxWriter outbox;
+    private OutboxWriter payment_outbox;
     private PayoutDispatchService service;
 
     @BeforeEach
@@ -35,12 +35,12 @@ class PayoutDispatchServiceTest {
         jdbc = mock(JdbcTemplate.class);
         tx = mock(TransactionTemplate.class);
         provider = mock(PayoutProvider.class);
-        outbox = mock(OutboxWriter.class);
+        payment_outbox = mock(OutboxWriter.class);
         doAnswer(call -> {
             ((java.util.function.Consumer<org.springframework.transaction.TransactionStatus>) call.getArgument(0)).accept(null);
             return null;
         }).when(tx).executeWithoutResult(any());
-        service = new PayoutDispatchService(jdbc, new ObjectMapper(), provider, outbox, tx);
+        service = new PayoutDispatchService(jdbc, new ObjectMapper(), provider, payment_outbox, tx);
     }
 
     @Test
@@ -56,7 +56,7 @@ class PayoutDispatchServiceTest {
 
     @Test
     void duplicatePayoutEventDoesNotReplaceTheDurableRequest() throws Exception {
-        when(jdbc.update(contains("processed_event"), anyString())).thenThrow(new DuplicateKeyException("duplicate event"));
+        when(jdbc.update(contains("payment_processed_event"), anyString())).thenThrow(new DuplicateKeyException("duplicate event"));
         service.requested(mapper.readValue("{\"eventId\":\"evt-1\",\"payload\":{" +
                 "\"payoutKey\":\"out-42\",\"idempotencyKey\":\"out-42\",\"amount\":\"250.00\","
                 + "\"currency\":\"NGN\",\"bankCode\":\"044\",\"destinationAccountNumber\":\"0123456789\","
@@ -67,7 +67,7 @@ class PayoutDispatchServiceTest {
     @Test
     void reconcilingAStuckProcessingPayoutSettlesItOnlyWhenTheProviderStatusMatches() {
         // A payout left PROCESSING past the window is reconciled by asking the provider for its authoritative status. A SUCCESS
-        // whose reference+amount+currency match the record settles it: state becomes SUCCESS and the wallet is told via outbox.
+        // whose reference+amount+currency match the record settles it: state becomes SUCCESS and the wallet is told via payment_outbox.
         dueForReconciliation("out-77", "PROCESSING", "flutterwave");
         when(provider.checkStatus("out-77", "flutterwave")).thenReturn(
                 new PayoutProvider.StatusResult(PayoutProvider.PayoutStatus.SUCCESS, "out-77", new BigDecimal("500.00"), "NGN"));
@@ -78,7 +78,7 @@ class PayoutDispatchServiceTest {
         verify(provider, never()).initiatePayout(any());
         verify(provider, never()).send(anyString(), any(), anyString(), anyString(), any(), any());
         verify(jdbc).update(contains("SET state=?,provider_reference=?"), eq("SUCCESS"), eq("out-77"), eq("out-77"));
-        verify(outbox).append(eq("payment.payout.success"), anyString(), anyString(), any());
+        verify(payment_outbox).append(eq("payment.payout.success"), anyString(), anyString(), any());
     }
 
     @Test
@@ -94,7 +94,7 @@ class PayoutDispatchServiceTest {
         verify(provider, never()).initiatePayout(any());
         verify(provider, never()).send(anyString(), any(), anyString(), anyString(), any(), any());
         verify(jdbc).update(contains("state='PENDING_PROVIDER',retry_count=?"), eq(1), eq("out-88"));
-        verify(outbox, never()).append(eq("payment.payout.success"), anyString(), anyString(), any());
+        verify(payment_outbox, never()).append(eq("payment.payout.success"), anyString(), anyString(), any());
     }
 
     @Test
@@ -109,7 +109,7 @@ class PayoutDispatchServiceTest {
         verify(provider, never()).initiatePayout(any());
         verify(jdbc).update(contains("SET state='AMBIGUOUS'"), eq("out-99"));
         verify(jdbc, never()).update(contains("SET state=?,provider_reference=?"), any(), any(), any());
-        verify(outbox, never()).append(anyString(), anyString(), anyString(), any());
+        verify(payment_outbox, never()).append(anyString(), anyString(), anyString(), any());
     }
 
     /** Scripts the jdbc reads so one due payout flows through reconcileAmbiguous() and is claimed into RECONCILING. */

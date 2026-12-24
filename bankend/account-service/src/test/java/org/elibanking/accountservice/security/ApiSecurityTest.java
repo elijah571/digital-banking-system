@@ -69,8 +69,8 @@ class ApiSecurityTest {
     }
 
     @Test
-    void aTokenSignedWithTheWrongSecretIsRejected() {
-        assertEquals(401, get("/api/v1/accounts/me", TestTokens.userTokenWithTheWrongSecret("user-1")));
+    void aTokenSignedWithTheWrongKeyIsRejected() {
+        assertEquals(401, get("/api/v1/accounts/me", TestTokens.userTokenWithTheWrongKey("user-1")));
     }
 
     @Test

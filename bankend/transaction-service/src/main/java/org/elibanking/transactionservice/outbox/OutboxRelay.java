@@ -15,7 +15,7 @@ import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Publishes outbox events (wallet-plan 3.8). An event goes out only once its transfer is held (held_at is set), so a transfer
+ * Publishes transaction_outbox events (wallet-plan 3.8). An event goes out only once its transfer is held (held_at is set), so a transfer
  * that is refused never reaches the fraud check. Rows are locked with SKIP LOCKED, so two relays never send the same row. A
  * row that fails stays unsent and is retried. Delivery is at least once.
  */
@@ -39,7 +39,7 @@ public class OutboxRelay {
     public int publishPending() {
         List<Map<String, Object>> rows = jdbc.queryForList("""
                 SELECT o.id, o.topic, o.message_key, o.payload
-                FROM outbox o
+                FROM transaction_outbox o
                 WHERE o.sent_at IS NULL
                   AND EXISTS (SELECT 1 FROM transactions t WHERE t.id = o.aggregate_id AND t.held_at IS NOT NULL)
                 ORDER BY o.id
@@ -54,7 +54,7 @@ public class OutboxRelay {
                 KafkaEventHeaders.apply((Map<?, ?>) event,
                         (name, value) -> record.headers().add(name, value));
                 kafka.send(record).get(10, TimeUnit.SECONDS);
-                jdbc.update("UPDATE outbox SET sent_at = NOW(6) WHERE id = ?", row.get("id"));
+                jdbc.update("UPDATE transaction_outbox SET sent_at = NOW(6) WHERE id = ?", row.get("id"));
                 sent++;
             } catch (Exception e) {
                 // Keep the order: stop at the first failure, and retry from there on the next run.

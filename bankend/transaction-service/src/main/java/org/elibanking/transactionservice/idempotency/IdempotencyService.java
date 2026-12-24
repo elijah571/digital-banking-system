@@ -51,7 +51,7 @@ public class IdempotencyService {
     public Begin begin(String scope, String key, String requestHash, Duration lease) {
         long leaseMicros = lease.toNanos() / 1000;
         try {
-            jdbc.update("INSERT INTO idempotency_record (scope, idem_key, request_hash, status, lease_until)"
+            jdbc.update("INSERT INTO transaction_idempotency_record (scope, idem_key, request_hash, status, lease_until)"
                             + " VALUES (?, ?, ?, 'IN_PROGRESS', TIMESTAMPADD(MICROSECOND, ?, CURRENT_TIMESTAMP(6)))",
                     scope, key, requestHash, leaseMicros);
             return new Begin(null, null);
@@ -70,7 +70,7 @@ public class IdempotencyService {
                         + " is still in progress; retry after it has finished");
             }
             // The earlier attempt died holding the key. Take it over. If it had saved a transfer, that transfer is resumed.
-            jdbc.update("UPDATE idempotency_record SET lease_until = TIMESTAMPADD(MICROSECOND, ?, CURRENT_TIMESTAMP(6))"
+            jdbc.update("UPDATE transaction_idempotency_record SET lease_until = TIMESTAMPADD(MICROSECOND, ?, CURRENT_TIMESTAMP(6))"
                     + " WHERE scope = ? AND idem_key = ? AND status = 'IN_PROGRESS'", leaseMicros, scope, key);
             return new Begin(null, row.transactionId());
         }
@@ -79,7 +79,7 @@ public class IdempotencyService {
     /** Links the transfer to its key. Must run inside the transaction that saves the transfer, so the two commit together. */
     @Transactional(propagation = Propagation.MANDATORY)
     public void recordTransaction(String scope, String key, String transactionId) {
-        int updated = jdbc.update("UPDATE idempotency_record SET transaction_id = ?"
+        int updated = jdbc.update("UPDATE transaction_idempotency_record SET transaction_id = ?"
                 + " WHERE scope = ? AND idem_key = ? AND status = 'IN_PROGRESS'", transactionId, scope, key);
         if (updated != 1) {
             throw new IllegalStateException("no IN_PROGRESS idempotency record for Idempotency-Key " + key);
@@ -89,7 +89,7 @@ public class IdempotencyService {
     /** Stores the response and marks the record DONE. */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void complete(String scope, String key, int responseStatus, String responseBodyJson) {
-        int updated = jdbc.update("UPDATE idempotency_record SET status = 'DONE', response_status = ?, response_body = ?"
+        int updated = jdbc.update("UPDATE transaction_idempotency_record SET status = 'DONE', response_status = ?, response_body = ?"
                 + " WHERE scope = ? AND idem_key = ? AND status = 'IN_PROGRESS'", responseStatus, responseBodyJson, scope, key);
         if (updated != 1) {
             throw new IllegalStateException("no IN_PROGRESS idempotency record for Idempotency-Key " + key);
@@ -102,7 +102,7 @@ public class IdempotencyService {
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void release(String scope, String key) {
-        jdbc.update("DELETE FROM idempotency_record WHERE scope = ? AND idem_key = ?"
+        jdbc.update("DELETE FROM transaction_idempotency_record WHERE scope = ? AND idem_key = ?"
                 + " AND status = 'IN_PROGRESS' AND transaction_id IS NULL", scope, key);
     }
 
@@ -120,7 +120,7 @@ public class IdempotencyService {
         List<Row> rows = jdbc.query("""
                 SELECT request_hash, status, response_status, response_body, transaction_id,
                        lease_until > CURRENT_TIMESTAMP(6) AS live
-                FROM idempotency_record WHERE scope = ? AND idem_key = ? FOR UPDATE
+                FROM transaction_idempotency_record WHERE scope = ? AND idem_key = ? FOR UPDATE
                 """, (rs, n) -> new Row(
                 rs.getString("request_hash"),
                 "DONE".equals(rs.getString("status")),

@@ -1,5 +1,6 @@
 package org.elibanking.walletservice;
 
+import org.elibanking.common.testsupport.TestServiceKeys;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
@@ -49,12 +50,13 @@ public class TestcontainersConfiguration {
     @Bean
     DynamicPropertyRegistrar testSecrets() {
         return registry -> {
-            registry.add("auth.jwt-secret", () -> TestTokens.USER_SECRET);
-            registry.add("internal-auth.jwt-secret", () -> TestTokens.SERVICE_SECRET);
+            registry.add("auth.public-key", () -> TestServiceKeys.LOGIN_PUBLIC);
+            registry.add("internal-auth.private-key", () -> TestServiceKeys.WALLET);
+            registry.add("internal-auth.public-keys", () -> TestServiceKeys.PUBLIC_KEYS);
             registry.add("pin.pepper", () -> "wallet-test-pepper-0123456789abcdefghij");
             registry.add("pin.otp-hmac-key", () -> "wallet-test-otp-hmac-key-0123456789abcdef");
             // The Kafka address defaults to localhost:9092, which is the dev broker (compose publishes it). No context may reach it:
-            // the listeners and the outbox relay stay off, and the admin creates no topics. A test that needs Kafka starts its own
+            // the listeners and the wallet_outbox relay stay off, and the admin creates no topics. A test that needs Kafka starts its own
             // listeners on its own broker (DepositEventKafkaTest).
             registry.add("spring.kafka.listener.auto-startup", () -> "false");
             registry.add("spring.kafka.admin.auto-create", () -> "false");

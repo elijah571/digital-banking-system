@@ -37,4 +37,10 @@ public interface TransactionRepository extends JpaRepository<Transaction, String
     List<Transaction> findTop50ByStatusAndCreatedAtBefore(
             org.elibanking.transactionservice.entity.TransactionStatus status, java.time.LocalDateTime cutoff);
 
+    List<Transaction> findTop50ByStatusInAndFinalClaimedAtBefore(
+            List<org.elibanking.transactionservice.entity.TransactionStatus> statuses, LocalDateTime cutoff);
+
+    @Query(value = "SELECT * FROM transactions WHERE status='PENDING_VERIFICATION' AND COALESCE(verification_started_at, created_at) < :cutoff ORDER BY created_at LIMIT 50", nativeQuery = true)
+    List<Transaction> findExpiredVerifications(@Param("cutoff") LocalDateTime cutoff);
+
 }

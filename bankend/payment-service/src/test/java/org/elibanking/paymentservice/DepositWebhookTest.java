@@ -1,6 +1,6 @@
 package org.elibanking.paymentservice;
 
-import org.elibanking.paymentservice.security.UserTokens;
+import org.elibanking.common.testsupport.TestServiceKeys;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -30,8 +30,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * bad signature records nothing, and an event with no deposit is left to the legacy path. Real MySQL and Kafka.
  */
 @SpringBootTest(properties = {
-        "auth.jwt-secret=" + UserTokens.SECRET,
-        "internal-auth.jwt-secret=" + TestTokens.SERVICE_SECRET,
+        "auth.public-key=" + TestServiceKeys.LOGIN_PUBLIC,
+        "internal-auth.private-key=" + TestServiceKeys.PAYMENT,
+        "internal-auth.public-keys=" + TestServiceKeys.PUBLIC_KEYS,
         "stripe.webhook-secret=" + DepositWebhookTest.WEBHOOK_SECRET,
         "outbox.relay.enabled=false"})
 @AutoConfigureMockMvc
@@ -60,7 +61,7 @@ class DepositWebhookTest {
 
         assertEquals(1, outboxRows(deposit, "payment.intent.succeeded"), "the replay adds no second row");
         assertEquals(1, processedEvents(eventId), "the event id is recorded once");
-        String payload = jdbc.queryForObject("SELECT payload FROM outbox WHERE aggregate_id = ?", String.class, deposit);
+        String payload = jdbc.queryForObject("SELECT payload FROM payment_outbox WHERE aggregate_id = ?", String.class, deposit);
         // MySQL stores a JSON column with a space after ':' and ',', so compare the parsed fields, not the text.
         JsonNode body = new ObjectMapper().readTree(payload).get("payload");
         assertEquals("20000.00", body.get("amountReceived").asText());
@@ -75,7 +76,7 @@ class DepositWebhookTest {
         deliver(failed("evt_" + UUID.randomUUID(), deposit)).andExpect(status().isOk());
 
         assertEquals(1, outboxRows(deposit, "payment.intent.failed"));
-        String payload = jdbc.queryForObject("SELECT payload FROM outbox WHERE aggregate_id = ?", String.class, deposit);
+        String payload = jdbc.queryForObject("SELECT payload FROM payment_outbox WHERE aggregate_id = ?", String.class, deposit);
         assertTrue(payload.contains("Card declined"), payload);
     }
 
@@ -112,12 +113,12 @@ class DepositWebhookTest {
     /** How many times this Stripe event id is recorded. The table is shared by the tests in this class, so count by id. */
     private int processedEvents(String eventId) {
         return jdbc.queryForObject(
-                "SELECT COUNT(*) FROM processed_event WHERE consumer = 'stripe-webhook' AND event_id = ?",
+                "SELECT COUNT(*) FROM payment_processed_event WHERE consumer = 'stripe-webhook' AND event_id = ?",
                 Integer.class, eventId);
     }
 
     private int outboxRows(String deposit, String topic) {
-        return jdbc.queryForObject("SELECT COUNT(*) FROM outbox WHERE aggregate_id = ? AND topic = ?",
+        return jdbc.queryForObject("SELECT COUNT(*) FROM payment_outbox WHERE aggregate_id = ? AND topic = ?",
                 Integer.class, deposit, topic);
     }
 

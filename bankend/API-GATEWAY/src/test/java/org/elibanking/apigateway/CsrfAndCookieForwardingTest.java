@@ -1,5 +1,6 @@
 package org.elibanking.apigateway;
 
+import org.elibanking.common.testsupport.TestServiceKeys;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.BeforeEach;
@@ -34,7 +35,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {
-                "auth.jwt-secret=" + AdminRoutesTest.SECRET,
+                "auth.public-key=" + TestServiceKeys.LOGIN_PUBLIC,
                 "CORS_ALLOWED_ORIGINS=http://localhost:3000,http://localhost:5173"
         })
 @Import(TestcontainersConfiguration.class)

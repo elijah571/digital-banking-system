@@ -63,13 +63,15 @@ jobs:
           STRIPE_SECRET_KEY: ${{ secrets.STRIPE_TEST_SECRET_KEY }}
           STRIPE_PUBLISHABLE_KEY: ${{ secrets.STRIPE_TEST_PUBLISHABLE_KEY }}
         run: |
-          cp .env.example .env
+          ./scripts/generate-secrets.sh   # .env, with random signing keys
           set_env() { sed -i "s|^$1=.*|$1=$2|" .env; grep -q "^$1=" .env || echo "$1=$2" >> .env; }
           set_env MYSQL_ROOT_PASSWORD "$(openssl rand -hex 16)"
-          set_env JWT_SECRET "$(openssl rand -hex 48)"
           set_env ADMIN_EMAIL "admin@ci.example.com"
           set_env ADMIN_PASSWORD "Ci$(openssl rand -hex 12)1"
-          set_env SMTP_MAIL ""            # empty: emails (and OTPs) are logged, the smoke test reads them
+          set_env SECOND_ADMIN_EMAIL "admin2@ci.example.com"
+          set_env SECOND_ADMIN_PASSWORD "Ci$(openssl rand -hex 12)2"
+          set_env SMTP_MAIL ""
+          set_env MAIL_LOG_ONLY "true"    # emails (and OTPs) are logged and not sent: the smoke test reads them
           set_env SMTP_PASSWORD ""
           set_env STRIPE_WEBHOOK_SECRET "whsec_$(openssl rand -hex 24)"
           # Optional repository secrets; without them the Stripe check is reported as SKIP

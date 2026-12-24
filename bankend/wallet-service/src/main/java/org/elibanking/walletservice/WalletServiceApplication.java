@@ -5,7 +5,7 @@ import org.springframework.cloud.openfeign.EnableFeignClients;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.scheduling.annotation.EnableScheduling;
 
-/** Scheduling runs the outbox relay and the deposit expiry job (wallet-plan 3.5, 3.8). Without it neither fires. */
+/** Scheduling runs the wallet_outbox relay and the deposit expiry job (wallet-plan 3.5, 3.8). Without it neither fires. */
 @SpringBootApplication
 @EnableFeignClients
 @EnableScheduling

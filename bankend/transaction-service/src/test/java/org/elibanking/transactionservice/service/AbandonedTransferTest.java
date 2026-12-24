@@ -1,5 +1,6 @@
 package org.elibanking.transactionservice.service;
 
+import org.elibanking.common.testsupport.TestServiceKeys;
 import org.elibanking.transactionservice.TestcontainersConfiguration;
 import org.elibanking.transactionservice.client.AccountService;
 import org.elibanking.transactionservice.client.LedgerClient;
@@ -9,7 +10,6 @@ import org.elibanking.transactionservice.entity.TransactionStatus;
 import org.elibanking.transactionservice.entity.TransactionType;
 import org.elibanking.transactionservice.repository.TransactionRepository;
 import org.elibanking.transactionservice.security.Caller;
-import org.elibanking.transactionservice.security.UserTokens;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -45,9 +45,10 @@ import static org.mockito.Mockito.when;
  * A claim that a crash left half done is finished from its recorded outcome, never released. A code that arrives after the
  * release is refused.
  */
-@SpringBootTest(properties = {"transfer.pin-required=false", "internal-auth.jwt-secret=transaction-service-test-secret-0123456789",
+@SpringBootTest(properties = {"transfer.pin-required=false", "internal-auth.private-key=" + TestServiceKeys.TRANSACTION,
+        "internal-auth.public-keys=" + TestServiceKeys.PUBLIC_KEYS,
         "otp.hmac-key=transaction-service-test-otp-hmac-key-0123456789",
-        "auth.jwt-secret=" + UserTokens.SECRET, "outbox.relay.enabled=false", "transfer.recovery.enabled=false"})
+        "auth.public-key=" + TestServiceKeys.LOGIN_PUBLIC, "outbox.relay.enabled=false", "transfer.recovery.enabled=false"})
 @Import(TestcontainersConfiguration.class)
 class AbandonedTransferTest {
 
@@ -104,7 +105,7 @@ class AbandonedTransferTest {
         assertEquals(TransactionStatus.EXPIRED, statusOf(id));
         ArgumentCaptor<LedgerClient.LedgerEntryRequest> posted = ArgumentCaptor.forClass(LedgerClient.LedgerEntryRequest.class);
         verify(ledger, times(1)).post(posted.capture());
-        assertEquals("tx-" + id + "-release", posted.getValue().idempotencyKey());
+        assertEquals("tx-" + id + "-final", posted.getValue().idempotencyKey());
 
         // The code arrives late: it is refused, and nothing is released again.
         assertThrows(IllegalStateException.class, () -> transfers.verifyOTP(id, otp, CALLER));
@@ -127,7 +128,7 @@ class AbandonedTransferTest {
         assertEquals(TransactionStatus.COMPLETED, statusOf(id));
         ArgumentCaptor<LedgerClient.LedgerEntryRequest> posted = ArgumentCaptor.forClass(LedgerClient.LedgerEntryRequest.class);
         verify(ledger, times(1)).post(posted.capture());
-        assertEquals("tx-" + id + "-settle", posted.getValue().idempotencyKey());
+        assertEquals("tx-" + id + "-final", posted.getValue().idempotencyKey());
         assertThrows(IllegalStateException.class, () -> transfers.verifyOTP(id, otp, CALLER));
         verify(ledger, times(1)).post(any());
     }
@@ -214,6 +215,15 @@ class AbandonedTransferTest {
                 + Concurrently.count(outcomes, IllegalStateException.class), "the late code got one answer");
     }
 
+    @Test
+    void verificationResultForUnheldProcessingTransferThrowsForKafkaRetry() {
+        String id = processingTransfer();
+        jdbc.update("UPDATE transactions SET held_at = NULL WHERE id = ?", id);
+
+        assertThrows(IllegalStateException.class, () -> consumer.consumeVerificationRequired(Map.of(
+                "transactionId", id, "accountNumber", "1000000001", "reason", "review", "amount", "250.00")));
+    }
+
     // ------------------------------------------------------------------ helpers
 
     private String processingTransfer() {
@@ -226,6 +236,7 @@ class AbandonedTransferTest {
         transaction.setReferenceNumber("REF-ABANDON-" + UUID.randomUUID());
         transaction.setType(TransactionType.TRANSFER);
         transaction.setStatus(TransactionStatus.PROCESSING);
+        transaction.setHeldAt(LocalDateTime.now());
         transaction.setAmount(new BigDecimal("250.00"));
         return transactions.saveAndFlush(transaction).getId();
     }
@@ -239,19 +250,20 @@ class AbandonedTransferTest {
     }
 
     private long outboxCount(String topic, String aggregateId) {
-        return jdbc.queryForObject("SELECT COUNT(*) FROM outbox WHERE topic = ? AND aggregate_id = ?",
+        return jdbc.queryForObject("SELECT COUNT(*) FROM transaction_outbox WHERE topic = ? AND aggregate_id = ?",
                 Long.class, topic, aggregateId);
     }
 
     private JsonNode latestOutboxEvent(String topic, String aggregateId) {
-        String payload = jdbc.queryForObject("SELECT payload FROM outbox WHERE topic = ? AND aggregate_id = ? ORDER BY id DESC LIMIT 1",
+        String payload = jdbc.queryForObject("SELECT payload FROM transaction_outbox WHERE topic = ? AND aggregate_id = ? ORDER BY id DESC LIMIT 1",
                 String.class, topic, aggregateId);
         return mapper.readTree(payload);
     }
 
     /** Puts the transfer's creation far enough back that it is past the code's lifetime and the margin. */
     private void leaveItAbandoned(String id) {
-        jdbc.update("UPDATE transactions SET created_at = ? WHERE id = ?", LocalDateTime.now().minusHours(1), id);
+        LocalDateTime abandonedAt = LocalDateTime.now().minusHours(1);
+        jdbc.update("UPDATE transactions SET created_at = ?, verification_started_at = ? WHERE id = ?", abandonedAt, abandonedAt, id);
     }
 
     /** The code's five minutes are over. */

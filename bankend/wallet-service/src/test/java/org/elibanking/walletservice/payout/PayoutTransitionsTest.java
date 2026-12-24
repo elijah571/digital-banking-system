@@ -17,7 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
- * The one writer of payout state (wallet-plan 8.3), with real MySQL: a move is checked, audited, put on the outbox, and gives the
+ * The one writer of payout state (wallet-plan 8.3), with real MySQL: a move is checked, audited, put on the wallet_outbox, and gives the
  * daily usage back when it ends the payout without a settle.
  */
 @SpringBootTest
@@ -49,9 +49,9 @@ class PayoutTransitionsTest {
                 "the approver said no"));
         assertEquals("0.00", usage(account), "a rejection gives the allowance back");
         assertEquals("REJECTED", stateOf(id));
-        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM audit_log WHERE entity_type = 'outbound_payout'"
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM wallet_audit_log WHERE entity_type = 'outbound_payout'"
                 + " AND entity_id = ? AND action = 'PAYOUT_REJECTED'", Integer.class, String.valueOf(id)));
-        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM outbox WHERE message_key = ? AND topic = 'wallet.payout.rejected'",
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM wallet_outbox WHERE message_key = ? AND topic = 'wallet.payout.rejected'",
                 Integer.class, "out-" + id));
     }
 
@@ -98,9 +98,9 @@ class PayoutTransitionsTest {
             transitions.move(payout, PayoutState.PENDING_PROVIDER, "queued");
         });
         assertEquals("PENDING_PROVIDER", stateOf(id));
-        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM outbox WHERE topic='payout.requested' AND message_key=?",
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM wallet_outbox WHERE topic='payout.requested' AND message_key=?",
                 Integer.class, "out-" + id));
-        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM outbox WHERE topic='wallet.payout.pending_provider' AND message_key=?",
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM wallet_outbox WHERE topic='wallet.payout.pending_provider' AND message_key=?",
                 Integer.class, "out-" + id));
     }
 

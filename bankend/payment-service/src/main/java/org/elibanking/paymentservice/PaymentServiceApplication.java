@@ -4,7 +4,7 @@ import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.scheduling.annotation.EnableScheduling;
 
-/** Scheduling runs the outbox relay (wallet-plan 3.8). Without it, the @Scheduled relay never fires and events never leave the outbox. */
+/** Scheduling runs the payment_outbox relay (wallet-plan 3.8). Without it, the @Scheduled relay never fires and events never leave the payment_outbox. */
 @SpringBootApplication
 @EnableScheduling
 public class PaymentServiceApplication {

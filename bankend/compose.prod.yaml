@@ -3,10 +3,10 @@
 #   docker compose -f compose.yaml -f compose.prod.yaml up -d
 #
 # - Only the API gateway is reachable from outside (put HTTPS in front of it).
-# - MySQL / Redis / Kafka and the internal services are reachable only on the Docker network.
-# - Redis requires a password (REDIS_PASSWORD); Compose refuses to start without it.
-# - Infrastructure hosts / ports / credentials are overridable from .env, so .env can point at
-#   either the bundled Compose containers (the defaults) or external managed cloud instances.
+# - Managed MySQL is used by every backend service; the bundled MySQL is opt-in only.
+# - Redis and internal services are reachable only on the Docker network.
+# - Production Redis connects to the managed REDIS_URL over TLS.
+# - Bundled Redis / Kafka can be enabled with local-redis / local-kafka profiles.
 # - Containers restart automatically (also after a server reboot).
 # - Swagger UI / API docs are switched off.
 # Requires Docker Compose >= 2.24 (for !reset).
@@ -21,52 +21,57 @@ x-prod: &prod
 
 x-prod-app-env: &prod-app-env
   SPRING_PROFILES_ACTIVE: prod
+  SPRING_FLYWAY_BASELINE_ON_MIGRATE: "false"
   SPRINGDOC_API_DOCS_ENABLED: "false"
   SPRINGDOC_SWAGGER_UI_ENABLED: "false"
   MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE: "health,info"
   JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=75"
 
-# MySQL + Kafka connection settings shared by every backend service. Each value defaults to the
-# bundled Compose container but can be overridden in .env to target a managed instance. MYSQL_PASSWORD
-# defaults to the bundled MySQL's root password; set MYSQL_USER / MYSQL_PASSWORD for an external DB.
+# MySQL + Kafka connection settings shared by every backend service. Each service has its own database, user
+# and password (compose.yaml). An administrator makes them once with the db-users service, see docs/deploy.md.
 x-prod-infra-env: &prod-infra-env
-  MYSQL_HOST: ${MYSQL_HOST:-mysql}
-  MYSQL_PORT: ${MYSQL_PORT:-3306}
-  MYSQL_USER: ${MYSQL_USER:-root}
-  MYSQL_PASSWORD: ${MYSQL_PASSWORD:-${MYSQL_ROOT_PASSWORD:?set MYSQL_ROOT_PASSWORD (or MYSQL_PASSWORD) in .env}}
-  KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_BOOTSTRAP_SERVERS:-kafka:29092}
+  MYSQL_HOST: ${MYSQL_HOST:?set MYSQL_HOST in prod.env}
+  MYSQL_PORT: ${MYSQL_PORT:?set MYSQL_PORT in prod.env}
+  MYSQL_CREATE_DB: "false"
+  MYSQL_SSL_MODE: ${MYSQL_SSL_MODE:-VERIFY_IDENTITY}
+  KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_BROKER:?set KAFKA_BROKER in prod.env}
+  SPRING_KAFKA_PROPERTIES_SECURITY_PROTOCOL: SSL
+  SPRING_KAFKA_PROPERTIES_SSL_TRUSTSTORE_TYPE: PEM
+  SPRING_KAFKA_PROPERTIES_SSL_TRUSTSTORE_CERTIFICATES: ${KAFKA_CA_CERT:?set KAFKA_CA_CERT in prod.env}
+  SPRING_KAFKA_PROPERTIES_SSL_KEYSTORE_TYPE: PEM
+  SPRING_KAFKA_PROPERTIES_SSL_KEYSTORE_CERTIFICATE_CHAIN: ${KAFKA_ACCESS_CERT:?set KAFKA_ACCESS_CERT in prod.env}
+  SPRING_KAFKA_PROPERTIES_SSL_KEYSTORE_KEY: ${KAFKA_ACCESS_KEY:?set KAFKA_ACCESS_KEY in prod.env}
 
-# Redis connection + authentication for the Redis-dependent services. REDIS_PASSWORD is required
-# (enforced on the redis service below). Set REDIS_SSL_ENABLED=true for a managed Redis over TLS.
+# Managed Redis connection settings for Redis-dependent services.
 x-prod-redis-env: &prod-redis-env
-  REDIS_HOST: ${REDIS_HOST:-redis}
-  REDIS_PORT: ${REDIS_PORT:-6379}
-  SPRING_DATA_REDIS_PASSWORD: ${REDIS_PASSWORD}
-  SPRING_DATA_REDIS_SSL_ENABLED: ${REDIS_SSL_ENABLED:-false}
+  SPRING_DATA_REDIS_URL: ${REDIS_URL:?set REDIS_URL in prod.env}
+  SPRING_DATA_REDIS_SSL_ENABLED: ${REDIS_SSL_ENABLED:-true}
 
 services:
   mysql:
     <<: *prod
+    profiles: ["local-mysql"]
     environment:
-      # No default in production: Compose refuses to start without an explicit root password.
-      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?set MYSQL_ROOT_PASSWORD in .env}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-}
     ports: !reset []
+  # Not part of a normal start. An administrator runs it: docs/deploy.md, "Database users".
+  db-users:
+    profiles: ["db-users"]
+    environment:
+      MYSQL_HOST: ${MYSQL_HOST:?set MYSQL_HOST in prod.env}
+      MYSQL_PORT: ${MYSQL_PORT:?set MYSQL_PORT in prod.env}
+      MYSQL_ADMIN_USER: ${MYSQL_ADMIN_USER:-}
+      MYSQL_ADMIN_PASSWORD: ${MYSQL_ADMIN_PASSWORD:-}
+      MYSQL_SSL_MODE: ${MYSQL_SSL_MODE:-VERIFY_IDENTITY}
+      MYSQL_SSL_CA: ${MYSQL_SSL_CA:-/etc/pki/tls/certs/ca-bundle.crt}
+    depends_on: !override []
   redis:
     <<: *prod
-    # Production Redis rejects unauthenticated clients; REDIS_PASSWORD is required.
-    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD:?REDIS_PASSWORD is required}"]
-    environment:
-      # redis-cli reads REDISCLI_AUTH automatically, so the healthcheck authenticates without
-      # putting the password on the command line (no "-a is insecure" warning, nothing leaked).
-      REDISCLI_AUTH: ${REDIS_PASSWORD}
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 5s
-      timeout: 3s
-      retries: 20
+    profiles: ["local-redis"]
     ports: !reset []
   kafka:
     <<: *prod
+    profiles: ["local-kafka"]
     ports: !reset []
 
   auth-service:
@@ -74,6 +79,7 @@ services:
     ports: !reset []
     environment:
       <<: [*prod-app-env, *prod-infra-env, *prod-redis-env]
+    depends_on: !override []
     mem_limit: 512m
   account-service:
     <<: *prod
@@ -81,30 +87,41 @@ services:
     environment:
       # account-service does not use Redis.
       <<: [*prod-app-env, *prod-infra-env]
+    depends_on: !override []
     mem_limit: 768m
   wallet-service:
     <<: *prod
     ports: !reset []
     environment:
       <<: [*prod-app-env, *prod-infra-env, *prod-redis-env]
+    depends_on: !override []
     mem_limit: 768m
   transaction-service:
     <<: *prod
     ports: !reset []
     environment:
       <<: [*prod-app-env, *prod-infra-env, *prod-redis-env]
+    depends_on: !override
+      account-service:
+        condition: service_healthy
     mem_limit: 768m
   fraud-detection-service:
     <<: *prod
     ports: !reset []
     environment:
       <<: [*prod-app-env, *prod-infra-env, *prod-redis-env]
+    depends_on: !override
+      account-service:
+        condition: service_healthy
     mem_limit: 512m
   payment-service:
     <<: *prod
     ports: !reset []
     environment:
       <<: [*prod-app-env, *prod-infra-env, *prod-redis-env]
+    depends_on: !override
+      account-service:
+        condition: service_healthy
     mem_limit: 512m
   notification-service:
     <<: *prod
@@ -112,14 +129,26 @@ services:
     environment:
       <<: [*prod-app-env, *prod-infra-env, *prod-redis-env]
       AUTH_SERVICE_URL: http://auth-service:8083
-      INTERNAL_JWT_SECRET: ${INTERNAL_JWT_SECRET:?set INTERNAL_JWT_SECRET in .env}
+      INTERNAL_PRIVATE_KEY: ${NOTIFICATION_SERVICE_PRIVATE_KEY:?run scripts/generate-secrets.sh}
       MAIL_LOG_CONTENT: "false"   # never log verification links / reset tokens in production
+    depends_on: !override
+      auth-service:
+        condition: service_healthy
     mem_limit: 384m
   api-gateway:
     <<: *prod
     environment:
-      # api-gateway uses Redis (rate limiting) but not MySQL or Kafka.
+      # api-gateway uses Redis (rate limiting), not MySQL or Kafka.
       <<: [*prod-app-env, *prod-redis-env]
+    depends_on: !override
+      auth-service:
+        condition: service_healthy
+      account-service:
+        condition: service_healthy
+      transaction-service:
+        condition: service_healthy
+      payment-service:
+        condition: service_healthy
     mem_limit: 512m
     ports: !override
       - "${GATEWAY_PORT:-8080}:8080"

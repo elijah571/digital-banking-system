@@ -38,6 +38,19 @@ public class Transaction {
 
     private String failureReason;
 
+    @Column(name = "final_status")
+    @Enumerated(EnumType.STRING)
+    private TransactionStatus finalStatus;
+
+    @Column(name = "final_reason")
+    private String finalReason;
+
+    @Column(name = "final_claimed_at")
+    private LocalDateTime finalClaimedAt;
+
+    @Column(name = "verification_started_at")
+    private LocalDateTime verificationStartedAt;
+
     @Column(nullable = false)
     private String referenceNumber;
 

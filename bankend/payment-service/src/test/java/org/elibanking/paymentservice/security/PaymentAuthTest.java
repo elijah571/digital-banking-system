@@ -1,5 +1,6 @@
 package org.elibanking.paymentservice.security;
 
+import org.elibanking.common.testsupport.TestServiceKeys;
 import org.elibanking.paymentservice.TestcontainersConfiguration;
 import org.elibanking.paymentservice.client.AccountClient;
 import org.junit.jupiter.api.Test;
@@ -21,7 +22,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * public, and still refuses a bad signature.
  */
 @SpringBootTest(properties = {"stripe.secret-key=", "stripe.webhook-secret=",
-        "internal-auth.jwt-secret=payment-service-test-secret-0123456789", "auth.jwt-secret=" + UserTokens.SECRET})
+        "internal-auth.private-key=" + TestServiceKeys.PAYMENT,
+        "internal-auth.public-keys=" + TestServiceKeys.PUBLIC_KEYS, "auth.public-key=" + TestServiceKeys.LOGIN_PUBLIC})
 @AutoConfigureMockMvc
 @Import(TestcontainersConfiguration.class)
 class PaymentAuthTest {

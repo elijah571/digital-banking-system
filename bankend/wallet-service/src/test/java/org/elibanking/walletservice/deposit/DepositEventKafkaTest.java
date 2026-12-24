@@ -39,7 +39,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * A Stripe outcome as payment-service's outbox relay sends it, through a real broker. The listener reads the raw JSON and applies
+ * A Stripe outcome as payment-service's wallet_outbox relay sends it, through a real broker. The listener reads the raw JSON and applies
  * it once (wallet-plan 3.8). The ledger is mocked.
  */
 @SpringBootTest(properties = "outbox.relay.enabled=false")

@@ -8,6 +8,8 @@ public enum TransactionStatus {
     FLAGGED,
     FAILED,
     /** A transfer that waited for its code past the code's lifetime, and was released (wallet-plan 8.34). */
-    EXPIRED
+    EXPIRED,
+    SETTLING,
+    REFUNDING
 
 }

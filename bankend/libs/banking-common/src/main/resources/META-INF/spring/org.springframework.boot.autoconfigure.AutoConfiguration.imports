@@ -1,1 +1,2 @@
 org.elibanking.common.web.RequestIdAutoConfiguration
+org.elibanking.common.security.SecretCheckAutoConfiguration

@@ -7,6 +7,7 @@ import org.elibanking.accountservice.entity.AccountType;
 import org.elibanking.accountservice.repository.AccountRepository;
 import org.elibanking.accountservice.security.Caller;
 import org.elibanking.accountservice.TestcontainersConfiguration;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -52,6 +53,26 @@ class IdentityVerificationServiceTest {
         account.setBalance(BigDecimal.ZERO);
         account.setDailyTransactionLimit(new BigDecimal("100000.00"));
         accountRepository.saveAndFlush(account);
+    }
+
+    /** This account has no ledger wallet, and every test class shares one database. Left behind, it fails the reconciliation tests. */
+    @AfterEach
+    void removeAccount() {
+        accountRepository.deleteAll(accountRepository.findAllByOwnerIdOrderByCreatedAtDesc(caller.userId()));
+    }
+
+    @Test
+    void staffCannotApproveTheirOwnIdentity() {
+        Caller self = new Caller(caller.userId(), "me@example.test", "ADMIN");
+        org.junit.jupiter.api.Assertions.assertThrows(org.elibanking.accountservice.exception.AccountAccessDeniedException.class,
+                () -> verificationService.review(self, caller.userId(), "IDENTITY", true, null));
+    }
+
+    @Test
+    void aReviewOfAnUnknownCustomerIsNotFound() {
+        Caller admin = new Caller("admin-1", "admin@example.test", "ADMIN");
+        org.junit.jupiter.api.Assertions.assertThrows(org.elibanking.accountservice.exception.AccountNotFoundException.class,
+                () -> verificationService.review(admin, "nobody", "IDENTITY", true, null));
     }
 
     @Test

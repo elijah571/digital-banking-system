@@ -14,7 +14,7 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * Appends an event to the outbox (wallet-plan 3.8). It runs only inside the business transaction it describes (MANDATORY), so the
+ * Appends an event to the transaction_outbox (wallet-plan 3.8). It runs only inside the business transaction it describes (MANDATORY), so the
  * event commits or rolls back together with the change, and {@link OutboxRelay} publishes it afterwards.
  */
 @Component
@@ -32,7 +32,7 @@ public class OutboxWriter {
         envelope.putIfAbsent("version", 1);
         envelope.putIfAbsent("occurredAt", Instant.now().toString());
         envelope.putIfAbsent("correlationId", RequestIdContext.current().orElse(null));
-        jdbc.update("INSERT INTO outbox (aggregate_id, topic, message_key, payload) VALUES (?, ?, ?, ?)",
+        jdbc.update("INSERT INTO transaction_outbox (aggregate_id, topic, message_key, payload) VALUES (?, ?, ?, ?)",
                 aggregateId, topic, messageKey, mapper.writeValueAsString(envelope));
     }
 }

@@ -40,7 +40,7 @@ class ServicePostingsTest {
         PostingResult result = postings.post(systemEntry(key()), "transaction-service", requestId);
 
         assertFalse(result.replayed());
-        assertEquals(1L, count("SELECT COUNT(*) FROM audit_log WHERE entity_type = 'JOURNAL_ENTRY' AND entity_id = ?"
+        assertEquals(1L, count("SELECT COUNT(*) FROM account_audit_log WHERE entity_type = 'JOURNAL_ENTRY' AND entity_id = ?"
                 + " AND action = 'LEDGER_ENTRY_POSTED' AND actor = 'transaction-service' AND correlation_id = ?",
                 String.valueOf(result.entryId()), requestId));
     }
@@ -56,13 +56,13 @@ class ServicePostingsTest {
         }));
 
         assertEquals(0L, count("SELECT COUNT(*) FROM journal_entry WHERE idempotency_key = ?", key));
-        assertEquals(0L, count("SELECT COUNT(*) FROM audit_log WHERE correlation_id = ?", requestId));
+        assertEquals(0L, count("SELECT COUNT(*) FROM account_audit_log WHERE correlation_id = ?", requestId));
     }
 
     @Test
     void aFailingAuditWriteTakesThePostingWithIt() {
         String key = key();
-        // audit_log.actor is VARCHAR(100). This insert fails after the entry and its lines are already written.
+        // account_audit_log.actor is VARCHAR(100). This insert fails after the entry and its lines are already written.
         String tooLongActor = "a".repeat(101);
 
         assertThrows(DataAccessException.class,

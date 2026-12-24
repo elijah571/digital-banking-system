@@ -1,6 +1,8 @@
 package org.elibanking.paymentservice.client;
 
-import com.nimbusds.jose.crypto.MACVerifier;
+import org.elibanking.common.security.ServiceKeys;
+import org.elibanking.common.testsupport.TestServiceKeys;
+import com.nimbusds.jose.crypto.ECDSAVerifier;
 import com.nimbusds.jwt.SignedJWT;
 import org.elibanking.common.security.ServiceTokens;
 import org.junit.jupiter.api.Test;
@@ -13,7 +15,6 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 
-import java.nio.charset.StandardCharsets;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -26,14 +27,12 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 
 class AccountClientTest {
 
-    private static final String SECRET = "payment-service-test-secret-0123456789";
-
     @Test
     void theAccountLookupCarriesAServiceTokenNamingPaymentService() {
         RestClient.Builder builder = RestClient.builder();
         MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
         AccountClient client = new AccountClient(builder, "http://account.test",
-                new ServiceTokens(SECRET, "payment-service", "account-service"));
+                new ServiceTokens(TestServiceKeys.PAYMENT, "payment-service", "account-service"));
 
         server.expect(requestTo("http://account.test/api/v1/accounts/1234567890"))
                 .andExpect(method(HttpMethod.GET))
@@ -56,7 +55,7 @@ class AccountClientTest {
         RestClient.Builder builder = RestClient.builder();
         MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
         AccountClient client = new AccountClient(builder, "http://account.test",
-                new ServiceTokens(SECRET, "payment-service", "account-service"));
+                new ServiceTokens(TestServiceKeys.PAYMENT, "payment-service", "account-service"));
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.addHeader("X-Request-Id", "gateway-request-42");
         RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));
@@ -79,7 +78,7 @@ class AccountClientTest {
         assertNotNull(header, "an Authorization header");
         assertTrue(header.startsWith("Bearer "), header);
         SignedJWT jwt = SignedJWT.parse(header.substring("Bearer ".length()));
-        assertTrue(jwt.verify(new MACVerifier(SECRET.getBytes(StandardCharsets.UTF_8))), "signed with the shared secret");
+        assertTrue(jwt.verify(new ECDSAVerifier(ServiceKeys.publicKeys(TestServiceKeys.PUBLIC_KEYS).get("payment-service"))), "signed with the key of payment-service");
         assertEquals("payment-service", jwt.getJWTClaimsSet().getSubject());
         assertEquals(List.of("account-service"), jwt.getJWTClaimsSet().getAudience());
         assertEquals("SERVICE", jwt.getJWTClaimsSet().getStringClaim("role"));

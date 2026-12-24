@@ -1,5 +1,6 @@
 package org.elibanking.transactionservice.service;
 
+import org.elibanking.common.testsupport.TestServiceKeys;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
@@ -16,7 +17,6 @@ import org.elibanking.transactionservice.dto.TransactionResponse;
 import org.elibanking.transactionservice.exception.InvalidOtpException;
 import org.elibanking.transactionservice.repository.TransactionRepository;
 import org.elibanking.transactionservice.security.Caller;
-import org.elibanking.transactionservice.security.UserTokens;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -54,8 +54,9 @@ import static org.mockito.Mockito.when;
  * Transfer OTPs (wallet-plan D6, slice 3c.5): the code is hashed in Redis and sent once, on {@code notification.otp}; a wrong
  * code is counted; the third one flags, refunds and blocks. The Kafka template is mocked so every send can be read back.
  */
-@SpringBootTest(properties = {"transfer.pin-required=false", "internal-auth.jwt-secret=transaction-service-test-secret-0123456789", "otp.hmac-key=transaction-service-test-otp-hmac-key-0123456789",
-        "auth.jwt-secret=" + UserTokens.SECRET, "outbox.relay.enabled=false", "transfer.recovery.enabled=false"})
+@SpringBootTest(properties = {"transfer.pin-required=false", "internal-auth.private-key=" + TestServiceKeys.TRANSACTION,
+        "internal-auth.public-keys=" + TestServiceKeys.PUBLIC_KEYS, "otp.hmac-key=transaction-service-test-otp-hmac-key-0123456789",
+        "auth.public-key=" + TestServiceKeys.LOGIN_PUBLIC, "outbox.relay.enabled=false", "transfer.recovery.enabled=false"})
 @Import(TestcontainersConfiguration.class)
 class OtpTest {
 
@@ -145,7 +146,7 @@ class OtpTest {
         assertEquals(1, outboxCount("fraud.detected", id));
         ArgumentCaptor<LedgerEntryRequest> posted = ArgumentCaptor.forClass(LedgerEntryRequest.class);
         verify(ledger, times(1)).post(posted.capture());
-        assertEquals("tx-" + id + "-release", posted.getValue().idempotencyKey(), "the refund is a release");
+        assertEquals("tx-" + id + "-final", posted.getValue().idempotencyKey(), "the refund is a release");
     }
 
     @Test
@@ -264,22 +265,22 @@ class OtpTest {
     }
 
     private long outboxCount(String topic, String aggregateId) {
-        return jdbc.queryForObject("SELECT COUNT(*) FROM outbox WHERE topic = ? AND aggregate_id = ?",
+        return jdbc.queryForObject("SELECT COUNT(*) FROM transaction_outbox WHERE topic = ? AND aggregate_id = ?",
                 Long.class, topic, aggregateId);
     }
 
     private List<String> outboxTopics(String aggregateId) {
-        return jdbc.query("SELECT topic FROM outbox WHERE aggregate_id = ? ORDER BY id",
+        return jdbc.query("SELECT topic FROM transaction_outbox WHERE aggregate_id = ? ORDER BY id",
                 (rs, row) -> rs.getString("topic"), aggregateId);
     }
 
     private List<String> outboxPayloads(String aggregateId) {
-        return jdbc.query("SELECT payload FROM outbox WHERE aggregate_id = ? ORDER BY id",
+        return jdbc.query("SELECT payload FROM transaction_outbox WHERE aggregate_id = ? ORDER BY id",
                 (rs, row) -> rs.getString("payload"), aggregateId);
     }
 
     private JsonNode latestOutboxEvent(String topic, String aggregateId) {
-        String payload = jdbc.queryForObject("SELECT payload FROM outbox WHERE topic = ? AND aggregate_id = ? ORDER BY id DESC LIMIT 1",
+        String payload = jdbc.queryForObject("SELECT payload FROM transaction_outbox WHERE topic = ? AND aggregate_id = ? ORDER BY id DESC LIMIT 1",
                 String.class, topic, aggregateId);
         return mapper.readTree(payload);
     }
@@ -296,6 +297,7 @@ class OtpTest {
         transaction.setReferenceNumber("REF-OTP-" + UUID.randomUUID());
         transaction.setType(TransactionType.TRANSFER);
         transaction.setStatus(TransactionStatus.PROCESSING);
+        transaction.setHeldAt(java.time.LocalDateTime.now());
         transaction.setAmount(new BigDecimal("250.00"));
         return transactions.saveAndFlush(transaction).getId();
     }

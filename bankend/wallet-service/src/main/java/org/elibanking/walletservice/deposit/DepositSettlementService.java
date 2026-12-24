@@ -22,7 +22,7 @@ import java.util.UUID;
 /**
  * Applies payment-service's Stripe outcome for a card deposit (wallet-plan 3.5 steps 4 and 5, D26).
  * <ul>
- *   <li>Each Stripe event id is applied once. It is claimed in processed_event in the same transaction as the work.</li>
+ *   <li>Each Stripe event id is applied once. It is claimed in wallet_processed_event in the same transaction as the work.</li>
  *   <li>A success for a PENDING deposit credits exactly the requested amount. Anything above it goes to suspense. A shortfall
  *       credits nothing, sends the whole receipt to suspense, and fails the deposit.</li>
  *   <li>A failure fails the deposit, with no ledger entry.</li>
@@ -50,15 +50,15 @@ public class DepositSettlementService {
 
     private final DepositRepository deposits;
     private final AccountServiceClient accounts;
-    private final OutboxWriter outbox;
+    private final OutboxWriter wallet_outbox;
     private final JdbcTemplate jdbc;
     private final ObjectMapper mapper;
 
-    public DepositSettlementService(DepositRepository deposits, AccountServiceClient accounts, OutboxWriter outbox,
+    public DepositSettlementService(DepositRepository deposits, AccountServiceClient accounts, OutboxWriter wallet_outbox,
                                     JdbcTemplate jdbc, ObjectMapper mapper) {
         this.deposits = deposits;
         this.accounts = accounts;
-        this.outbox = outbox;
+        this.wallet_outbox = wallet_outbox;
         this.jdbc = jdbc;
         this.mapper = mapper;
     }
@@ -144,7 +144,7 @@ public class DepositSettlementService {
         }
         deposit.setStatus(DepositStatus.COMPLETED);
         audit(id, "DEPOSIT_COMPLETED", "credited " + requested.toPlainString());
-        outbox.append(COMPLETED_TOPIC, id, id, envelope(COMPLETED_TOPIC, Map.of(
+        wallet_outbox.append(COMPLETED_TOPIC, id, id, envelope(COMPLETED_TOPIC, Map.of(
                 "depositId", id,
                 "userId", deposit.getUserId(),
                 "accountNumber", deposit.getAccountNumber(),
@@ -160,7 +160,7 @@ public class DepositSettlementService {
         deposit.setStatus(DepositStatus.FAILED);
         deposit.setFailureReason(trimmed);
         audit(id, "DEPOSIT_FAILED", trimmed);
-        outbox.append(FAILED_TOPIC, id, id, envelope(FAILED_TOPIC, Map.of(
+        wallet_outbox.append(FAILED_TOPIC, id, id, envelope(FAILED_TOPIC, Map.of(
                 "depositId", id,
                 "userId", deposit.getUserId(),
                 "accountNumber", deposit.getAccountNumber(),
@@ -170,7 +170,7 @@ public class DepositSettlementService {
                 "stripeEventId", stripeEventId)));
     }
 
-    /** Raises an alert for a person to act on (D26): an audit row and an outbox event, in the same transaction. */
+    /** Raises an alert for a person to act on (D26): an audit row and a wallet_outbox event, in the same transaction. */
     private void alert(String depositId, String reason, BigDecimal amount, String stripeEventId) {
         audit(depositId, "DEPOSIT_ALERT", reason);
         Map<String, Object> notice = new java.util.LinkedHashMap<>();
@@ -183,7 +183,7 @@ public class DepositSettlementService {
             notice.put("accountNumber", deposit.getAccountNumber());
             notice.put("currency", deposit.getCurrency());
         });
-        outbox.append(ALERT_TOPIC, depositId, depositId, envelope(ALERT_TOPIC, notice));
+        wallet_outbox.append(ALERT_TOPIC, depositId, depositId, envelope(ALERT_TOPIC, notice));
     }
 
     private void postSuspense(String key, String depositId, BigDecimal amount, String stripeEventId) {
@@ -202,7 +202,7 @@ public class DepositSettlementService {
     /** Claims the event id. A second delivery finds it claimed, and returns false. */
     private boolean claim(String eventId) {
         try {
-            jdbc.update("INSERT INTO processed_event (consumer, event_id) VALUES (?, ?)", CONSUMER, eventId);
+            jdbc.update("INSERT INTO wallet_processed_event (consumer, event_id) VALUES (?, ?)", CONSUMER, eventId);
             return true;
         } catch (DuplicateKeyException alreadyApplied) {
             return false;
@@ -210,7 +210,7 @@ public class DepositSettlementService {
     }
 
     private void audit(String depositId, String action, String detail) {
-        jdbc.update("INSERT INTO audit_log (actor, action, entity_type, entity_id, details)"
+        jdbc.update("INSERT INTO wallet_audit_log (actor, action, entity_type, entity_id, details)"
                 + " VALUES ('wallet-service', ?, 'deposit', ?, JSON_OBJECT('detail', ?))", action, depositId, detail);
     }
 

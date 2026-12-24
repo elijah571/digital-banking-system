@@ -3,12 +3,14 @@ spring:
     name: transaction-service
 
   datasource:
-    url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3306}/transaction_db?createDatabaseIfNotExist=${MYSQL_CREATE_DB:true}&useSSL=${MYSQL_USE_SSL:false}&allowPublicKeyRetrieval=true&serverTimezone=UTC
-    username: ${MYSQL_USER:root}
-    password: ${MYSQL_PASSWORD:root}
+    url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3306}/${MYSQL_DATABASE:transaction_db}?createDatabaseIfNotExist=${MYSQL_CREATE_DB:false}&sslMode=${MYSQL_SSL_MODE:PREFERRED}&serverTimezone=UTC
+    username: ${MYSQL_USER:transaction_svc}
+    password: ${MYSQL_PASSWORD:${TRANSACTION_DB_PASSWORD:}}
     driver-class-name: com.mysql.cj.jdbc.Driver
 
   flyway:
+    connect-retries: 5   # MySQL can be slow while everything starts: wait 1, 2, 4, 8 and 16 seconds, then give up
+    table: transaction_flyway_schema_history
     # Databases created by Hibernate before Flyway existed have tables but no history table:
     # mark them as version 1 (= V1__baseline_schema.sql) instead of failing.
     baseline-on-migrate: true
@@ -28,7 +30,7 @@ spring:
     redis:
       host: ${REDIS_HOST:localhost}
       port: ${REDIS_PORT:6379}
-      timeout: 60000ms
+      timeout: ${REDIS_TIMEOUT:3s}
 
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
@@ -36,8 +38,10 @@ spring:
       group-id: transaction-service-group
       auto-offset-reset: earliest
       key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
-      value-deserializer: org.springframework.kafka.support.serializer.JacksonJsonDeserializer
+      # Wrapped, so a message that is not valid JSON goes to the dead-letter topic and does not block the ones behind it.
+      value-deserializer: org.springframework.kafka.support.serializer.ErrorHandlingDeserializer
       properties:
+        spring.deserializer.value.delegate.class: org.springframework.kafka.support.serializer.JacksonJsonDeserializer
         spring:
           json:
             trusted:
@@ -65,7 +69,8 @@ account:
 
 # Verifies the user tokens that auth-service issues (wallet-plan 3.7, D8). The gateway and auth-service share this secret.
 auth:
-  jwt-secret: ${JWT_SECRET:}
+  # Checks login tokens. Only auth-service has the private key that makes them.
+  public-key: ${LOGIN_PUBLIC_KEY:}
   jwt-issuer: elibanking-auth
 
 # Transfers need the user's PIN while this is true (wallet-plan D2, 8.22). On from phase 4: wallet-service checks it.
@@ -81,7 +86,10 @@ wallet-service:
 
 # Service tokens for calls to account-service (wallet-plan 3.7). The secret is shared with account-service and must be set.
 internal-auth:
-  jwt-secret: ${INTERNAL_JWT_SECRET:}
+  # This service signs its calls with its own private key. No other service has it.
+  private-key: ${INTERNAL_PRIVATE_KEY:}
+  # The services that may call this one, each with its public key: service=key,service=key
+  public-keys: ${INTERNAL_PUBLIC_KEYS:}
   subject: transaction-service
   audience: account-service
   inbound-audience: transaction-service

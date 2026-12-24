@@ -11,8 +11,8 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * Who may call which endpoint, decided by the token's {@code sub} (wallet-plan 3.7). A service token proves that its
- * caller holds INTERNAL_JWT_SECRET, but not which service the caller is. So each endpoint names the services it accepts,
+ * Who may call which endpoint, decided by the token's {@code sub} (wallet-plan 3.7). The token is signed with the
+ * private key of the service in {@code sub}, so the name can be trusted. Each endpoint names the services it accepts,
  * and every other service is refused, with 403.
  *
  * <p>Service names are the {@code sub} claims that the callers mint (see {@code ServiceTokens} in banking-common).

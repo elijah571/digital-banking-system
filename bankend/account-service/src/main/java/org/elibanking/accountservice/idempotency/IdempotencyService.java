@@ -47,7 +47,7 @@ public class IdempotencyService {
         Objects.requireNonNull(lease, "lease");
         long leaseMicros = lease.toNanos() / 1000;
         try {
-            jdbc.update("INSERT INTO idempotency_record (scope, idem_key, request_hash, status, lease_until)"
+            jdbc.update("INSERT INTO account_idempotency_record (scope, idem_key, request_hash, status, lease_until)"
                             + " VALUES (?, ?, ?, 'IN_PROGRESS', TIMESTAMPADD(MICROSECOND, ?, CURRENT_TIMESTAMP(6)))",
                     scope, key, requestHash, leaseMicros);
             return Optional.empty();
@@ -66,7 +66,7 @@ public class IdempotencyService {
             }
             // The previous attempt died holding the key. Take it over: its ledger writes are idempotent, so
             // running the handler again cannot move money twice.
-            jdbc.update("UPDATE idempotency_record SET lease_until = TIMESTAMPADD(MICROSECOND, ?, CURRENT_TIMESTAMP(6))"
+            jdbc.update("UPDATE account_idempotency_record SET lease_until = TIMESTAMPADD(MICROSECOND, ?, CURRENT_TIMESTAMP(6))"
                     + " WHERE scope = ? AND idem_key = ? AND status = 'IN_PROGRESS'", leaseMicros, scope, key);
             return Optional.empty();
         }
@@ -75,7 +75,7 @@ public class IdempotencyService {
     /** Stores the response and marks the record DONE. */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void complete(String scope, String key, int responseStatus, String responseBodyJson) {
-        int updated = jdbc.update("UPDATE idempotency_record SET status = 'DONE', response_status = ?, response_body = ?"
+        int updated = jdbc.update("UPDATE account_idempotency_record SET status = 'DONE', response_status = ?, response_body = ?"
                 + " WHERE scope = ? AND idem_key = ? AND status = 'IN_PROGRESS'",
                 responseStatus, responseBodyJson, scope, key);
         if (updated != 1) {
@@ -96,7 +96,7 @@ public class IdempotencyService {
     private Row lockRow(String scope, String key) {
         List<Row> rows = jdbc.query("""
                 SELECT request_hash, status, response_status, response_body, lease_until > CURRENT_TIMESTAMP(6) AS live
-                FROM idempotency_record WHERE scope = ? AND idem_key = ? FOR UPDATE
+                FROM account_idempotency_record WHERE scope = ? AND idem_key = ? FOR UPDATE
                 """, (rs, n) -> new Row(
                 rs.getString("request_hash"),
                 "DONE".equals(rs.getString("status")),

@@ -22,8 +22,8 @@ class PayoutEventConsumerTest {
     private final JdbcTemplate jdbc = mock(JdbcTemplate.class);
     private final OutboundPayoutRepository payouts = mock(OutboundPayoutRepository.class);
     private final PayoutProcessor processor = mock(PayoutProcessor.class);
-    private final OutboxWriter outbox = mock(OutboxWriter.class);
-    private final PayoutEventConsumer consumer = new PayoutEventConsumer(jdbc, new ObjectMapper(), payouts, processor, outbox);
+    private final OutboxWriter wallet_outbox = mock(OutboxWriter.class);
+    private final PayoutEventConsumer consumer = new PayoutEventConsumer(jdbc, new ObjectMapper(), payouts, processor, wallet_outbox);
 
     @Test
     void providerFailureEventOnlyTriggersAnAuthoritativeStatusCheck() {
@@ -43,7 +43,7 @@ class PayoutEventConsumerTest {
 
         verify(processor, never()).advance(any(Long.class));
         verify(processor, never()).reverseIfReversed(any(Long.class));
-        verify(outbox, never()).append(anyString(), anyString(), anyString(), any());
+        verify(wallet_outbox, never()).append(anyString(), anyString(), anyString(), any());
     }
 
     private static String event(String type, String eventId, String payoutKey) {

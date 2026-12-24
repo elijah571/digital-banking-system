@@ -16,10 +16,10 @@ import org.springframework.http.HttpHeaders;
 public class AccountServiceAuth {
 
     @Bean
-    public ServiceTokens accountServiceTokens(@Value("${internal-auth.jwt-secret:}") String secret,
+    public ServiceTokens accountServiceTokens(@Value("${internal-auth.private-key:}") String privateKey,
                                               @Value("${internal-auth.subject}") String subject,
                                               @Value("${internal-auth.audience}") String audience) {
-        return new ServiceTokens(secret, subject, audience);
+        return new ServiceTokens(privateKey, subject, audience);
     }
 
     @Bean

@@ -1,5 +1,6 @@
 package org.elibanking.accountservice.security;
 
+import org.elibanking.common.testsupport.TestServiceKeys;
 import org.elibanking.accountservice.TestTokens;
 import org.elibanking.accountservice.TestcontainersConfiguration;
 import org.elibanking.common.security.ServiceTokens;
@@ -28,24 +29,24 @@ class ServiceTokenContractTest {
 
     @Test
     void aTokenMintedByTheCallersIsAccepted() {
-        String token = new ServiceTokens(TestTokens.SERVICE_SECRET, "transaction-service", TestTokens.AUDIENCE).token();
+        String token = new ServiceTokens(TestServiceKeys.TRANSACTION, "transaction-service", TestTokens.AUDIENCE).token();
 
         assertEquals(404, status(token), "authenticated: the account simply does not exist");
     }
 
     @Test
     void aTokenForAnotherServiceIsRefused() {
-        String token = new ServiceTokens(TestTokens.SERVICE_SECRET, "transaction-service", "some-other-service").token();
+        String token = new ServiceTokens(TestServiceKeys.TRANSACTION, "transaction-service", "some-other-service").token();
 
         assertEquals(401, status(token), "the audience must name account-service");
     }
 
+    /** SEC-1: payment-service was broken into. Its key must not let the thief act as transaction-service. */
     @Test
-    void aTokenSignedWithAnotherSecretIsRefused() {
-        String token = new ServiceTokens("another-service-secret-0123456789abcdef", "transaction-service",
-                TestTokens.AUDIENCE).token();
+    void aServiceCannotSignATokenInTheNameOfAnother() {
+        String token = new ServiceTokens(TestServiceKeys.PAYMENT, "transaction-service", TestTokens.AUDIENCE).token();
 
-        assertEquals(401, status(token), "the signature must match INTERNAL_JWT_SECRET");
+        assertEquals(401, status(token), "the signature must be from the service that the token names");
     }
 
     private int status(String token) {

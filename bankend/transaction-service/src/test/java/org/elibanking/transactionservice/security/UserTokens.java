@@ -1,21 +1,20 @@
 package org.elibanking.transactionservice.security;
 
+import org.elibanking.common.security.ServiceKeys;
+import org.elibanking.common.testsupport.TestServiceKeys;
 import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.JWSHeader;
-import com.nimbusds.jose.crypto.MACSigner;
+import com.nimbusds.jose.crypto.ECDSASigner;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
 
-import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Date;
 import java.util.List;
 
-/** Mints user tokens the way auth-service does, for tests only. The secret is the one this service is configured with. */
+/** Mints user tokens the way auth-service does, for tests only. They are signed with the test key of auth-service. */
 public final class UserTokens {
-
-    public static final String SECRET = "transaction-user-secret-for-tests-0123456789";
 
     private UserTokens() {
     }
@@ -35,8 +34,8 @@ public final class UserTokens {
                             "reconciliation.read", "transactions.read", "payouts.read", "risk.alerts.read",
                             "audit.logs.read"))
                     .claim("email", subject + "@example.test").build();
-            SignedJWT jwt = new SignedJWT(new JWSHeader(JWSAlgorithm.HS256), claims);
-            jwt.sign(new MACSigner(SECRET.getBytes(StandardCharsets.UTF_8)));
+            SignedJWT jwt = new SignedJWT(new JWSHeader(JWSAlgorithm.ES256), claims);
+            jwt.sign(new ECDSASigner(ServiceKeys.privateKey("test key", TestServiceKeys.LOGIN)));
             return jwt.serialize();
         } catch (Exception e) {
             throw new IllegalStateException("could not sign an auditor token", e);
@@ -60,8 +59,8 @@ public final class UserTokens {
             claims.subject(subject);
         }
         try {
-            SignedJWT jwt = new SignedJWT(new JWSHeader(JWSAlgorithm.HS256), claims.build());
-            jwt.sign(new MACSigner(SECRET.getBytes(StandardCharsets.UTF_8)));
+            SignedJWT jwt = new SignedJWT(new JWSHeader(JWSAlgorithm.ES256), claims.build());
+            jwt.sign(new ECDSASigner(ServiceKeys.privateKey("test key", TestServiceKeys.LOGIN)));
             return jwt.serialize();
         } catch (Exception e) {
             throw new IllegalStateException("could not sign a test token", e);

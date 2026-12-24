@@ -4,6 +4,7 @@ import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
 import org.elibanking.accountservice.entity.Account;
 import org.elibanking.accountservice.entity.AccountTier;
+import org.elibanking.accountservice.exception.AccountAccessDeniedException;
 import org.elibanking.accountservice.exception.AccountNotFoundException;
 import org.elibanking.accountservice.exception.AccountOperationException;
 import org.elibanking.accountservice.repository.AccountRepository;
@@ -132,9 +133,12 @@ public class IdentityVerificationService {
     @Transactional
     public VerificationStatusResponse review(Caller caller, String ownerId, String type, boolean approve, String reason) {
         requireAdmin(caller);
+        if (ownerId.equals(caller.userId())) throw new AccountAccessDeniedException("This is your own request, so another person must review it");
         String column = "IDENTITY".equals(type) ? "identity_status" : "UPGRADE".equals(type) ? "upgrade_status" : null;
         if (column == null) throw new AccountOperationException("Review type must be IDENTITY or UPGRADE");
-        String current = jdbc.queryForObject("SELECT " + column + " FROM account_verification WHERE owner_id=?", String.class, ownerId);
+        List<String> found = jdbc.queryForList("SELECT " + column + " FROM account_verification WHERE owner_id=?", String.class, ownerId);
+        if (found.isEmpty()) throw new AccountNotFoundException("No verification request found for this customer");
+        String current = found.getFirst();
         if (!"PENDING_REVIEW".equals(current)) throw new AccountOperationException("This request is no longer pending review");
         String status = approve ? "VERIFIED" : "REJECTED";
         if ("UPGRADE".equals(type) && approve) {

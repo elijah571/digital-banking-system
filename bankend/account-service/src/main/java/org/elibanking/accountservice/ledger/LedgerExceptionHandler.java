@@ -4,14 +4,18 @@ import org.elibanking.accountservice.idempotency.IdempotencyInProgressException;
 import org.elibanking.accountservice.idempotency.IdempotencyKeyMismatchException;
 import org.elibanking.common.money.CurrencyMismatchException;
 import org.elibanking.common.money.InvalidAmountException;
+import org.elibanking.common.web.ErrorAnswers;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.MissingRequestHeaderException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 /** Maps ledger rule violations on the internal API to HTTP statuses (wallet-plan 3.2). */
 @Slf4j
@@ -51,19 +55,20 @@ public class LedgerExceptionHandler {
                 "Required request header '" + e.getHeaderName() + "' is missing");
     }
 
-    @ExceptionHandler(AlreadyReversedException.class)
-    ProblemDetail conflict(AlreadyReversedException e) {
+    @ExceptionHandler({MissingServletRequestParameterException.class, MethodArgumentTypeMismatchException.class})
+    ProblemDetail badParameter(Exception e) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "A request parameter is missing or has the wrong type");
+    }
+
+    @ExceptionHandler({AlreadyReversedException.class, AdjustmentConflictException.class})
+    ProblemDetail conflict(RuntimeException e) {
         return problem(HttpStatus.CONFLICT, e);
     }
 
-    /** Any unexpected error on the ledger API: logged server-side with the stack trace; the client gets a generic 500. */
+    /** Everything else: a mistake of the caller is a 4xx, and only a mistake of ours is a 500. */
     @ExceptionHandler(Exception.class)
-    ProblemDetail unexpected(Exception e) {
-        log.error("Unexpected error handling request", e);
-        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
-                HttpStatus.INTERNAL_SERVER_ERROR, "An unexpected error occurred");
-        problem.setTitle("Internal Server Error");
-        return problem;
+    ResponseEntity<ProblemDetail> unexpected(Exception e) {
+        return ErrorAnswers.of(e, log);
     }
 
     private static ProblemDetail problem(HttpStatus status, RuntimeException e) {

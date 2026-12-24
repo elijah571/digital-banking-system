@@ -63,7 +63,7 @@ flowchart LR
     Wallet --> Kafka
     Kafka --> Fraud[Fraud detection service]
     Kafka --> Notify[Notification service]
-    Auth --> MySQL[(MySQL per-service schemas)]
+    Auth --> MySQL[(MySQL: one database per service)]
     Account --> MySQL
     Tx --> MySQL
     Wallet --> MySQL
@@ -74,7 +74,7 @@ flowchart LR
     Wallet --> Redis
 ```
 
-The diagram is a logical view. Each service owns its persistence schema and migrations; services communicate through HTTP for synchronous decisions and Kafka events for asynchronous work. The checked-in local Kafka configuration is a single broker and should not be treated as a highly available production cluster.
+The diagram is a logical view. Services share one MySQL server, but each has its own database and its own user, which cannot reach the other databases. Services communicate through HTTP for synchronous decisions and Kafka events for asynchronous work. The checked-in local Kafka configuration is a single broker and should not be treated as a highly available production cluster.
 
 | Component | Responsibility |
 |---|---|
@@ -140,10 +140,10 @@ digital-banking-system/
 
 ```bash
 cd bankend
-cp .env.example .env
+./scripts/generate-secrets.sh   # makes .env, and fills the signing keys and database passwords with random values
 ```
 
-Set local secrets and the required bank and payout settings listed in [Configuration](#configuration). Do not use production credentials for local development. The Compose stack uses the payout simulator by default; external provider credentials are only needed for flows that explicitly use those providers.
+A service does not start while a signing key is missing, short, repeated or still a placeholder. Set the required bank and payout settings listed in [Configuration](#configuration). Do not use production credentials for local development. The Compose stack uses the payout simulator by default; external provider credentials are only needed for flows that explicitly use those providers.
 
 ### 2. Start the backend
 
@@ -154,7 +154,7 @@ docker compose up -d --build
 docker compose ps
 ```
 
-The gateway is available at `http://localhost:8080`. The development Compose file also publishes service and infrastructure ports for local development. For an infrastructure-only setup, start `mysql`, `redis`, and `kafka`, then run backend modules with their Maven wrappers.
+The gateway is available at `http://localhost:8080`. The development Compose file also publishes service and infrastructure ports for local development. For an infrastructure-only setup, start `mysql`, `db-users`, `redis`, and `kafka`, then run backend modules with their Maven wrappers.
 
 ### 3. Start the web client
 
@@ -197,7 +197,7 @@ The template also contains database, JWT, internal-service, OTP, admin, SMTP, an
 
 On existing installations, the next `account-service` startup applies V15 and drops the legacy asset-ledger tables. To permanently delete the separate `crypto_db` schema and its contents, run [remove-crypto-database.sql](bankend/scripts/remove-crypto-database.sql) once with a MySQL administrator account.
 
-Generate distinct local signing keys with a password manager or a cryptographically secure generator. Never reuse example values or commit `.env`, private keys, access tokens, or provider credentials. Production secrets must come from a secrets manager.
+`scripts/generate-secrets.sh` makes distinct local signing keys. For production, use a cryptographically secure generator. Never reuse example values or commit `.env`, private keys, access tokens, or provider credentials. Production secrets must come from a secrets manager.
 
 ## Build and verification
 

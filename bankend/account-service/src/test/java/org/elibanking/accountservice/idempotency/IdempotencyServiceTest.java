@@ -126,14 +126,14 @@ class IdempotencyServiceTest {
         assertEquals(0, jdbc.queryForObject("SELECT balance FROM ledger_account WHERE id = ?", BigDecimal.class, wallet)
                 .compareTo(new BigDecimal("25.00")), "the wallet was credited once");
         assertEquals("DONE", jdbc.queryForObject(
-                "SELECT status FROM idempotency_record WHERE scope = ? AND idem_key = ?", String.class, scope, key));
+                "SELECT status FROM account_idempotency_record WHERE scope = ? AND idem_key = ?", String.class, scope, key));
     }
 
     // ------------------------------------------------------------------ helpers
 
     /** Forces the record's lease to have already lapsed on the database clock, so a takeover is possible without waiting. */
     private void expireLease(String scope, String key) {
-        int updated = jdbc.update("UPDATE idempotency_record SET lease_until = CURRENT_TIMESTAMP(6) - INTERVAL 1 MINUTE"
+        int updated = jdbc.update("UPDATE account_idempotency_record SET lease_until = CURRENT_TIMESTAMP(6) - INTERVAL 1 MINUTE"
                 + " WHERE scope = ? AND idem_key = ?", scope, key);
         assertEquals(1, updated, "the in-progress lease row must exist before it can lapse");
     }

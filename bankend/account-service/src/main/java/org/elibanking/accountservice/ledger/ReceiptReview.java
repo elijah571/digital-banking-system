@@ -10,17 +10,17 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Keeps a receipt the ledger will not credit (wallet-plan 8.19, decision 3). Nothing is posted. The full receipt goes to
- * {@code receipt_review} and an alert goes to the outbox, in one transaction. A repeat of the same receipt is recorded once.
+ * {@code receipt_review} and an alert goes to the account_outbox, in one transaction. A repeat of the same receipt is recorded once.
  */
 @Service
 public class ReceiptReview {
 
     private final JdbcTemplate jdbc;
-    private final OutboxWriter outbox;
+    private final OutboxWriter account_outbox;
 
-    public ReceiptReview(JdbcTemplate jdbc, OutboxWriter outbox) {
+    public ReceiptReview(JdbcTemplate jdbc, OutboxWriter account_outbox) {
         this.jdbc = jdbc;
-        this.outbox = outbox;
+        this.account_outbox = account_outbox;
     }
 
     /**
@@ -37,7 +37,7 @@ public class ReceiptReview {
         } catch (DuplicateKeyException alreadyRecorded) {
             return false;
         }
-        outbox.append("ledger.alerts", "ledger.receipt.quarantined", "receipt:" + source + ":" + providerReference,
+        account_outbox.append("ledger.alerts", "ledger.receipt.quarantined", "receipt:" + source + ":" + providerReference,
                 null, "{\"source\":" + JsonStrings.quote(source) + ",\"providerReference\":"
                         + JsonStrings.quote(providerReference) + ",\"reason\":" + JsonStrings.quote(reason) + "}");
         return true;

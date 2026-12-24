@@ -33,7 +33,7 @@ class OutboxAndAuditTest {
     AuditLogWriter audit;
 
     @Autowired
-    OutboxWriter outbox;
+    OutboxWriter account_outbox;
 
     @Autowired
     LedgerPostingService ledger;
@@ -50,11 +50,11 @@ class OutboxAndAuditTest {
         tx.executeWithoutResult(status -> audit.record("tester", "TEST", "ACCOUNT", entity, null, "{\"n\":1}"));
 
         DataAccessException update = assertThrows(DataAccessException.class, () ->
-                jdbc.update("UPDATE audit_log SET action = 'TAMPERED' WHERE entity_id = ?", entity));
+                jdbc.update("UPDATE account_audit_log SET action = 'TAMPERED' WHERE entity_id = ?", entity));
         assertTrue(update.getMostSpecificCause().getMessage().contains("append-only"));
 
         DataAccessException delete = assertThrows(DataAccessException.class, () ->
-                jdbc.update("DELETE FROM audit_log WHERE entity_id = ?", entity));
+                jdbc.update("DELETE FROM account_audit_log WHERE entity_id = ?", entity));
         assertTrue(delete.getMostSpecificCause().getMessage().contains("append-only"));
     }
 
@@ -62,8 +62,8 @@ class OutboxAndAuditTest {
     void theEnvelopeIsWrittenWithTheBusinessTransaction() {
         String aggregate = UUID.randomUUID().toString();
         tx.executeWithoutResult(status -> {
-            postSystemEntry("outbox-commit-" + aggregate);
-            outbox.append("wallet.test", "TEST_EVENT", aggregate, "corr-\"1\"", "{\"amount\":\"10.00\"}");
+            postSystemEntry("account_outbox-commit-" + aggregate);
+            account_outbox.append("wallet.test", "TEST_EVENT", aggregate, "corr-\"1\"", "{\"amount\":\"10.00\"}");
         });
 
         Map<String, Object> row = jdbc.queryForMap("""
@@ -74,7 +74,7 @@ class OutboxAndAuditTest {
                        JSON_UNQUOTE(JSON_EXTRACT(payload, '$.payload.amount')) AS amount,
                        JSON_UNQUOTE(JSON_EXTRACT(payload, '$.eventId')) AS event_id,
                        event_id AS row_event_id
-                FROM outbox WHERE aggregate_id = ?
+                FROM account_outbox WHERE aggregate_id = ?
                 """, aggregate);
         assertEquals("wallet.test", row.get("topic"));
         assertEquals("TEST_EVENT", row.get("event_type"));
@@ -89,15 +89,15 @@ class OutboxAndAuditTest {
     @Test
     void aRolledBackTransactionLeavesNeitherTheEventNorTheLedgerEntry() {
         String aggregate = UUID.randomUUID().toString();
-        String key = "outbox-rollback-" + aggregate;
+        String key = "account_outbox-rollback-" + aggregate;
 
         assertThrows(IllegalStateException.class, () -> tx.executeWithoutResult(status -> {
             postSystemEntry(key);
-            outbox.append("wallet.test", "TEST_EVENT", aggregate, null, "{}");
+            account_outbox.append("wallet.test", "TEST_EVENT", aggregate, null, "{}");
             throw new IllegalStateException("boom");
         }));
 
-        assertEquals(0L, count("SELECT COUNT(*) FROM outbox WHERE aggregate_id = ?", aggregate));
+        assertEquals(0L, count("SELECT COUNT(*) FROM account_outbox WHERE aggregate_id = ?", aggregate));
         assertEquals(0L, count("SELECT COUNT(*) FROM journal_entry WHERE idempotency_key = ?", key));
     }
 
@@ -105,11 +105,11 @@ class OutboxAndAuditTest {
     void outboxAndAuditRefuseToRunOutsideATransaction() {
         String entity = UUID.randomUUID().toString();
         assertThrows(IllegalTransactionStateException.class,
-                () -> outbox.append("wallet.test", "TEST_EVENT", entity, null, "{}"));
+                () -> account_outbox.append("wallet.test", "TEST_EVENT", entity, null, "{}"));
         assertThrows(IllegalTransactionStateException.class,
                 () -> audit.record("tester", "TEST", "ACCOUNT", entity, null, null));
-        assertEquals(0L, count("SELECT COUNT(*) FROM outbox WHERE aggregate_id = ?", entity));
-        assertEquals(0L, count("SELECT COUNT(*) FROM audit_log WHERE entity_id = ?", entity));
+        assertEquals(0L, count("SELECT COUNT(*) FROM account_outbox WHERE aggregate_id = ?", entity));
+        assertEquals(0L, count("SELECT COUNT(*) FROM account_audit_log WHERE entity_id = ?", entity));
     }
 
     // ------------------------------------------------------------------ helpers

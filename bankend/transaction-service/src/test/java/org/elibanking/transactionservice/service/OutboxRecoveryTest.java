@@ -1,5 +1,6 @@
 package org.elibanking.transactionservice.service;
 
+import org.elibanking.common.testsupport.TestServiceKeys;
 import feign.FeignException;
 import feign.Request;
 import feign.Response;
@@ -15,7 +16,6 @@ import org.elibanking.transactionservice.entity.TransactionType;
 import org.elibanking.transactionservice.outbox.OutboxRelay;
 import org.elibanking.transactionservice.repository.TransactionRepository;
 import org.elibanking.transactionservice.security.Caller;
-import org.elibanking.transactionservice.security.UserTokens;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -35,17 +35,19 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * The outbox and the hold (wallet-plan 3.8, slice 3c.4): the row and its event commit before the hold, the relay publishes the event
+ * The transaction_outbox and the hold (wallet-plan 3.8, slice 3c.4): the row and its event commit before the hold, the relay publishes the event
  * only once the transfer is held, a crash before the hold is completed by recovery exactly once, and a refused hold is never published.
  * The scheduled jobs are off in this context; the test calls the relay and the recovery itself.
  */
-@SpringBootTest(properties = {"transfer.pin-required=false", "internal-auth.jwt-secret=transaction-service-test-secret-0123456789", "otp.hmac-key=transaction-service-test-otp-hmac-key-0123456789",
-        "auth.jwt-secret=" + UserTokens.SECRET, "outbox.relay.enabled=false", "transfer.recovery.enabled=false"})
+@SpringBootTest(properties = {"transfer.pin-required=false", "internal-auth.private-key=" + TestServiceKeys.TRANSACTION,
+        "internal-auth.public-keys=" + TestServiceKeys.PUBLIC_KEYS, "otp.hmac-key=transaction-service-test-otp-hmac-key-0123456789",
+        "auth.public-key=" + TestServiceKeys.LOGIN_PUBLIC, "outbox.relay.enabled=false", "transfer.recovery.enabled=false"})
 @Import(TestcontainersConfiguration.class)
 class OutboxRecoveryTest {
 
@@ -75,7 +77,7 @@ class OutboxRecoveryTest {
         AtomicInteger outboxRowsAtTheHold = new AtomicInteger(-1);
         when(ledger.post(any())).thenAnswer(invocation -> {
             LedgerEntryRequest request = invocation.getArgument(0);
-            outboxRowsAtTheHold.set(count("SELECT COUNT(*) FROM outbox WHERE aggregate_id = ?", request.correlationId()));
+            outboxRowsAtTheHold.set(count("SELECT COUNT(*) FROM transaction_outbox WHERE aggregate_id = ?", request.correlationId()));
             return new LedgerClient.LedgerEntryResponse(1L, false);
         });
 
@@ -129,7 +131,54 @@ class OutboxRecoveryTest {
         assertEquals(0L, sent(id), "a transfer that was not held is never published");
     }
 
+    /** The ledger took the hold, and the service stopped before it saved that. Then the sender was blocked. */
+    @Test
+    void aTransferThatTheLedgerHoldsIsNotFailedWhenItsSenderIsBlocked() {
+        String id = crashedTransfer();
+
+        transfers.holdStuckTransfers();   // the ledger mock answers entryByKey: the hold is there
+
+        Transaction row = transactions.findById(id).orElseThrow();
+        assertEquals(TransactionStatus.PROCESSING, row.getStatus(), "FAILED here would leave the money in flight for good");
+        assertNotNull(row.getHeldAt());
+    }
+
+    @Test
+    void aTransferThatWasNeverHeldFailsWhenItsSenderIsBlocked() {
+        String id = crashedTransfer();
+        when(ledger.entryByKey("tx-" + id + "-hold")).thenThrow(FeignException.errorStatus("LedgerClient#entryByKey", failure(503, "{}")));
+        transfers.holdStuckTransfers();
+        assertEquals(TransactionStatus.PROCESSING, transactions.findById(id).orElseThrow().getStatus(), "no answer: decide later");
+
+        doThrow(FeignException.errorStatus("LedgerClient#entryByKey", failure(404, "{}"))).when(ledger).entryByKey("tx-" + id + "-hold");
+        transfers.holdStuckTransfers();
+        assertEquals(TransactionStatus.FAILED, transactions.findById(id).orElseThrow().getStatus());
+    }
+
+    /** A 401 says nothing about the hold: an earlier try may have held it. */
+    @Test
+    void aRefusedLoginDoesNotFailTheTransfer() {
+        String sender = randomAccount();
+        String receiver = randomAccount();
+        stubAccounts(sender, receiver, "ACTIVE");
+        when(ledger.post(any())).thenThrow(FeignException.errorStatus("LedgerClient#post", failure(401, "{}")));
+        assertThrows(FeignException.class, () -> transfers.transfer(request(sender, receiver, "100.00"), new Caller(null, null, null)));
+        assertEquals(TransactionStatus.PROCESSING, transactions.findBySenderAccountNumberOrderByCreatedAtDesc(sender).get(0).getStatus());
+    }
+
     // ------------------------------------------------------------------ helpers
+
+    private String crashedTransfer() {
+        String sender = randomAccount();
+        String receiver = randomAccount();
+        stubAccounts(sender, receiver, "ACTIVE");
+        when(ledger.post(any())).thenThrow(new IllegalStateException("the process died"));
+        assertThrows(IllegalStateException.class, () -> transfers.transfer(request(sender, receiver, "100.00"), new Caller(null, null, null)));
+        String id = transactions.findBySenderAccountNumberOrderByCreatedAtDesc(sender).get(0).getId();
+        jdbc.update("UPDATE transactions SET created_at = created_at - INTERVAL 10 MINUTE WHERE id = ?", id);
+        stubAccounts(sender, receiver, "BLOCKED");
+        return id;
+    }
 
     private int count(String sql, String argument) {
         Long n = jdbc.queryForObject(sql, Long.class, argument);
@@ -137,7 +186,7 @@ class OutboxRecoveryTest {
     }
 
     private long sent(String transactionId) {
-        Long n = jdbc.queryForObject("SELECT COUNT(*) FROM outbox WHERE aggregate_id = ? AND sent_at IS NOT NULL",
+        Long n = jdbc.queryForObject("SELECT COUNT(*) FROM transaction_outbox WHERE aggregate_id = ? AND sent_at IS NOT NULL",
                 Long.class, transactionId);
         return n == null ? -1 : n;
     }
@@ -157,7 +206,7 @@ class OutboxRecoveryTest {
         request.setReceiverAccountNumber(receiver);
         request.setAmount(new BigDecimal(amount));
         request.setType(TransactionType.TRANSFER);
-        request.setDescription("outbox test");
+        request.setDescription("transaction_outbox test");
         return request;
     }
 

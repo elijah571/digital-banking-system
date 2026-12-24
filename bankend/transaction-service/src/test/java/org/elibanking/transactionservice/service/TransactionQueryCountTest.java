@@ -1,5 +1,6 @@
 package org.elibanking.transactionservice.service;
 
+import org.elibanking.common.testsupport.TestServiceKeys;
 import jakarta.persistence.EntityManager;
 import org.elibanking.transactionservice.TestcontainersConfiguration;
 import org.elibanking.transactionservice.security.Caller;
@@ -19,8 +20,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /** D17: transaction list and detail reads must not issue one query per row. */
 @SpringBootTest(properties = {"transfer.pin-required=false", "outbox.relay.enabled=false", "transfer.recovery.enabled=false",
-        "internal-auth.jwt-secret=transaction-query-test-internal-secret-0123456789",
-        "auth.jwt-secret=transaction-query-test-user-secret-0123456789",
+        "internal-auth.private-key=" + TestServiceKeys.TRANSACTION,
+        "internal-auth.public-keys=" + TestServiceKeys.PUBLIC_KEYS,
+        "auth.public-key=" + TestServiceKeys.LOGIN_PUBLIC,
         "otp.hmac-key=transaction-query-test-otp-hmac-secret-0123456789"})
 @Import(TestcontainersConfiguration.class)
 @Transactional
