@@ -48,6 +48,56 @@ class ResilientPayoutRouterTest {
     }
 
     @Test
+    void aRefusalByThePrimaryGoesToTheSecondaryWhenThePrimaryHasNoSuchTransfer() {
+        StubProvider primary = new StubProvider("flutterwave");
+        primary.sendStatus = PayoutProvider.SendStatus.FAILED;
+        StubProvider secondary = new StubProvider("monnify");
+        List<String> selections = new ArrayList<>();
+
+        PayoutProvider.SendResult result = new ResilientPayoutRouter(primary, secondary).route(REQUEST, selections::add);
+
+        assertEquals(List.of("flutterwave", "monnify"), selections);
+        assertEquals(1, primary.statusCalls, "the primary is asked before the other rail may send");
+        assertEquals(1, secondary.sendCalls);
+        assertEquals("monnify", result.providerName());
+        assertEquals(PayoutProvider.SendStatus.ACCEPTED, result.status());
+    }
+
+    @Test
+    void aRefusalNeverGoesToTheSecondaryWhenThePrimaryKnowsTheTransfer() {
+        for (PayoutProvider.PayoutStatus known : List.of(PayoutProvider.PayoutStatus.PENDING, PayoutProvider.PayoutStatus.SUCCESS,
+                PayoutProvider.PayoutStatus.FAILED, PayoutProvider.PayoutStatus.REVERSED)) {
+            StubProvider primary = new StubProvider("flutterwave");
+            primary.sendStatus = PayoutProvider.SendStatus.FAILED;
+            primary.status = known;
+            StubProvider secondary = new StubProvider("monnify");
+
+            PayoutProvider.SendResult result = new ResilientPayoutRouter(primary, secondary).route(REQUEST, ignored -> { });
+
+            assertEquals(0, secondary.sendCalls, known.name());
+            assertEquals("flutterwave", result.providerName());
+            assertEquals(switch (known) {
+                case PENDING -> PayoutProvider.SendStatus.PENDING;
+                case SUCCESS -> PayoutProvider.SendStatus.ACCEPTED;
+                default -> PayoutProvider.SendStatus.FAILED;
+            }, result.status(), known.name());
+        }
+    }
+
+    @Test
+    void aRefusalStandsWhenThePrimaryDoesNotAnswerTheStatusQuestion() {
+        StubProvider primary = new StubProvider("flutterwave");
+        primary.sendStatus = PayoutProvider.SendStatus.FAILED;
+        primary.statusFailure = new IllegalStateException("401");
+        StubProvider secondary = new StubProvider("monnify");
+
+        PayoutProvider.SendResult result = new ResilientPayoutRouter(primary, secondary).route(REQUEST, ignored -> { });
+
+        assertEquals(PayoutProvider.SendStatus.FAILED, result.status());
+        assertEquals(0, secondary.sendCalls);
+    }
+
+    @Test
     void circuitOpenSkipsPrimaryAndRoutesToSecondary() {
         CircuitBreakerRegistry registry = ResilientPayoutRouter.newRegistry();
         var primaryBreaker = registry.circuitBreaker("flutterwave");
@@ -152,6 +202,7 @@ class ResilientPayoutRouterTest {
         int sendCalls;
         int statusCalls;
         RuntimeException sendFailure;
+        SendStatus sendStatus = SendStatus.ACCEPTED;
         RuntimeException statusFailure;
         RuntimeException bankFailure;
         PayoutStatus status = PayoutStatus.NOT_FOUND;
@@ -171,7 +222,7 @@ class ResilientPayoutRouterTest {
                                          String accountName, String narration) {
             sendCalls++;
             if (sendFailure != null) throw sendFailure;
-            return new SendResult(name + "-ref", SendStatus.ACCEPTED);
+            return new SendResult(name + "-ref", sendStatus);
         }
         @Override public PayoutStatus getStatus(String key) {
             statusCalls++;

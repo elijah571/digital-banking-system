@@ -2,6 +2,7 @@ import React from 'react';
 import PropTypes from 'prop-types';
 import { ArrowRight, CreditCard, LockKeyhole, Shield, ShieldCheck } from 'lucide-react';
 import { isValidAmount, toMajorUnits, toMinorUnits } from '../../utils/money';
+import { CARD_DEPOSIT_MIN } from '../../utils/limits';
 import { Elements } from '@stripe/react-stripe-js';
 import { loadStripe } from '@stripe/stripe-js';
 import { PageHeader } from '../../components/layout/PageHeader';
@@ -65,7 +66,7 @@ export function AddMoneyPage({
               <Field
                 label="Amount (NGN)"
                 type="number"
-                min="1000"
+                min={CARD_DEPOSIT_MIN}
                 max="5000000"
                 step="500"
                 placeholder="50,000.00"
@@ -73,13 +74,13 @@ export function AddMoneyPage({
                 onChange={(e) => setDeposit((old) => ({ ...old, amount: e.target.value }))}
                 disabled={isLoading}
                 required
-                hint="Minimum card deposit ₦1,000.00 · Maximum ₦5,000,000.00"
+                hint={`Minimum card deposit ${money(CARD_DEPOSIT_MIN)} · Maximum ₦5,000,000.00`}
               />
 
               <div>
                 <p className="mb-2 text-[13px] font-semibold text-slate-700">Quick amounts</p>
                 <div className="grid grid-cols-4 gap-2">
-                  {['₦5,000', '₦10,000', '₦20,000', '₦50,000'].map((amount) => (
+                  {['₦20,000', '₦50,000', '₦100,000', '₦200,000'].map((amount) => (
                     <button
                       key={amount}
                       type="button"

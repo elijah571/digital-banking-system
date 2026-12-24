@@ -12,7 +12,7 @@ import {
   Fingerprint,
   Grid2X2,
   LogOut,
-  MoreHorizontal,
+  ArrowLeftRight,
   Plus,
   ReceiptText,
   Send,
@@ -104,7 +104,19 @@ export function Sidebar({
           </button>
         </div>
 
-        <div className="mt-9 px-3 text-[10px] font-bold uppercase tracking-[0.18em] text-slate-500">
+        {isAdmin && (
+          <button
+            onClick={() => {
+              setAdminMode(!adminMode);
+              navigate(adminMode ? 'overview' : 'ops-dashboard');
+            }}
+            className="mt-6 flex min-h-10 w-full items-center justify-center gap-2 rounded-xl bg-brand px-3 text-[13px] font-semibold text-ink transition hover:bg-gold-600"
+          >
+            <ArrowLeftRight size={15} /> {adminMode ? 'Go to my banking' : 'Go to admin'}
+          </button>
+        )}
+
+        <div className={`${isAdmin ? 'mt-6' : 'mt-9'} px-3 text-[10px] font-bold uppercase tracking-[0.18em] text-slate-500`}>
           {adminMode ? 'Operations' : 'Workspace'}
         </div>
 
@@ -193,23 +205,6 @@ export function Sidebar({
                 {currentUser?.email || (adminMode ? 'Administrator' : 'Personal account')}
               </div>
             </div>
-
-            {isAdmin && (
-              <button
-                title={
-                  adminMode
-                    ? 'Switch to personal banking'
-                    : 'Open operations workspace'
-                }
-                onClick={() => {
-                  setAdminMode(!adminMode);
-                  setView(adminMode ? 'overview' : 'ops-dashboard');
-                }}
-                className="rounded-lg p-1.5 text-slate-400 hover:bg-white/10 hover:text-white"
-              >
-                <MoreHorizontal size={17} />
-              </button>
-            )}
 
             <button
               title="Sign out"

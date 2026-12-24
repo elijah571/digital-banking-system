@@ -117,7 +117,8 @@ public final class ResilientPayoutRouter implements PayoutProvider {
         }
         selectedProvider.accept(primary.getProviderName());
         try {
-            return named(primary, primaryBreaker.executeSupplier(() -> primary.initiatePayout(request)));
+            SendResult answer = named(primary, primaryBreaker.executeSupplier(() -> primary.initiatePayout(request)));
+            return answer.status() == SendStatus.FAILED ? failoverAfterRefusal(request, answer, selectedProvider) : answer;
         } catch (CallNotPermittedException open) {
             return confirmPrimaryAbsentThenFailover(request, selectedProvider);
         } catch (RuntimeException primaryFailure) {
@@ -126,6 +127,23 @@ public final class ResilientPayoutRouter implements PayoutProvider {
             }
             return confirmPrimaryAbsentThenFailover(request, selectedProvider);
         }
+    }
+
+    /**
+     * The primary refused the payout, for example because our own account there may not send. The other rail may still send it, but
+     * only when the primary confirms that it has no such transfer. In every other case the refusal stands and the money goes back.
+     */
+    private SendResult failoverAfterRefusal(PayoutRequest request, SendResult refusal, Consumer<String> selectedProvider) {
+        final StatusResult status;
+        try {
+            status = primary.checkStatus(request.key());
+        } catch (RuntimeException statusFailure) {
+            return refusal;
+        }
+        if (status == null || status.status() != PayoutStatus.NOT_FOUND) {
+            return status == null || status.status() == null ? refusal : fromStatus(primary, status);
+        }
+        return sendSecondary(request, selectedProvider);
     }
 
     private SendResult confirmPrimaryAbsentThenFailover(PayoutRequest request, Consumer<String> selectedProvider) {

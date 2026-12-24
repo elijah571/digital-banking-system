@@ -7,6 +7,7 @@ import { Button } from '../../components/buttons/Button';
 import { Field } from '../../components/common/Field';
 import { money } from '../../data';
 import { isValidAmount } from '../../utils/money';
+import { BANK_PAYOUT_MIN, INTERNAL_TRANSFER_MIN } from '../../utils/limits';
 
 export function TransfersPage({
   accounts = [],
@@ -19,6 +20,8 @@ export function TransfersPage({
   const [enquiryDone, setEnquiryDone] = useState(Boolean(transfer.recipientName));
   const [enquiryLoading, setEnquiryLoading] = useState(false);
   const [enquiryError, setEnquiryError] = useState('');
+
+  const minimum = transfer.type === 'Internal transfer' ? INTERNAL_TRANSFER_MIN : BANK_PAYOUT_MIN;
 
   const update = (key, value) => {
     setTransfer((old) => ({ ...old, [key]: value }));
@@ -189,12 +192,12 @@ export function TransfersPage({
               label="Amount (NGN)"
               type="number"
               placeholder="0.00"
-              min="100"
+              min={minimum}
               step="100"
               value={transfer.amount}
               onChange={(e) => update('amount', e.target.value)}
               required
-              hint="Minimum transfer amount: ₦100.00"
+              hint={`Minimum transfer amount: ${money(minimum)}`}
             />
 
             <Field
