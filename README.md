@@ -17,6 +17,18 @@ The hard part of a bank is not the screens. It is making sure that **money is ne
 
 ![Operations overview for a super admin](docs/images/operations-overview.png)
 
+## Try it
+
+[![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/elijah571/digital-banking-system)
+
+Or on your computer, with only Docker:
+
+```bash
+cd bankend && ./scripts/demo.sh up     # then open http://localhost:8088
+```
+
+Sign in with one click as a customer, a risk analyst, a compliance officer or an auditor. No sign-up is needed. The [demo guide](docs/DEMO.md) has a 3-minute tour.
+
 ## What makes it interesting
 
 | Problem | Solution |
@@ -88,6 +100,7 @@ All 36 tables are explained in the **[ERD](docs/ERD.md)**.
 - Send money to other customers, or to other banks with a name check first
 - Pay in by card (Stripe) and withdraw to a bank account
 - Set a transfer PIN, and confirm risky transfers with an email code
+- Freeze their own account at once, for example after a stolen phone
 - Send KYC documents to raise account limits
 - See history, statements and notifications
 
@@ -200,6 +213,7 @@ GitHub Actions runs both on every push and pull request.
 digital-banking-system/
 ├── ARCHITECTURE.md         How it works, and why
 ├── docs/ERD.md             Database diagrams
+├── docs/DEMO.md            The public demo: how to run it, and a tour
 ├── frontend/               React app for customers and staff
 └── bankend/                The backend
     ├── API-GATEWAY/        The public door

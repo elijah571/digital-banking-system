@@ -56,7 +56,6 @@ import {
   useCreateDepositMutation,
   useCreateWithdrawalMutation,
   useCurrentUserQuery,
-  useLazyAccountQuery,
   useLogoutMutation,
   useMyAccountsQuery,
   useNameEnquiryMutation,
@@ -72,6 +71,8 @@ import {
   useVerificationStatusQuery,
   useVerifyTransferMutation,
 } from './store/api';
+import { DemoBanner } from './components/demo/DemoBanner';
+import { DEMO } from './utils/demo';
 import { buildHistory } from './utils/activity';
 import { hasPermission, isStaffUser, isSuperAdmin } from './utils/permissions';
 import { homeView, roleOfHome, STAFF_HOMES, staffRole } from './utils/staffHomes';
@@ -132,7 +133,12 @@ const viewTitles = {
 // same computer never sees it.
 function App() {
   const [session, setSession] = useState(0);
-  return <Session key={session} restore={session === 0} onEnd={() => setSession((number) => number + 1)} />;
+  return (
+    <>
+      {DEMO && <DemoBanner />}
+      <Session key={session} restore={session === 0} onEnd={() => setSession((number) => number + 1)} />
+    </>
+  );
 }
 
 // `restore` is true only when the page loads: then an earlier sign-in may still be valid.
@@ -218,6 +224,8 @@ function Session({ restore, onEnd }) {
   const { data: transactionRows } = useTransactionHistoryQuery(accountNumbers, {
     skip: !hasSession || !accountNumbers.length,
   });
+  // The visitor of the demo knows nobody, so the page offers a customer who was paid before.
+  const demoRecipient = transactionRows?.find((tx) => tx.senderAccountNumber === accountNumbers[0])?.receiverAccountNumber;
   const { data: activity } = useAccountActivityQuery(undefined, { skip: !hasSession || !accountNumbers.length });
   const transactions = useMemo(
     () => buildHistory(transactionRows, activity?.movements, accountNumbers),
@@ -240,7 +248,7 @@ function Session({ restore, onEnd }) {
   const { data: reconciliationData } = useReconciliationQuery(undefined, {
     skip: !hasSession || !adminMode || !hasPermission(currentUser, 'reconciliation.read'),
   });
-  const { data: auditData } = useAdminAuditQuery(
+  const { data: auditData, isError: auditFailed } = useAdminAuditQuery(
     { limit: 100 },
     { skip: !hasSession || !adminMode || view !== 'audit-log' || !hasPermission(currentUser, 'audit.logs.read') }
   );
@@ -266,7 +274,6 @@ function Session({ restore, onEnd }) {
   const [submitWithdrawalRequest, withdrawalState] = useCreateWithdrawalMutation();
   const [logoutRequest] = useLogoutMutation();
   const [nameEnquiryRequest] = useNameEnquiryMutation();
-  const [fetchAccount] = useLazyAccountQuery();
   const [blockAccountRequest] = useBlockAccountMutation();
   const [adjustAccountRequest] = useAdjustAccountMutation();
   const [updateUserRequest] = useUpdateUserMutation();
@@ -484,8 +491,9 @@ function Session({ restore, onEnd }) {
           type: 'TRANSFER',
           pin,
           ...(transfer.type === 'Bank transfer'
-            ? { bankCode: transfer.bankCode, nameEnquiryRef: transfer.nameEnquiryRef }
+            ? { bankCode: transfer.bankCode }
             : {}),
+          nameEnquiryRef: transfer.nameEnquiryRef,
         },
       }).unwrap();
 
@@ -855,14 +863,12 @@ function Session({ restore, onEnd }) {
             transfer={transfer}
             setTransfer={setTransfer}
             onSubmit={submitTransfer}
-            bankOptions={bankRows}
+            demoRecipient={DEMO ? demoRecipient : undefined}
+            bankOptions={bankRows.filter((bank) => !bank.own)}
             onEnquiry={async () => {
-              if (transfer.type === 'Internal transfer') {
-                const acc = await fetchAccount(transfer.accountNumber).unwrap();
-                return { accountName: acc.accountHolderName };
-              }
               const result = await nameEnquiryRequest({
-                bankCode: transfer.bankCode,
+                bankCode:
+                  transfer.type === 'Internal transfer' ? bankRows.find((bank) => bank.own)?.code : transfer.bankCode,
                 accountNumber: transfer.accountNumber,
               }).unwrap();
               setTransfer((old) => ({
@@ -881,7 +887,6 @@ function Session({ restore, onEnd }) {
             accounts={accounts}
             onConfirm={() => setModal({ kind: 'pin' })}
             onBack={() => moveTo('transfers')}
-            onFlag={() => moveTo('verify')}
             isLoading={actionBusy}
           />
         );
@@ -974,7 +979,7 @@ function Session({ restore, onEnd }) {
                 );
               }
             }}
-            onBack={() => moveTo('transfer-review')}
+            onBack={() => moveTo('transfer-status')}
           />
         );
       case 'transfer-status':
@@ -982,7 +987,7 @@ function Session({ restore, onEnd }) {
       case 'settings':
         return <SettingsPage setView={moveTo} currentUser={currentUser} />;
       case 'security':
-        return <SecurityPage showToast={notify} />;
+        return <SecurityPage showToast={notify} currentUser={currentUser} accounts={accounts} />;
       case 'account-open':
         return (
           <OpenAccountPage
@@ -1020,7 +1025,7 @@ function Session({ restore, onEnd }) {
       case 'risk-alerts':
         return <RiskAlertsPage showToast={notify} currentUser={currentUser} />;
       case 'audit-log':
-        return <AuditLogPage entries={auditData?.entries || []} />;
+        return <AuditLogPage entries={auditData?.entries || []} failed={auditFailed} />;
       case 'customers':
         return (
           <CustomersPage

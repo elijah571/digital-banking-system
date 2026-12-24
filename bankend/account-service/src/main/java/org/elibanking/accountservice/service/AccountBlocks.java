@@ -66,6 +66,21 @@ public class AccountBlocks {
 
     /** Blocking twice changes nothing. A new block also ends a waiting unblock request, because that was asked before this alarm. */
     public void block(String accountNumber, String actor) {
+        block(accountNumber, actor, "ACCOUNT_BLOCKED");
+    }
+
+    /** The customer stops their own accounts, for example after a stolen phone. Only staff can open them again, with two people. */
+    public List<String> freezeOwn(String ownerId) {
+        List<String> accounts = jdbc.queryForList("SELECT account_number FROM accounts WHERE owner_id = ? AND account_status <> 'CLOSED'"
+                + " ORDER BY account_number", String.class, ownerId);
+        if (accounts.isEmpty()) {
+            throw new AccountNotFoundException("You have no account to freeze");
+        }
+        accounts.forEach(account -> block(account, ownerId, "ACCOUNT_FROZEN_BY_CUSTOMER"));
+        return accounts;
+    }
+
+    private void block(String accountNumber, String actor, String action) {
         tx.executeWithoutResult(status -> {
             AccountState account = lockAccount(accountNumber);
             jdbc.update("UPDATE account_unblock_request SET status = 'REJECTED', decided_by = ?, decided_at = UTC_TIMESTAMP(6),"
@@ -74,7 +89,7 @@ public class AccountBlocks {
                 return;
             }
             setStatus(accountNumber, "BLOCKED");
-            audit.record(actor, "ACCOUNT_BLOCKED", "ACCOUNT", accountNumber, null, null);
+            audit.record(actor, action, "ACCOUNT", accountNumber, null, null);
         });
     }
 

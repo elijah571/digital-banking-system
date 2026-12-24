@@ -195,6 +195,30 @@ class AccountUnblockTest {
         }
     }
 
+    @Test
+    void aCustomerFreezesOnlyTheirOwnAccountsAndNeedsTwoStaffToOpenThem() {
+        String owner = "owner-" + UUID.randomUUID();
+        String mine = account(owner, "ACTIVE");
+        String other = account("owner-" + UUID.randomUUID(), "ACTIVE");
+        String me = TestTokens.userToken(owner, "USER");
+        String freeze = "/api/v1/accounts/me/freeze";
+
+        assertEquals(401, send(HttpMethod.POST, freeze, null).status());
+        Response frozen = send(HttpMethod.POST, freeze, me);
+        assertEquals(200, frozen.status(), frozen.body());
+        assertTrue(frozen.body().contains(mine));
+        assertEquals(200, send(HttpMethod.POST, freeze, me).status(), "a second click is safe");
+        assertEquals("BLOCKED", statusOf(mine));
+        assertEquals("ACTIVE", statusOf(other));
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM account_audit_log WHERE entity_id = ? AND actor = ?"
+                + " AND action = 'ACCOUNT_FROZEN_BY_CUSTOMER'", Integer.class, mine, owner));
+        assertEquals(403, send(HttpMethod.POST, PATH + "?accountNumber=" + mine + "&reason=mine", me).status(), "a customer cannot ask to unblock");
+
+        assertEquals(200, decide(ask(mine, STAFF_1), "approve", STAFF_2).status());
+        assertEquals("ACTIVE", statusOf(mine));
+        assertEquals(404, send(HttpMethod.POST, freeze, TestTokens.userToken("nobody-" + UUID.randomUUID(), "USER")).status());
+    }
+
     /** Requests for different accounts share an index. They must not lock each other's place in it. */
     @Test
     void manyAccountsAtTheSameTimeNeverDeadlock() throws Exception {

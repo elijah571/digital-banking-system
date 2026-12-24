@@ -5,13 +5,31 @@ import { Panel } from '../../components/common/Panel';
 import { Button } from '../../components/buttons/Button';
 import { Field } from '../../components/common/Field';
 import { SectionHeading } from '../../components/common/SectionHeading';
+import { ApprovalDecisionModal } from '../../components/modals/ApprovalDecisionModal';
 import {
+  useFreezeMyAccountsMutation,
   useRequestPinCodeMutation,
   useChangePinMutation,
   useChangePasswordMutation,
 } from '../../store/api';
 
-export function SecurityPage({ showToast }) {
+export function SecurityPage({ showToast, currentUser, accounts = [] }) {
+  const [freezeAccounts, freezeState] = useFreezeMyAccountsMutation();
+  const [confirmFreeze, setConfirmFreeze] = useState(false);
+  const [freezeError, setFreezeError] = useState('');
+  const frozen = accounts.length > 0 && accounts.every((account) => account.status === 'BLOCKED');
+
+  const freeze = async () => {
+    setFreezeError('');
+    try {
+      await freezeAccounts().unwrap();
+      setConfirmFreeze(false);
+      showToast?.('Your account is frozen.', 'success');
+    } catch (failure) {
+      setFreezeError(failure?.data?.detail || 'Your account is NOT frozen yet. Please try again.');
+    }
+  };
+
   const [otpRequested, setOtpRequested] = useState(false);
   const [requestPinCode, pinCodeState] = useRequestPinCodeMutation();
   const [changePin, pinChangeState] = useChangePinMutation();
@@ -230,15 +248,14 @@ export function SecurityPage({ showToast }) {
                 <ShieldCheck size={18} />
               </span>
               <div>
-                <h3 className="text-sm font-bold text-ink">Your account is secure</h3>
-                <p className="mt-0.5 text-[11px] text-slate-400">Security audit passed</p>
+                <h3 className="text-sm font-bold text-ink">Security status</h3>
               </div>
             </div>
             <div className="mt-5 space-y-3">
               {[
-                ['Email verified', true],
-                ['Transaction PIN enabled', true],
-                ['Real-time fraud monitoring active', true],
+                ['Email verified', Boolean(currentUser?.emailVerified)],
+                ['Account open', accounts.length > 0 && !frozen],
+                ['Fraud check on every transfer', true],
               ].map(([label, enabled]) => (
                 <div key={label} className="flex items-center justify-between text-xs">
                   <span className="text-slate-600">{label}</span>
@@ -253,18 +270,49 @@ export function SecurityPage({ showToast }) {
 
           <Panel className="border-rose-100 p-5">
             <h3 className="text-sm font-bold text-rose-800">Lost your device?</h3>
-            <p className="mt-2 text-xs leading-5 text-slate-500">
-              Immediately contact our fraud operations team to freeze active sessions and protect your funds.
-            </p>
-            <button
-              onClick={() => showToast?.('Fraud freeze request initiated.', 'info')}
-              className="mt-3 text-xs font-semibold text-rose-700 hover:text-rose-800 transition"
-            >
-              Get urgent security help
-            </button>
+            {frozen ? (
+              <p role="status" className="mt-2 text-xs leading-5 text-slate-600">
+                Your account is frozen, and no money can leave it. Our staff will open it again after they check that it is you.
+                Change your password too, because that signs out every other device.
+              </p>
+            ) : (
+              <>
+                <p className="mt-2 text-xs leading-5 text-slate-500">
+                  Freeze your account at once, so nobody can send money from it. Only our staff can open it again.
+                </p>
+                <Button
+                  variant="danger"
+                  className="mt-3 w-full"
+                  disabled={!accounts.length}
+                  onClick={() => {
+                    setFreezeError('');
+                    setConfirmFreeze(true);
+                  }}
+                >
+                  Freeze my account
+                </Button>
+              </>
+            )}
           </Panel>
         </div>
       </div>
+
+      {confirmFreeze && (
+        <ApprovalDecisionModal
+          decision={{
+            type: 'reject',
+            title: 'Freeze your account?',
+            effect:
+              'It works at once. You cannot send or receive transfers, withdraw or undo this yourself. Two members of staff must open the account again. A payment that you already sent is not stopped.',
+            confirmLabel: 'Freeze my account',
+          }}
+          facts={accounts.map((account) => [account.name, account.number])}
+          onClose={() => setConfirmFreeze(false)}
+          onConfirm={freeze}
+          isLoading={freezeState.isLoading}
+          error={freezeError}
+        />
+      )}
     </div>
   );
 }

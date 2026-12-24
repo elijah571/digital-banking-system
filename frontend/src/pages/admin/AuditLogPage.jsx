@@ -3,7 +3,7 @@ import { PageHeader } from '../../components/layout/PageHeader';
 import { Panel } from '../../components/common/Panel';
 import { StatusBadge } from '../../components/feedback/StatusBadge';
 
-export function AuditLogPage({ entries = [] }) {
+export function AuditLogPage({ entries = [], failed = false }) {
   return (
     <div className="fade-in">
       <PageHeader
@@ -18,6 +18,12 @@ export function AuditLogPage({ entries = [] }) {
             The database refuses any change to these entries, and refuses to delete them.
           </p>
         </div>
+
+        {failed && (
+          <p role="alert" className="m-5 rounded-xl bg-rose-50 p-3 text-xs text-rose-700">
+            The audit log could not be loaded. Please try again in a moment.
+          </p>
+        )}
 
         <div className="overflow-x-auto">
           <table className="w-full min-w-[700px] text-left">

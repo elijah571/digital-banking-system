@@ -17,6 +17,7 @@ export function TransfersPage({
   onSubmit,
   onEnquiry,
   bankOptions = [],
+  demoRecipient,
 }) {
   const [enquiryDone, setEnquiryDone] = useState(Boolean(transfer.recipientName));
   const [enquiryLoading, setEnquiryLoading] = useState(false);
@@ -94,6 +95,28 @@ export function TransfersPage({
               </div>
             ))}
           </div>
+
+          {demoRecipient && (
+            <div className="mb-5 rounded-xl border border-gold-200 bg-gold-50/70 p-3.5 text-xs leading-5 text-slate-700">
+              <p>
+                <b>Demo:</b> pay another customer, Bola. An unusual amount, such as ₦700,000, asks for an email code. For another
+                bank, use any 10 digits that do not end in 0 or 9.
+              </p>
+              <button
+                type="button"
+                className="mt-1 font-semibold text-gold-800 underline"
+                onClick={() => {
+                  setTransfer((old) => ({
+                    ...old, type: 'Internal transfer', accountNumber: demoRecipient, bankCode: '', recipientName: '', nameEnquiryRef: '',
+                  }));
+                  setEnquiryDone(false);
+                  setEnquiryError('');
+                }}
+              >
+                Use Bola’s account number
+              </button>
+            </div>
+          )}
 
           <form onSubmit={onSubmit} className="space-y-4">
             <Field

@@ -8,3 +8,6 @@
 docs
 postman
 scripts
+demo.env
+prod.env
+demo

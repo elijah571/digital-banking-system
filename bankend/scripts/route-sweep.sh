@@ -89,6 +89,7 @@ for spec in \
   "GET|/api/v1/accounts/$account_number/balance|" \
   "GET|/api/v1/accounts/$account_number/statement|" \
   "GET|/api/v1/accounts/me/activity|" \
+  'POST|/api/v1/accounts/me/freeze|' \
   "GET|/api/v1/wallet/limits?accountNumber=$account_number|" \
   'PUT|/api/v1/accounts/SWEEP-NOT-FOUND/block|{}' \
   'POST|/api/v1/accounts/unblock-requests|' \

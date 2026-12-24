@@ -330,6 +330,8 @@ These actions need **two different people**:
 | Unblock an account | A second person allowed to freeze accounts |
 | A payout that is large or looks risky | Treasury approver or super admin, never the customer who asked |
 
+A customer can freeze their own account, but cannot open it again.
+
 Dangerous power is hard to **give** but easy to **take away**: blocking an account or removing staff access works at once.
 
 ## 9. When something fails
