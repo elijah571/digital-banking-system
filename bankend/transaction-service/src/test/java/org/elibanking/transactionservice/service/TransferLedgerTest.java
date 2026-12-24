@@ -143,7 +143,7 @@ class TransferLedgerTest {
 
         assertThrows(FeignException.class, () -> transfers.transfer(request(sender, receiver, "100.00"), new Caller(null, null, null)));
 
-        Transaction row = transactions.findBySenderAccountNumberOrderByCreatedAtDesc(sender).get(0);
+        Transaction row = transactions.findHistory(sender).get(0);
         assertEquals(TransactionStatus.FAILED, row.getStatus());
         assertTrue(row.getFailureReason().contains("422"), row.getFailureReason());
         verify(ledger, times(1)).post(any());
@@ -159,7 +159,7 @@ class TransferLedgerTest {
                 () -> transfers.transfer(request(sender, receiver, "100.00"), new Caller(null, null, null)));
 
         verify(ledger, never()).post(any());
-        assertTrue(transactions.findBySenderAccountNumberOrderByCreatedAtDesc(sender).isEmpty(),
+        assertTrue(transactions.findHistory(sender).isEmpty(),
                 "no row is written for a refused transfer");
     }
 

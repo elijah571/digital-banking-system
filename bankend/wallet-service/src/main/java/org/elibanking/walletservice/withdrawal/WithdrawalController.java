@@ -41,6 +41,11 @@ public class WithdrawalController {
         return ResponseEntity.status(reply.status()).contentType(MediaType.APPLICATION_JSON).body(reply.body());
     }
 
+    @GetMapping(value = "/limits", produces = MediaType.APPLICATION_JSON_VALUE)
+    public WithdrawalService.DailyLimit limits(@org.springframework.web.bind.annotation.RequestParam String accountNumber, Caller caller) {
+        return withdrawals.dailyLimit(caller, accountNumber);
+    }
+
     /** One of the caller's withdrawals, with its status. Another user's withdrawal is 404. */
     @GetMapping(value = "/withdrawals/{id}", produces = MediaType.APPLICATION_JSON_VALUE)
     public WithdrawalResponse get(@PathVariable long id, Caller caller) {

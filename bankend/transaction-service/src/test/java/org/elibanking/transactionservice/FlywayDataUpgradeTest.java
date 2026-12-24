@@ -40,7 +40,7 @@ class FlywayDataUpgradeTest {
             }
 
             Flyway latest = migrate(url, null);
-            assertEquals("9", latest.info().current().getVersion().getVersion());
+            assertEquals("10", latest.info().current().getVersion().getVersion());
             try (Connection connection = DriverManager.getConnection(url, "root", mysql.getPassword());
                  var statement = connection.createStatement();
                  var result = statement.executeQuery("SELECT amount, version FROM transactions WHERE id='upgrade-transaction'")) {

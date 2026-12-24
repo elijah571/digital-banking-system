@@ -11,7 +11,15 @@ import java.time.LocalDateTime;
 import java.util.List;
 @Repository
 public interface TransactionRepository extends JpaRepository<Transaction, String> {
-    List<Transaction> findBySenderAccountNumberOrderByCreatedAtDesc(String accountNumber);
+    /** What the account sent, in any status, and what it received. Money that did not arrive is not shown to the receiver. */
+    @Query("""
+            SELECT t FROM Transaction t
+            WHERE t.senderAccountNumber = :account
+               OR (t.receiverAccountNumber = :account
+                   AND t.status = org.elibanking.transactionservice.entity.TransactionStatus.COMPLETED)
+            ORDER BY t.createdAt DESC, t.id DESC
+            """)
+    List<Transaction> findHistory(@Param("account") String accountNumber);
 
     /**
      * First page of the admin "all transactions" list, bounded by {@code pageable}. Stable order: newest first,

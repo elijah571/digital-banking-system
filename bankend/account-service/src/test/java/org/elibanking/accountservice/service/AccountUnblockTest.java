@@ -175,7 +175,7 @@ class AccountUnblockTest {
     @Test
     void approvalsAndANewBlockAtTheSameTimeNeverDeadlock() throws Exception {
         try (ExecutorService pool = Executors.newFixedThreadPool(4)) {
-            for (int round = 0; round < 8; round++) {
+            for (int round = 0; round < 60; round++) {
                 String account = blockedAccount("owner-1");
                 Response asked = ask(account, STAFF_1);
                 List<Future<Integer>> approvals = new ArrayList<>();
@@ -192,6 +192,25 @@ class AccountUnblockTest {
                 assertTrue(opened <= 1, "two people cannot both approve");
                 assertEquals("BLOCKED", statusOf(account), "the newest alarm wins, or it came first and ended the request");
             }
+        }
+    }
+
+    /** Requests for different accounts share an index. They must not lock each other's place in it. */
+    @Test
+    void manyAccountsAtTheSameTimeNeverDeadlock() throws Exception {
+        try (ExecutorService pool = Executors.newFixedThreadPool(8)) {
+            List<Future<Integer>> results = new ArrayList<>();
+            for (int i = 0; i < 80; i++) {
+                String account = blockedAccount("owner-1");
+                results.add(pool.submit(() -> {
+                    Response asked = ask(account, STAFF_1);
+                    if (asked.status() != 202) return asked.status();
+                    accounts.blockAccount(account);
+                    Response again = ask(account, STAFF_1);
+                    return again.status() == 202 ? decide(again, "approve", STAFF_2).status() : again.status();
+                }));
+            }
+            for (Future<Integer> result : results) assertEquals(200, result.get(30, TimeUnit.SECONDS));
         }
     }
 

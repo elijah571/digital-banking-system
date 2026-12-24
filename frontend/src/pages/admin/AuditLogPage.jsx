@@ -8,14 +8,14 @@ export function AuditLogPage({ entries = [] }) {
     <div className="fade-in">
       <PageHeader
         title="Audit log"
-        description="A tamper-evident, append-only record of administrative, ledger, and security activity."
+        description="A record of administrative, ledger, and security activity."
       />
 
       <Panel className="overflow-hidden">
         <div className="border-b border-slate-100 p-5">
           <h2 className="text-sm font-bold text-ink">Recent system events</h2>
           <p className="mt-0.5 text-[10px] text-slate-400">
-            Audit entries are permanently recorded with cryptographic hashes and cannot be edited.
+            The database refuses any change to these entries, and refuses to delete them.
           </p>
         </div>
 

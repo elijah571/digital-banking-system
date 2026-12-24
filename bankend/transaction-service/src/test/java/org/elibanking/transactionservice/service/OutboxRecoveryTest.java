@@ -97,7 +97,7 @@ class OutboxRecoveryTest {
         when(ledger.post(any())).thenThrow(new IllegalStateException("the process died before the hold came back"));
         assertThrows(IllegalStateException.class,
                 () -> transfers.transfer(request(sender, receiver, "100.00"), new Caller(null, null, null)));
-        String id = transactions.findBySenderAccountNumberOrderByCreatedAtDesc(sender).get(0).getId();
+        String id = transactions.findHistory(sender).get(0).getId();
         jdbc.update("UPDATE transactions SET created_at = created_at - INTERVAL 10 MINUTE WHERE id = ?", id);
         // doReturn: a when(...) here would call the mock, and the earlier stub would throw during the setup.
         doReturn(new LedgerClient.LedgerEntryResponse(1L, false)).when(ledger).post(any());
@@ -122,7 +122,7 @@ class OutboxRecoveryTest {
                 failure(422, "{\"detail\":\"Insufficient funds for account " + sender + "\"}")));
         assertThrows(FeignException.class,
                 () -> transfers.transfer(request(sender, receiver, "100.00"), new Caller(null, null, null)));
-        String id = transactions.findBySenderAccountNumberOrderByCreatedAtDesc(sender).get(0).getId();
+        String id = transactions.findHistory(sender).get(0).getId();
 
         Transaction row = transactions.findById(id).orElseThrow();
         assertEquals(TransactionStatus.FAILED, row.getStatus());
@@ -163,7 +163,7 @@ class OutboxRecoveryTest {
         stubAccounts(sender, receiver, "ACTIVE");
         when(ledger.post(any())).thenThrow(FeignException.errorStatus("LedgerClient#post", failure(401, "{}")));
         assertThrows(FeignException.class, () -> transfers.transfer(request(sender, receiver, "100.00"), new Caller(null, null, null)));
-        assertEquals(TransactionStatus.PROCESSING, transactions.findBySenderAccountNumberOrderByCreatedAtDesc(sender).get(0).getStatus());
+        assertEquals(TransactionStatus.PROCESSING, transactions.findHistory(sender).get(0).getStatus());
     }
 
     // ------------------------------------------------------------------ helpers
@@ -174,7 +174,7 @@ class OutboxRecoveryTest {
         stubAccounts(sender, receiver, "ACTIVE");
         when(ledger.post(any())).thenThrow(new IllegalStateException("the process died"));
         assertThrows(IllegalStateException.class, () -> transfers.transfer(request(sender, receiver, "100.00"), new Caller(null, null, null)));
-        String id = transactions.findBySenderAccountNumberOrderByCreatedAtDesc(sender).get(0).getId();
+        String id = transactions.findHistory(sender).get(0).getId();
         jdbc.update("UPDATE transactions SET created_at = created_at - INTERVAL 10 MINUTE WHERE id = ?", id);
         stubAccounts(sender, receiver, "BLOCKED");
         return id;

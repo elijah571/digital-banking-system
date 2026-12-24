@@ -117,6 +117,25 @@ class WithdrawalTest {
     }
 
     @Test
+    void theOwnerSeesTheRealDailyLimitAndWhatIsUsedToday() throws Exception {
+        Fixture f = new Fixture();
+        f.accountIsActive(new BigDecimal("100000.00"));
+        when(accounts.postEntry(anyString(), anyString(), anyString(), anyString(), anyList()))
+                .thenReturn(new PostResult(1L, false));
+        String url = "/api/v1/wallet/limits?accountNumber=" + f.account;
+        String mine = "Bearer " + TestTokens.userToken(f.user, "USER");
+
+        mvc.perform(get(url).header("Authorization", mine)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.dailyLimit").value("100000.00")).andExpect(jsonPath("$.usedToday").value("0.00"));
+        mvc.perform(f.withdraw(f.key(), "5000.00", OTHER_BANK)).andExpect(status().isAccepted());
+        mvc.perform(get(url).header("Authorization", mine)).andExpect(jsonPath("$.usedToday").value("5000.00"));
+
+        mvc.perform(get(url).header("Authorization", "Bearer " + TestTokens.userToken("someone-else", "USER")))
+                .andExpect(status().isForbidden());
+        mvc.perform(get(url)).andExpect(status().isUnauthorized());
+    }
+
+    @Test
     void transactionServiceCanValidateAndOpenAnExternalTransferOnTheSharedPipeline() throws Exception {
         Fixture f = new Fixture();
         f.accountIsActive(new BigDecimal("1000000.00"));

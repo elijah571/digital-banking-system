@@ -10,6 +10,11 @@ export const accountsApi = baseApi.injectEndpoints({
       query: (number) => `/api/v1/accounts/${encodeURIComponent(number)}`,
       providesTags: ['Account'],
     }),
+    // Money in and out of all the customer's accounts, from the ledger.
+    accountActivity: build.query({
+      query: () => '/api/v1/accounts/me/activity',
+      providesTags: ['Account', 'Transaction', 'Withdrawal', 'Deposit'],
+    }),
     accountBalance: build.query({
       query: (number) => `/api/v1/accounts/${encodeURIComponent(number)}/balance`,
       providesTags: ['Account'],
@@ -99,6 +104,7 @@ export const {
   useLazyMyAccountsQuery,
   useAccountQuery,
   useLazyAccountQuery,
+  useAccountActivityQuery,
   useAccountBalanceQuery,
   useLazyAccountBalanceQuery,
   useAllAccountsQuery,

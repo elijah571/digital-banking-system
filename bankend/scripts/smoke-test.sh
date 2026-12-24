@@ -526,6 +526,10 @@ call GET "/transactions/$T1" "" "$Bob_TOKEN";                 check "GET  /trans
 call GET "/transactions/$T1" "" "$ADMIN_TOKEN";               check "GET  /transactions/{id} as ADMIN" 200
 call GET "/transactions/does-not-exist" "" "$Alice_TOKEN";    check "GET  /transactions/{id} unknown -> 404" 404
 call GET "/transactions/account/$A" "" "$Alice_TOKEN";        check "GET  /transactions/account/{n} own" 200 'length' 1
+call GET "/transactions/account/$B" "" "$Bob_TOKEN";          check "GET  /transactions/account/{n} shows received money" 200 "map(select(.id == \"$T1\")) | length" 1
+call GET "/accounts/me/activity" "" "$Alice_TOKEN";           check "GET  /accounts/me/activity six months of money in and out" 200 '.months | length' 6
+call GET "/wallet/limits?accountNumber=$A" "" "$Alice_TOKEN"; check "GET  /wallet/limits own account" 200 .currency NGN
+call GET "/wallet/limits?accountNumber=$A" "" "$Bob_TOKEN";   check "GET  /wallet/limits someone else's -> 403" 403
 call GET "/transactions/account/$A" "" "$Bob_TOKEN";          check "GET  /transactions/account/{n} someone else's -> 403" 403
 call GET "/transactions" "" "$Alice_TOKEN";                   check "GET  /transactions (all) as USER -> 403" 403
 call GET "/transactions" "" "$ADMIN_TOKEN";                   check "GET  /transactions (all) as ADMIN" 200 'length > 0' true
