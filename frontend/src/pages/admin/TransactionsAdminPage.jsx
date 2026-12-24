@@ -10,7 +10,7 @@ import { money } from '../../data';
 import { hasPermission } from '../../utils/permissions';
 import { localTime } from '../../utils/time';
 
-const GROUPS = [['', 'All'], ['done', 'Completed'], ['open', 'In progress'], ['FLAGGED', 'Held'], ['failed', 'Failed']];
+const GROUPS = [['', 'All'], ['done', 'Completed'], ['open', 'In progress'], ['FLAGGED', 'Stopped'], ['failed', 'Failed']];
 const groupOf = (status) => {
   if (status === 'COMPLETED') return 'done';
   if (status === 'FLAGGED') return 'FLAGGED';

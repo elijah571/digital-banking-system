@@ -25,6 +25,8 @@ import {
   useKycReviewsQuery,
   usePendingPayoutsQuery,
   useReconciliationQuery,
+  useRiskAlertsQuery,
+  useUnblockRequestsQuery,
   useUsersQuery,
 } from '../../store/api';
 import { money } from '../../data';
@@ -43,15 +45,17 @@ export function OpsDashboardPage({ setView, currentUser }) {
   const audit = useAdminAuditQuery({ limit: 8 }, { skip: !hasPermission(currentUser, 'audit.logs.read') });
 
   const canApprove = isSuperAdmin(currentUser);
+  const alerts = useRiskAlertsQuery(false, { skip: !hasPermission(currentUser, 'risk.alerts.read'), refetchOnMountOrArgChange: true });
+  const unblocks = useUnblockRequestsQuery('PENDING', { skip: !canApprove, refetchOnMountOrArgChange: true });
   const adjustments = useAdjustmentsQuery('PENDING', { skip: !canApprove, refetchOnMountOrArgChange: true });
   const access = useAccessRequestsQuery('PENDING', { skip: !canApprove, refetchOnMountOrArgChange: true });
 
-  const queries = [users, accounts, transactions, payouts, kyc, reconciliation, audit, adjustments, access];
+  const queries = [users, accounts, transactions, payouts, kyc, reconciliation, audit, adjustments, access, alerts, unblocks];
   const refresh = () => queries.forEach((query) => query.refetch?.());
   const payoutRows = payouts.data || [];
   const kycRows = kyc.data || [];
   const kycCount = kycRows.reduce((sum, item) => sum + Number(item.identityStatus === 'PENDING_REVIEW') + Number(item.upgradeStatus === 'PENDING_REVIEW'), 0);
-  const riskCount = (transactions.data || []).filter((item) => item.status === 'FLAGGED').length;
+  const riskCount = alerts.data?.length || 0;
   const payoutTotal = payoutRows.reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
   const auditEntries = audit.data?.entries || [];
   const canReadPayouts = hasPermission(currentUser, 'payouts.read');
@@ -104,7 +108,7 @@ export function OpsDashboardPage({ setView, currentUser }) {
         <Metric label="Pending payouts" value={!canReadPayouts || payouts.isError ? '—' : payouts.isLoading ? '…' : String(payoutRows.length)} change={canReadPayouts ? 'Awaiting operations decision' : 'Permission not assigned'} icon={FileClock} color="gold" />
         <Metric label="Payout value" value={!canReadPayouts || payouts.isError ? '—' : payouts.isLoading ? '…' : money(payoutTotal)} change={canReadPayouts ? 'Pending approval volume' : 'Permission not assigned'} icon={Banknote} color="green" />
         <Metric label="KYC decisions" value={!canReadKyc || kyc.isError ? '—' : kyc.isLoading ? '…' : String(kycCount)} change={canReadKyc ? 'Identity and upgrade reviews' : 'Permission not assigned'} icon={Fingerprint} color="amber" />
-        <Metric label="Risk flagged" value={!canReadRisk || transactions.isError ? '—' : transactions.isLoading ? '…' : String(riskCount)} change={canReadRisk ? 'Transactions held for review' : 'Permission not assigned'} icon={ShieldAlert} color="amber" />
+        <Metric label="Risk alerts" value={!canReadRisk || alerts.isError ? '—' : alerts.isLoading ? '…' : String(riskCount)} change={canReadRisk ? 'Stopped transfers to review' : 'Permission not assigned'} icon={ShieldAlert} color="amber" />
       </div>
 
       <div className="mt-5 grid gap-5 xl:grid-cols-[1.2fr_0.8fr]">
@@ -116,10 +120,10 @@ export function OpsDashboardPage({ setView, currentUser }) {
             </div>
           </div>
           <div className="divide-y divide-slate-100">
-            {canApprove && <QueueLink icon={CheckCheck} title="Two-person approvals" detail="Balance adjustments and new staff access" count={adjustments.isError || access.isError ? 'Unavailable' : (adjustments.data?.length || 0) + (access.data?.length || 0)} onClick={() => setView('approvals')} />}
+            {canApprove && <QueueLink icon={CheckCheck} title="Two-person approvals" detail="Balance adjustments, staff access and unblocking" count={adjustments.isError || access.isError || unblocks.isError ? 'Unavailable' : (adjustments.data?.length || 0) + (access.data?.length || 0) + (unblocks.data?.length || 0)} onClick={() => setView('approvals')} />}
             {canReadPayouts && <QueueLink icon={FileClock} title="Payout approvals" detail="Review outbound withdrawals" count={payouts.isError ? 'Unavailable' : payoutRows.length} onClick={() => setView('payouts')} />}
             {canReadKyc && <QueueLink icon={Fingerprint} title="Identity and account upgrades" detail="Inspect submitted documents and prompted face recordings" count={kyc.isError ? 'Unavailable' : kycCount} onClick={() => setView('kyc-reviews')} />}
-            {canReadRisk && <QueueLink icon={ShieldAlert} title="Risk alerts" detail="Inspect transactions held by risk rules" count={transactions.isError ? 'Unavailable' : riskCount} onClick={() => setView('risk-alerts')} />}
+            {canReadRisk && <QueueLink icon={ShieldAlert} title="Risk alerts" detail="Review transfers that the security check stopped" count={alerts.isError ? 'Unavailable' : riskCount} onClick={() => setView('risk-alerts')} />}
           </div>
         </Panel>
 

@@ -60,6 +60,8 @@ public class SecurityConfig {
                         .requestMatchers("/actuator/health", "/actuator/health/**", "/actuator/info").permitAll()
                         .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
                         .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/v1/transactions").hasAuthority(AdminRbac.TRANSACTIONS_READ)
+                        .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/v1/transactions/risk-alerts").hasAuthority(AdminRbac.RISK_ALERTS_READ)
+                        .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/v1/transactions/*/risk-review").hasAuthority(AdminRbac.RISK_ALERTS_RESOLVE)
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(oauth -> oauth.jwt(jwt -> jwt.decoder(userTokens)
                         .jwtAuthenticationConverter(new AdminJwtAuthenticationConverter())));

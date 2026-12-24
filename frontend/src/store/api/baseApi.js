@@ -114,6 +114,8 @@ export const baseApi = createApi({
     'KycReview',
     'Adjustment',
     'AccessRequest',
+    'UnblockRequest',
+    'RiskAlert',
   ],
   endpoints: () => ({}),
 });

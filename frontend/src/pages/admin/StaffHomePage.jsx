@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ArrowRight, Banknote, Ban, FileCheck2, FileClock, Fingerprint, RefreshCw, Scale, Search, ShieldAlert, Users, XCircle } from 'lucide-react';
+import { ArrowRight, Banknote, Ban, FileCheck2, FileClock, Fingerprint, LockOpen, RefreshCw, Scale, Search, ShieldAlert, Users, XCircle } from 'lucide-react';
 import { PageHeader } from '../../components/layout/PageHeader';
 import { Button } from '../../components/buttons/Button';
 import { Field } from '../../components/common/Field';
@@ -15,6 +15,8 @@ import {
   useManualReviewPayoutsQuery,
   usePendingPayoutsQuery,
   useReconciliationQuery,
+  useRiskAlertsQuery,
+  useUnblockRequestsQuery,
   useUsersQuery,
 } from '../../store/api';
 import { money } from '../../data';
@@ -27,8 +29,8 @@ const HOMES = {
   ROLE_COMPLIANCE_OFFICER: {
     description: 'Check who your customers are, and stop accounts that should not move money.',
     metrics: ['kyc', 'flagged', 'blocked'],
-    lists: ['kyc', 'flagged'],
-    links: ['kyc-reviews', 'risk-alerts', 'admin-accounts', 'customers', 'audit-log'],
+    lists: ['kyc', 'flagged', 'unblocks'],
+    links: ['kyc-reviews', 'approvals', 'risk-alerts', 'admin-accounts', 'customers', 'audit-log'],
   },
   ROLE_TREASURY_APPROVER: {
     description: 'Approve money that leaves the bank, and fix payouts that are stuck.',
@@ -43,10 +45,10 @@ const HOMES = {
     links: ['reconciliation', 'admin-transactions', 'payouts', 'audit-log'],
   },
   ROLE_RISK_ANALYST: {
-    description: 'Look at transactions that the fraud rules held, and freeze accounts in danger.',
+    description: 'Review transfers that the security check stopped, and block accounts in danger.',
     metrics: ['flagged', 'flaggedValue', 'blocked', 'failed'],
-    lists: ['flagged', 'payouts'],
-    links: ['risk-alerts', 'admin-transactions', 'admin-accounts', 'audit-log'],
+    lists: ['flagged', 'unblocks', 'payouts'],
+    links: ['risk-alerts', 'approvals', 'admin-transactions', 'admin-accounts', 'audit-log'],
   },
   ROLE_CUSTOMER_SUPPORT: {
     description: 'Find a customer quickly, and see what happened to their money.',
@@ -63,6 +65,7 @@ const HOMES = {
 };
 
 const LINKS = {
+  approvals: ['Approvals', LockOpen, 'accounts.freeze'],
   'kyc-reviews': ['KYC review', Fingerprint, 'kyc.read'],
   'risk-alerts': ['Risk alerts', ShieldAlert, 'risk.alerts.read'],
   'admin-accounts': ['Accounts', Scale, 'accounts.read'],
@@ -85,14 +88,16 @@ export function StaffHomePage({ role, currentUser, setView }) {
   const kyc = useKycReviewsQuery(undefined, fresh(uses('kyc'), 'kyc.read'));
   const payouts = usePendingPayoutsQuery({ state: 'PENDING_APPROVAL' }, fresh(uses('payouts', 'payoutValue'), 'payouts.read'));
   const stuck = useManualReviewPayoutsQuery({ limit: 100 }, fresh(uses('stuck'), 'payouts.read'));
-  const transactions = useAllTransactionsQuery(undefined, fresh(uses('flagged', 'flaggedValue', 'failed'), 'transactions.read'));
+  const transactions = useAllTransactionsQuery(undefined, fresh(uses('failed'), 'transactions.read'));
+  const alerts = useRiskAlertsQuery(false, fresh(uses('flagged', 'flaggedValue'), 'risk.alerts.read'));
+  const unblocks = useUnblockRequestsQuery('PENDING', fresh(uses('unblocks'), 'accounts.freeze'));
   const accounts = useAllAccountsQuery(undefined, fresh(uses('blocked', 'lookup'), 'accounts.read'));
   const users = useUsersQuery(undefined, fresh(uses('customers', 'lookup'), 'customers.read'));
   const ledger = useReconciliationQuery(undefined, fresh(uses('ledger', 'issues'), 'reconciliation.read'));
   const audit = useAdminAuditQuery({ limit: 20 }, fresh(uses('audit'), 'audit.logs.read'));
-  const queries = [kyc, payouts, stuck, transactions, accounts, users, ledger, audit].filter((query) => !query.isUninitialized);
+  const queries = [kyc, payouts, stuck, transactions, alerts, unblocks, accounts, users, ledger, audit].filter((query) => !query.isUninitialized);
 
-  const flagged = (transactions.data || []).filter((row) => row.status === 'FLAGGED');
+  const flagged = alerts.data || [];
   const failed = (transactions.data || []).filter((row) => row.status === 'FAILED');
   const blocked = (accounts.data || []).filter((row) => row.status === 'BLOCKED');
   const kycRows = kyc.data || [];
@@ -101,8 +106,8 @@ export function StaffHomePage({ role, currentUser, setView }) {
 
   const metrics = {
     kyc: ['Waiting for KYC review', show(kyc, kycRows.length), Fingerprint, 'amber'],
-    flagged: ['Held by fraud rules', show(transactions, flagged.length), ShieldAlert, 'amber'],
-    flaggedValue: ['Value held', show(transactions, money(sum(flagged))), Banknote, 'gold'],
+    flagged: ['Alerts to review', show(alerts, flagged.length), ShieldAlert, 'amber'],
+    flaggedValue: ['Value stopped', show(alerts, money(sum(flagged))), Banknote, 'gold'],
     failed: ['Failed transfers', show(transactions, failed.length), XCircle, 'amber'],
     blocked: ['Blocked accounts', show(accounts, blocked.length), Ban, 'amber'],
     payouts: ['Payouts to approve', show(payouts, payouts.data?.length), FileClock, 'gold'],
@@ -134,8 +139,15 @@ export function StaffHomePage({ role, currentUser, setView }) {
       </ListPanel>
     ),
     flagged: () => (
-      <ListPanel title="Transactions held by fraud rules" icon={ShieldAlert} query={transactions} rows={flagged} empty="Nothing is held" {...open('risk-alerts')}>
-        <Rows>{flagged.slice(0, MAX_ROWS).map(transactionRow)}</Rows>
+      <ListPanel title="Risk alerts to review" subtitle="Stopped transfers. The money went back to the sender." icon={ShieldAlert} query={alerts} rows={flagged} empty="Nothing to review" {...open('risk-alerts')}>
+        <Rows>{flagged.slice(0, MAX_ROWS).map((row) => transactionRow({ ...row, failureReason: null }))}</Rows>
+      </ListPanel>
+    ),
+    unblocks: () => (
+      <ListPanel title="Accounts waiting to be unblocked" icon={LockOpen} query={unblocks} rows={unblocks.data || []} empty="Nobody is waiting" {...open('approvals')}>
+        <Rows>{(unblocks.data || []).slice(0, MAX_ROWS).map((row) => (
+          <Row key={row.id} title={row.accountHolderName || row.accountNumber} detail={`${row.accountNumber} · ${row.reason}`} />
+        ))}</Rows>
       </ListPanel>
     ),
     failed: () => (

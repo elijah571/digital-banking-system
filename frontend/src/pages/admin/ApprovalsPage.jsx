@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Check, RefreshCw, Scale, UserCog, X } from 'lucide-react';
+import { Check, LockOpen, RefreshCw, Scale, UserCog, X } from 'lucide-react';
 import { PageHeader } from '../../components/layout/PageHeader';
 import { Panel } from '../../components/common/Panel';
 import { Button } from '../../components/buttons/Button';
@@ -13,11 +13,14 @@ import {
   useAllAccountsQuery,
   useApproveAccessRequestMutation,
   useApproveAdjustmentMutation,
+  useApproveUnblockMutation,
   useRejectAccessRequestMutation,
   useRejectAdjustmentMutation,
+  useRejectUnblockMutation,
+  useUnblockRequestsQuery,
   useUsersQuery,
 } from '../../store/api';
-import { isSuperAdmin, roleLabel } from '../../utils/permissions';
+import { hasPermission, isSuperAdmin, roleLabel } from '../../utils/permissions';
 
 const STATUSES = [
   ['PENDING', 'Waiting'],
@@ -35,19 +38,21 @@ const errorText = (failure) =>
 
 /** Two-person approvals. The backend checks every rule again; this page only shows who may decide what. */
 export function ApprovalsPage({ currentUser, showToast }) {
-  const allowed = isSuperAdmin(currentUser);
+  const superAdmin = isSuperAdmin(currentUser);
+  const allowed = superAdmin || hasPermission(currentUser, 'accounts.freeze');
   const [status, setStatus] = useState('PENDING');
   const [decision, setDecision] = useState(null);
   const [error, setError] = useState('');
 
   const live = {
-    skip: !allowed,
+    skip: !superAdmin,
     refetchOnMountOrArgChange: true,
     pollingInterval: status === 'PENDING' ? POLL_MS : 0,
     skipPollingIfUnfocused: true,
   };
   const adjustments = useAdjustmentsQuery(status, live);
   const access = useAccessRequestsQuery(status, live);
+  const unblocks = useUnblockRequestsQuery(status, { ...live, skip: !allowed });
   const { data: users = [] } = useUsersQuery(undefined, { skip: !allowed });
   const { data: accounts = [] } = useAllAccountsQuery(undefined, { skip: !allowed });
 
@@ -55,28 +60,33 @@ export function ApprovalsPage({ currentUser, showToast }) {
   const [rejectAdjustment, rejectAdjustmentState] = useRejectAdjustmentMutation();
   const [approveAccess, approveAccessState] = useApproveAccessRequestMutation();
   const [rejectAccess, rejectAccessState] = useRejectAccessRequestMutation();
-  const isSaving = [approveAdjustmentState, rejectAdjustmentState, approveAccessState, rejectAccessState].some(
+  const [approveUnblock, approveUnblockState] = useApproveUnblockMutation();
+  const [rejectUnblock, rejectUnblockState] = useRejectUnblockMutation();
+  const isSaving = [approveUnblockState, rejectUnblockState, approveAdjustmentState, rejectAdjustmentState, approveAccessState, rejectAccessState].some(
     (state) => state.isLoading
   );
 
   if (!allowed) {
     return (
       <Panel>
-        <EmptyState title="Super admins only" description="Your role cannot see or decide these requests." />
+        <EmptyState title="No access" description="Your role cannot see or decide these requests." />
       </Panel>
     );
   }
 
-  const personName = (id) => {
+  const personName = (id, email) => {
     if (!id) return '—';
     if (same(id, currentUser?.id)) return 'You';
     const person = users.find((user) => same(user.id, id));
-    return person ? `${person.fullName} (${person.email})` : id;
+    return person ? `${person.fullName} (${person.email})` : email || id;
   };
 
   const refresh = () => {
-    adjustments.refetch();
-    access.refetch();
+    unblocks.refetch();
+    if (superAdmin) {
+      adjustments.refetch();
+      access.refetch();
+    }
   };
 
   const open = (next) => {
@@ -138,6 +148,45 @@ export function ApprovalsPage({ currentUser, showToast }) {
     };
   };
 
+  const unblockItem = (item) => {
+    const own = same(item.requestedBy, currentUser?.id);
+    const ownAccount = same(item.ownerId, currentUser?.id);
+    const facts = [
+      ['Account holder', item.accountHolderName || 'Not found'],
+      ['Account', item.accountNumber],
+      ['Reason', item.reason],
+      ['Asked by', personName(item.requestedBy, item.requestedByEmail)],
+    ];
+    return {
+      id: item.id,
+      title: `Unblock ${item.accountHolderName || 'account'}`,
+      detail: item.accountNumber,
+      reason: item.reason,
+      raw: item,
+      own,
+      blocked: own ? 'You asked for this, so another member of staff must approve it.'
+        : ownAccount ? 'This is your own account, so another member of staff must approve it.' : '',
+      approve: () => open({
+        type: 'approve',
+        title: 'Approve unblocking',
+        effect: 'The customer can move money again as soon as you approve.',
+        facts,
+        done: `Approved. The account ending ${item.accountNumber.slice(-4)} is active again.`,
+        run: () => approveUnblock(item.id).unwrap(),
+      }),
+      reject: () => open({
+        type: 'reject',
+        own,
+        title: own ? 'Take back your request' : 'Reject unblocking',
+        effect: 'The account stays blocked.',
+        needsReason: true,
+        facts,
+        done: own ? 'Your request was taken back.' : 'Rejected. The account stays blocked.',
+        run: (reason) => rejectUnblock({ id: item.id, reason }).unwrap(),
+      }),
+    };
+  };
+
   const accessItem = (item) => {
     const own = same(item.requestedBy, currentUser?.id);
     const ownAccess = same(item.userId, currentUser?.id);
@@ -184,12 +233,14 @@ export function ApprovalsPage({ currentUser, showToast }) {
     <div className="fade-in">
       <PageHeader
         title="Approvals"
-        description="Balance adjustments and new staff access need two super admins. One person asks, and another person approves."
+        description={superAdmin
+          ? 'Balance adjustments, new staff access and unblocking an account need two people. One person asks, and another person approves.'
+          : 'Unblocking an account needs two people. One person asks, and another person approves.'}
         actions={
           <Button
             variant="secondary"
             onClick={refresh}
-            isLoading={adjustments.isFetching || access.isFetching}
+            isLoading={adjustments.isFetching || access.isFetching || unblocks.isFetching}
             loadingText="Refreshing…"
           >
             <RefreshCw size={14} /> Refresh
@@ -215,21 +266,33 @@ export function ApprovalsPage({ currentUser, showToast }) {
 
       <div className="space-y-5">
         <RequestList
-          title="Balance adjustments"
-          icon={Scale}
-          query={adjustments}
+          title="Unblock accounts"
+          icon={LockOpen}
+          query={unblocks}
           status={status}
-          toItem={adjustmentItem}
+          toItem={unblockItem}
           personName={personName}
         />
-        <RequestList
-          title="Staff access"
-          icon={UserCog}
-          query={access}
-          status={status}
-          toItem={accessItem}
-          personName={personName}
-        />
+        {superAdmin && (
+          <>
+            <RequestList
+              title="Balance adjustments"
+              icon={Scale}
+              query={adjustments}
+              status={status}
+              toItem={adjustmentItem}
+              personName={personName}
+            />
+            <RequestList
+              title="Staff access"
+              icon={UserCog}
+              query={access}
+              status={status}
+              toItem={accessItem}
+              personName={personName}
+            />
+          </>
+        )}
       </div>
 
       {decision && (
@@ -285,13 +348,13 @@ function RequestRow({ item, personName }) {
         <p className="break-words text-slate-600">{item.detail}</p>
         {item.reason && <p className="break-words">Reason: {item.reason}</p>}
         <p className="break-words">
-          Asked by {personName(raw.requestedBy)} · {when(raw.createdAt)}
+          Asked by {personName(raw.requestedBy, raw.requestedByEmail)} · {when(raw.createdAt)}
         </p>
         {waiting || raw.status === 'EXPIRED' ? (
           <p>{waiting ? 'Expires' : 'Expired'} {when(raw.expiresAt)}</p>
         ) : (
           <p className="break-words">
-            {raw.status === 'APPROVED' ? 'Approved' : 'Rejected'} by {personName(raw.decidedBy)} · {when(raw.decidedAt)}
+            {raw.status === 'APPROVED' ? 'Approved' : 'Rejected'} by {personName(raw.decidedBy, raw.decidedByEmail)} · {when(raw.decidedAt)}
             {raw.decisionReason ? ` · ${raw.decisionReason}` : ''}
           </p>
         )}

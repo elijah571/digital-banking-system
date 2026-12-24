@@ -62,6 +62,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/v1/accounts/verification/admin/reviews").hasAuthority(AdminRbac.KYC_READ)
                         .requestMatchers(HttpMethod.POST, "/api/v1/accounts/verification/admin/reviews/**").hasAuthority(AdminRbac.KYC_REVIEW)
                         .requestMatchers(HttpMethod.PUT, "/api/v1/accounts/*/block").hasAuthority(AdminRbac.ACCOUNTS_FREEZE)
+                        .requestMatchers("/api/v1/accounts/unblock-requests", "/api/v1/accounts/unblock-requests/**").hasAuthority(AdminRbac.ACCOUNTS_FREEZE)
                         .requestMatchers("/api/v1/accounts/verification", "/api/v1/accounts/verification/**")
                         .access(CallerAllowList.users())
                         .requestMatchers(HttpMethod.GET, "/api/v1/accounts").hasAuthority(AdminRbac.ACCOUNTS_READ)

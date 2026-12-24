@@ -1035,7 +1035,7 @@ function Session({ restore, onEnd }) {
           />
         );
       case 'risk-alerts':
-        return <RiskAlertsPage transactions={adminTransactions} />;
+        return <RiskAlertsPage showToast={notify} currentUser={currentUser} />;
       case 'audit-log':
         return <AuditLogPage entries={auditData?.entries || []} />;
       case 'customers':

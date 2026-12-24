@@ -41,7 +41,7 @@ const customerLinks = [
 ];
 
 const adminLinks = [
-  { label: 'Approvals', view: 'approvals', icon: CheckCheck, superAdminOnly: true },
+  { label: 'Approvals', view: 'approvals', icon: CheckCheck, permission: 'accounts.freeze' },
   { label: 'KYC review', view: 'kyc-reviews', icon: FileCheck2, permission: 'kyc.read' },
   { label: 'Payout queue', view: 'payouts', icon: FileClock, badge: 'Queue', permission: 'payouts.read' },
   { label: 'Risk alerts', view: 'risk-alerts', icon: ShieldAlert, permission: 'risk.alerts.read' },
@@ -68,9 +68,7 @@ export function Sidebar({
   const links = adminMode
     ? [
         { label: STAFF_HOMES[staffRole(currentUser)]?.title || 'Dashboard', view: homeView(currentUser), icon: Grid2X2 },
-        ...adminLinks.filter((link) =>
-          link.superAdminOnly ? isSuperAdmin(currentUser) : !link.permission || hasPermission(currentUser, link.permission)
-        ),
+        ...adminLinks.filter((link) => !link.permission || hasPermission(currentUser, link.permission)),
       ]
     : customerLinks;
 

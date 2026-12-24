@@ -64,7 +64,31 @@ export const accountsApi = baseApi.injectEndpoints({
         // The backend answers a success with a sentence, and an error with JSON.
         responseHandler: (response) => (response.ok ? response.text() : response.json()),
       }),
-      invalidatesTags: ['Account'],
+      invalidatesTags: ['Account', 'UnblockRequest', 'Audit'],
+    }),
+    unblockRequests: build.query({
+      query: (status = 'PENDING') => ({ url: '/api/v1/accounts/unblock-requests', params: { status, limit: 200 } }),
+      providesTags: ['UnblockRequest'],
+    }),
+    requestUnblock: build.mutation({
+      query: ({ accountNumber, reason }) => ({
+        url: '/api/v1/accounts/unblock-requests',
+        method: 'POST',
+        params: { accountNumber, reason },
+      }),
+      invalidatesTags: ['UnblockRequest', 'Account', 'Audit'],
+    }),
+    approveUnblock: build.mutation({
+      query: (id) => ({ url: `/api/v1/accounts/unblock-requests/${encodeURIComponent(id)}/approve`, method: 'POST' }),
+      invalidatesTags: ['UnblockRequest', 'Account', 'Audit'],
+    }),
+    rejectUnblock: build.mutation({
+      query: ({ id, reason }) => ({
+        url: `/api/v1/accounts/unblock-requests/${encodeURIComponent(id)}/reject`,
+        method: 'POST',
+        params: { reason },
+      }),
+      invalidatesTags: ['UnblockRequest', 'Audit'],
     }),
   }),
   overrideExisting: false,
@@ -86,4 +110,8 @@ export const {
   useVerifyIdentityMutation,
   useUpgradeAccountMutation,
   useBlockAccountMutation,
+  useUnblockRequestsQuery,
+  useRequestUnblockMutation,
+  useApproveUnblockMutation,
+  useRejectUnblockMutation,
 } = accountsApi;

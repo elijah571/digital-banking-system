@@ -32,6 +32,18 @@ export const transactionsApi = baseApi.injectEndpoints({
       }),
       providesTags: ['Transaction'],
     }),
+    riskAlerts: build.query({
+      query: (reviewed = false) => ({ url: '/api/v1/transactions/risk-alerts', params: { reviewed, limit: 200 } }),
+      providesTags: ['RiskAlert'],
+    }),
+    reviewRiskAlert: build.mutation({
+      query: ({ id, outcome, note }) => ({
+        url: `/api/v1/transactions/${encodeURIComponent(id)}/risk-review`,
+        method: 'POST',
+        params: { outcome, note },
+      }),
+      invalidatesTags: ['RiskAlert', 'Audit'],
+    }),
     transactionHistory: build.query({
       query: (accountNumber) => `/api/v1/transactions/account/${encodeURIComponent(accountNumber)}`,
       providesTags: ['Transaction'],
@@ -48,5 +60,7 @@ export const {
   useAllTransactionsQuery,
   useLazyAllTransactionsQuery,
   useTransactionHistoryQuery,
+  useRiskAlertsQuery,
+  useReviewRiskAlertMutation,
   useLazyTransactionHistoryQuery,
 } = transactionsApi;
