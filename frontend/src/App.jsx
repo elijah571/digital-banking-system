@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import {
   Sidebar,
@@ -65,12 +65,14 @@ import {
   useReconciliationQuery,
   useRejectPayoutMutation,
   useTransactionHistoryQuery,
+  useAccountActivityQuery,
   useTransferMutation,
   useUpdateUserMutation,
   useUsersQuery,
   useVerificationStatusQuery,
   useVerifyTransferMutation,
 } from './store/api';
+import { buildHistory } from './utils/activity';
 import { hasPermission, isStaffUser, isSuperAdmin } from './utils/permissions';
 import { homeView, roleOfHome, STAFF_HOMES, staffRole } from './utils/staffHomes';
 import { setAccessToken, clearAuth } from './store/slices/authSlice';
@@ -150,7 +152,6 @@ function Session({ restore, onEnd }) {
   );
 
   const [accounts, setAccounts] = useState([]);
-  const [transactions, setTransactions] = useState([]);
   const [payouts, setPayouts] = useState([]);
   const [beneficiaries, setBeneficiaries] = useState([]);
   const [notifications, setNotifications] = useState([]);
@@ -213,9 +214,15 @@ function Session({ restore, onEnd }) {
   });
 
   const primaryAccountNumber = accounts[0]?.number;
-  const { data: transactionRows = [] } = useTransactionHistoryQuery(primaryAccountNumber, {
-    skip: !hasSession || !primaryAccountNumber,
+  const accountNumbers = useMemo(() => accountRows.map((account) => account.accountNumber), [accountRows]);
+  const { data: transactionRows } = useTransactionHistoryQuery(accountNumbers, {
+    skip: !hasSession || !accountNumbers.length,
   });
+  const { data: activity } = useAccountActivityQuery(undefined, { skip: !hasSession || !accountNumbers.length });
+  const transactions = useMemo(
+    () => buildHistory(transactionRows, activity?.movements, accountNumbers),
+    [transactionRows, activity, accountNumbers]
+  );
 
   const { data: statementData } = useAccountStatementQuery(
     { accountNumber: primaryAccountNumber, size: 200 },
@@ -281,30 +288,6 @@ function Session({ restore, onEnd }) {
       }))
     );
   }, [accountRows]);
-
-  useEffect(() => {
-    if (!transactionRows.length) {
-      setTransactions((current) => (current.length ? [] : current));
-      return;
-    }
-    setTransactions(
-      transactionRows.map((tx) => ({
-        id: tx.id,
-        title:
-          tx.description ||
-          `${tx.type === 'TRANSFER' ? 'Transfer' : tx.type} ${
-            tx.receiverAccountNumber ? `to ${tx.receiverAccountNumber}` : ''
-          }`,
-        subtitle: tx.createdAt ? new Date(tx.createdAt).toLocaleString() : tx.status,
-        type: tx.type,
-        amount:
-          tx.senderAccountNumber === primaryAccountNumber
-            ? -Number(tx.amount)
-            : Number(tx.amount),
-        status: tx.status,
-      }))
-    );
-  }, [transactionRows, primaryAccountNumber]);
 
   useEffect(() => {
     if (!payoutRows.length) {
@@ -1080,6 +1063,7 @@ function Session({ restore, onEnd }) {
           <OverviewPage
             accounts={accounts}
             transactions={transactions}
+            activity={activity}
             setView={moveTo}
           />
         );

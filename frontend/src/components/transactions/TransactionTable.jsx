@@ -13,6 +13,8 @@ export function TransactionTable({ rows = [], onSelect, compact = false }) {
   const typeIcon = (type) => {
     switch (type?.toUpperCase()) {
       case 'DEPOSIT':
+      case 'RECEIVED':
+      case 'REFUND':
         return ArrowDownLeft;
       case 'WITHDRAWAL':
         return ArrowUpRight;
@@ -44,7 +46,7 @@ export function TransactionTable({ rows = [], onSelect, compact = false }) {
             const isCredit = row.amount > 0;
             return (
               <tr
-                key={row.id}
+                key={row.key || row.id}
                 onClick={() => onSelect?.(row)}
                 className="cursor-pointer border-b border-slate-50 last:border-0 hover:bg-slate-50/80 transition"
               >

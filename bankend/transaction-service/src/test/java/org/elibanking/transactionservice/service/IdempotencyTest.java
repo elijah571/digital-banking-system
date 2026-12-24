@@ -94,7 +94,7 @@ class IdempotencyTest {
         TransactionResponse second = transfers.transfer(key, request, INTERNAL);
 
         assertEquals(first.getId(), second.getId(), "the repeat is the same transfer");
-        assertEquals(1, transactions.findBySenderAccountNumberOrderByCreatedAtDesc(sender).size(), "one transfer exists");
+        assertEquals(1, transactions.findHistory(sender).size(), "one transfer exists");
         verify(ledger, times(1)).post(any());
     }
 
@@ -169,14 +169,14 @@ class IdempotencyTest {
         // The first attempt saves the transfer, and then the ledger is down.
         assertThrows(FeignException.class, () -> transfers.transfer(key, request, INTERNAL));
         String savedId = jdbc.queryForObject("SELECT transaction_id FROM transaction_idempotency_record WHERE idem_key = ?", String.class, key);
-        assertEquals(1, transactions.findBySenderAccountNumberOrderByCreatedAtDesc(sender).size());
+        assertEquals(1, transactions.findHistory(sender).size());
 
         // The first attempt is gone (its lease ends), and the retry takes over.
         jdbc.update("UPDATE transaction_idempotency_record SET lease_until = CURRENT_TIMESTAMP(6) - INTERVAL 1 MINUTE WHERE idem_key = ?", key);
         TransactionResponse resumed = transfers.transfer(key, request, INTERNAL);
 
         assertEquals(savedId, resumed.getId(), "the retry resumes the transfer the first attempt saved");
-        assertEquals(1, transactions.findBySenderAccountNumberOrderByCreatedAtDesc(sender).size(), "no second transfer");
+        assertEquals(1, transactions.findHistory(sender).size(), "no second transfer");
         ArgumentCaptor<LedgerEntryRequest> holds = ArgumentCaptor.forClass(LedgerEntryRequest.class);
         verify(ledger, times(2)).post(holds.capture());
         holds.getAllValues().forEach(hold -> assertEquals("tx-" + savedId + "-hold", hold.idempotencyKey(),

@@ -16,8 +16,23 @@ import { AccountCard } from '../../components/accounts/AccountCard';
 import { ActivityChart } from '../../components/accounts/ActivityChart';
 import { money } from '../../data';
 
-export function OverviewPage({ accounts = [], transactions = [], setView }) {
+// These transfers did not go through, and the money is back in the account.
+const NOT_SENT = new Set(['FLAGGED', 'EXPIRED', 'REFUNDED']);
+
+// null means that the numbers are not here yet, or could not be loaded.
+const amountOf = (value) => (value === null ? '—' : money(value));
+const signed = (value) => (value === null ? '—' : `${value > 0 ? '+' : value < 0 ? '−' : ''}${money(Math.abs(value))}`);
+
+export function OverviewPage({ accounts = [], transactions = [], activity, setView }) {
   const total = accounts.reduce((sum, account) => sum + (Number(account.balance) || 0), 0);
+
+  const months = activity?.months || [];
+  const [lastMonth, thisMonth] = months.slice(-2);
+  const moneyIn = thisMonth ? Number(thisMonth.moneyIn) : null;
+  const moneyOut = thisMonth ? Number(thisMonth.moneyOut) : null;
+  const net = thisMonth ? Math.round((moneyIn - moneyOut) * 100) / 100 : null;
+  const before = Number(lastMonth?.moneyOut || 0);
+  const change = before > 0 ? Math.round(((moneyOut - before) / before) * 100) : null;
 
   return (
     <div className="fade-in">
@@ -44,10 +59,14 @@ export function OverviewPage({ accounts = [], transactions = [], setView }) {
                   {money(total)}
                 </div>
                 <div className="mt-2 flex items-center gap-2 text-[11px] text-slate-400">
-                  <span className="rounded-md bg-green-400/15 px-2 py-1 font-semibold text-green-300">
-                    ↑ 8.6%
+                  <span
+                    className={`rounded-md px-2 py-1 font-semibold ${
+                      net > 0 ? 'bg-green-400/15 text-green-300' : 'bg-white/10 text-slate-200'
+                    }`}
+                  >
+                    {signed(net)}
                   </span>{' '}
-                  compared to last month
+                  this month
                 </div>
               </div>
               <span className="hidden rounded-lg border border-white/10 bg-white/[0.06] px-3 py-1.5 text-[10px] font-semibold text-slate-300 sm:inline-flex">
@@ -89,11 +108,11 @@ export function OverviewPage({ accounts = [], transactions = [], setView }) {
               action="View transactions"
               onAction={() => setView('transactions')}
             />
-            <div className="grid grid-cols-3 gap-3">
+            <div className="grid gap-3 sm:grid-cols-3">
               {[
-                ['Money in', '₦1,420,000', 'green'],
-                ['Money out', '₦386,500', 'neutral'],
-                ['Net change', '+₦1,033,500', 'green'],
+                ['Money in', amountOf(moneyIn), moneyIn > 0 ? 'green' : 'neutral'],
+                ['Money out', amountOf(moneyOut), 'neutral'],
+                ['Net change', signed(net), net > 0 ? 'green' : 'neutral'],
               ].map(([label, amount, tone]) => (
                 <div key={label} className="rounded-xl bg-slate-50 p-3 sm:p-4">
                   <div className="text-[10px] text-slate-500 sm:text-xs">{label}</div>
@@ -113,17 +132,19 @@ export function OverviewPage({ accounts = [], transactions = [], setView }) {
 
         <div className="space-y-4">
           <Panel className="p-5">
-            <SectionHeading title="Spending activity" action="Last 6 months" />
+            <SectionHeading title="Money out" action="Last 6 months" />
             <div className="flex items-end justify-between">
               <div>
-                <p className="text-[10px] text-slate-400">Total outflow</p>
-                <p className="mt-1 text-xl font-bold text-ink">₦386,500</p>
+                <p className="text-[10px] text-slate-400">This month</p>
+                <p className="mt-1 text-xl font-bold text-ink">{amountOf(moneyOut)}</p>
               </div>
-              <span className="rounded-lg bg-green-50 px-2 py-1 text-[10px] font-semibold text-green-700">
-                ↓ 4.2%
-              </span>
+              {change !== null && (
+                <span className="rounded-lg bg-slate-100 px-2 py-1 text-[10px] font-semibold text-slate-600">
+                  {change > 0 ? '↑' : change < 0 ? '↓' : ''} {Math.abs(change)}% vs last month
+                </span>
+              )}
             </div>
-            <ActivityChart />
+            <ActivityChart months={months} />
           </Panel>
 
           <Panel className="p-5">
@@ -133,8 +154,9 @@ export function OverviewPage({ accounts = [], transactions = [], setView }) {
               onAction={() => setView('transactions')}
             />
             <div className="space-y-1">
+              {!transactions.length && <p className="py-6 text-center text-xs text-slate-400">Nothing here yet</p>}
               {transactions.slice(0, 4).map((tx) => (
-                <div key={tx.id} className="flex items-center gap-3 rounded-xl py-2.5">
+                <div key={tx.key} className="flex items-center gap-3 rounded-xl py-2.5">
                   <span
                     className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl ${
                       tx.amount > 0
@@ -154,6 +176,7 @@ export function OverviewPage({ accounts = [], transactions = [], setView }) {
                     </div>
                     <div className="mt-1 text-[10px] text-slate-400">
                       {tx.subtitle}
+                      {NOT_SENT.has(tx.status) && ' · money returned'}
                     </div>
                   </div>
                   <div

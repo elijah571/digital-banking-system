@@ -287,7 +287,7 @@ public class TransactionalService {
             }
         }
         return transactionRepository
-                .findBySenderAccountNumberOrderByCreatedAtDesc(accountNumber)
+                .findHistory(accountNumber)
                 .stream()
                 .map(this::mapToResponse)
                 .collect(Collectors.toList());

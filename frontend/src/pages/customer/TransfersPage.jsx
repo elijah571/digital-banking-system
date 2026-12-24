@@ -6,6 +6,7 @@ import { Panel } from '../../components/common/Panel';
 import { Button } from '../../components/buttons/Button';
 import { Field } from '../../components/common/Field';
 import { money } from '../../data';
+import { useTransferLimitsQuery } from '../../store/api';
 import { isValidAmount } from '../../utils/money';
 import { BANK_PAYOUT_MIN, INTERNAL_TRANSFER_MIN } from '../../utils/limits';
 
@@ -20,6 +21,14 @@ export function TransfersPage({
   const [enquiryDone, setEnquiryDone] = useState(Boolean(transfer.recipientName));
   const [enquiryLoading, setEnquiryLoading] = useState(false);
   const [enquiryError, setEnquiryError] = useState('');
+
+  const source = accounts.find((account) => account.id === transfer.accountId) || accounts[0];
+  const { currentData: limits } = useTransferLimitsQuery(source?.number, {
+    skip: !source,
+    refetchOnMountOrArgChange: true,
+  });
+  const usedPercent =
+    Number(limits?.dailyLimit) > 0 ? Math.min(100, (Number(limits.usedToday) / Number(limits.dailyLimit)) * 100) : 0;
 
   const minimum = transfer.type === 'Internal transfer' ? INTERNAL_TRANSFER_MIN : BANK_PAYOUT_MIN;
 
@@ -225,9 +234,9 @@ export function TransfersPage({
             </div>
             <ul className="mt-4 space-y-3">
               {[
-                'Recipient name is confirmed via CBN name-enquiry',
-                'Your encrypted PIN protects every transaction',
-                'Large transfers may require additional OTP code',
+                'The recipient’s name is checked before you send',
+                'Your PIN protects every transfer',
+                'Unusual transfers need a code from your email',
               ].map((item) => (
                 <li key={item} className="flex items-start gap-2 text-xs text-slate-600">
                   <Check size={14} className="mt-0.5 shrink-0 text-green-600" />
@@ -240,20 +249,23 @@ export function TransfersPage({
           <Panel className="p-5">
             <div className="flex items-center gap-2">
               <Clock3 size={16} className="text-gold-800" />
-              <h3 className="text-sm font-bold text-ink">Transfer limits</h3>
+              <h3 className="text-sm font-bold text-ink">Bank transfer limits</h3>
             </div>
             <div className="mt-4 space-y-3 text-xs">
               <div className="flex justify-between">
                 <span className="text-slate-500">Daily limit</span>
-                <b className="text-ink">₦5,000,000</b>
+                <b className="text-ink">{limits ? money(Number(limits.dailyLimit)) : '—'}</b>
               </div>
               <div className="flex justify-between">
                 <span className="text-slate-500">Used today</span>
-                <b className="text-ink">₦175,000</b>
+                <b className="text-ink">{limits ? money(Number(limits.usedToday)) : '—'}</b>
               </div>
               <div className="h-1.5 overflow-hidden rounded-full bg-slate-100">
-                <div className="h-full w-[8%] rounded-full bg-brand" />
+                <div className="h-full rounded-full bg-brand" style={{ width: `${usedPercent}%` }} />
               </div>
+              <p className="text-[11px] leading-5 text-slate-500">
+                For transfers to other banks and withdrawals from this account.
+              </p>
             </div>
           </Panel>
 

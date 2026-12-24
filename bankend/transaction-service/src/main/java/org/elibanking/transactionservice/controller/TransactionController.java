@@ -118,7 +118,7 @@ public class TransactionController {
 
     @GetMapping("/account/{accountNumber}")
     @Operation(summary = "Transaction history of an account",
-            description = "Transfers **sent** by this account, newest first. Empty list if there are none.")
+            description = "Transfers sent by this account, and completed transfers it **received**, newest first. Empty list if there are none.")
     @ApiResponse(responseCode = "200", description = "List of transactions (may be empty)")
     @ApiResponse(responseCode = "403", description = "Account belongs to another user",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))

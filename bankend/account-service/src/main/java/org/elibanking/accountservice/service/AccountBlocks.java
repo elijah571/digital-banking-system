@@ -67,10 +67,9 @@ public class AccountBlocks {
     /** Blocking twice changes nothing. A new block also ends a waiting unblock request, because that was asked before this alarm. */
     public void block(String accountNumber, String actor) {
         tx.executeWithoutResult(status -> {
-            jdbc.update("UPDATE account_unblock_request SET status = 'REJECTED', decided_by = ?, decided_at = UTC_TIMESTAMP(6),"
-                    + " decision_reason = 'The account was blocked again' WHERE account_number = ? AND status = 'PENDING'",
-                    actor, accountNumber);
             AccountState account = lockAccount(accountNumber);
+            jdbc.update("UPDATE account_unblock_request SET status = 'REJECTED', decided_by = ?, decided_at = UTC_TIMESTAMP(6),"
+                    + " decision_reason = 'The account was blocked again' WHERE waiting_account = ?", actor, accountNumber);
             if (!"ACTIVE".equals(account.status())) {
                 return;
             }
@@ -85,12 +84,14 @@ public class AccountBlocks {
         requireReason(reason);
         try {
             return tx.execute(status -> {
-                jdbc.update("UPDATE account_unblock_request SET status = 'EXPIRED' WHERE account_number = ? AND status = 'PENDING'"
-                        + " AND expires_at <= UTC_TIMESTAMP(6)", accountNumber);
+                requireBlockedAndNotOwn(accountNumber, staffId);
+                // Found first and changed by its id. An UPDATE that finds nothing would lock a gap in the index, and block the INSERT of others.
+                jdbc.queryForList("SELECT id FROM account_unblock_request WHERE waiting_account = ? AND expires_at <= UTC_TIMESTAMP(6)",
+                        Long.class, accountNumber).forEach(old ->
+                        jdbc.update("UPDATE account_unblock_request SET status = 'EXPIRED' WHERE id = ?", old));
                 jdbc.update("INSERT INTO account_unblock_request (account_number, reason, requested_by, requested_by_email, created_at, expires_at)"
                                 + " VALUES (?, ?, ?, ?, UTC_TIMESTAMP(6), TIMESTAMPADD(SECOND, ?, UTC_TIMESTAMP(6)))",
                         accountNumber, reason.trim(), staffId, staff.email(), expiresAfter.toSeconds());
-                requireBlockedAndNotOwn(accountNumber, staffId);
                 UnblockRequestView saved = jdbc.queryForObject(SELECT + " WHERE r.waiting_account = ?", ROW, accountNumber);
                 record(staffId, "ACCOUNT_UNBLOCK_REQUESTED", saved, saved.reason());
                 return saved;
@@ -112,7 +113,9 @@ public class AccountBlocks {
     /** Opens the account. The approver must be another person than the requester, and not the owner of the account. */
     public UnblockRequestView approve(long id, Caller staff) {
         String staffId = staff.userId();
+        String accountNumber = accountOf(id);
         return tx.execute(status -> {
+            lockAccount(accountNumber);
             UnblockRequestView request = lock(id);
             if (request.status().equals("APPROVED") && staffId.equals(request.decidedBy())) {
                 return request;   // the same click again
@@ -133,7 +136,9 @@ public class AccountBlocks {
     public UnblockRequestView reject(long id, String reason, Caller staff) {
         String staffId = staff.userId();
         requireReason(reason);
+        String accountNumber = accountOf(id);
         return tx.execute(status -> {
+            lockAccount(accountNumber);
             UnblockRequestView request = lock(id);
             if (request.status().equals("REJECTED") && staffId.equals(request.decidedBy())) {
                 return request;
@@ -170,10 +175,14 @@ public class AccountBlocks {
         }
     }
 
-    private UnblockRequestView lock(long id) {
-        // The request row alone is locked here; the account comes later, in the same order as in block().
-        jdbc.query("SELECT id FROM account_unblock_request WHERE id = ? FOR UPDATE", (rs, n) -> rs.getLong(1), id).stream().findFirst()
+    /** The account of a request never changes, so it can be read before anything is locked. */
+    private String accountOf(long id) {
+        return jdbc.queryForList("SELECT account_number FROM account_unblock_request WHERE id = ?", String.class, id).stream().findFirst()
                 .orElseThrow(() -> new AccountNotFoundException("Unblock request not found: " + id));
+    }
+
+    /** Every change locks the account first and the request second. So two changes to one account wait in line and never deadlock. */
+    private UnblockRequestView lock(long id) {
         return jdbc.queryForObject(SELECT + " WHERE r.id = ? FOR UPDATE OF r", ROW, id);
     }
 

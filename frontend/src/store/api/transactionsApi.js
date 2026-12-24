@@ -44,8 +44,16 @@ export const transactionsApi = baseApi.injectEndpoints({
       }),
       invalidatesTags: ['RiskAlert', 'Audit'],
     }),
+    // Transfers of all the given accounts. A transfer between two of them is in both answers, so it is kept once.
     transactionHistory: build.query({
-      query: (accountNumber) => `/api/v1/transactions/account/${encodeURIComponent(accountNumber)}`,
+      async queryFn(accountNumbers, _api, _options, fetchWithBQ) {
+        const answers = await Promise.all(
+          accountNumbers.map((number) => fetchWithBQ(`/api/v1/transactions/account/${encodeURIComponent(number)}`))
+        );
+        const failed = answers.find((answer) => answer.error);
+        if (failed) return { error: failed.error };
+        return { data: [...new Map(answers.flatMap((answer) => answer.data).map((tx) => [tx.id, tx])).values()] };
+      },
       providesTags: ['Transaction'],
     }),
   }),

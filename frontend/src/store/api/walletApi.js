@@ -39,6 +39,10 @@ export const walletApi = baseApi.injectEndpoints({
       }),
       invalidatesTags: ['Account', 'Withdrawal', 'Payout'],
     }),
+    transferLimits: build.query({
+      query: (accountNumber) => ({ url: '/api/v1/wallet/limits', params: { accountNumber } }),
+      providesTags: ['Account', 'Payout'],
+    }),
     requestPinCode: build.mutation({
       query: () => ({ url: '/api/v1/wallet/pin/otp', method: 'POST' }),
     }),
@@ -50,6 +54,7 @@ export const walletApi = baseApi.injectEndpoints({
 });
 
 export const {
+  useTransferLimitsQuery,
   useCreateDepositMutation,
   useDepositQuery,
   useLazyDepositQuery,

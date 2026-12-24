@@ -208,6 +208,20 @@ public class WithdrawalService {
         return respond(payout);
     }
 
+    /** The daily limit of one of the caller's accounts for withdrawals and transfers to other banks, and what is used of it today. */
+    public DailyLimit dailyLimit(Caller caller, String accountNumber) {
+        if (!caller.userId().equals(accounts.check(accountNumber).ownerId())) {
+            throw new RequestRefusedException(HttpStatus.FORBIDDEN, "This account belongs to another user");
+        }
+        BigDecimal limit = dailyMax.min(accounts.dailyLimit(accountNumber));
+        BigDecimal used = jdbc.queryForObject("SELECT COALESCE(SUM(total), 0) FROM outbound_daily_usage WHERE account_number = ? AND usage_day = ?",
+                BigDecimal.class, accountNumber, LocalDate.now(PayoutTransitions.BUSINESS_ZONE));
+        return new DailyLimit(CURRENCY, limit.setScale(2, java.math.RoundingMode.DOWN).toPlainString(), used.setScale(2, java.math.RoundingMode.DOWN).toPlainString());
+    }
+
+    public record DailyLimit(String currency, String dailyLimit, String usedToday) {
+    }
+
     /** The checks, then the usage and the REQUESTED payout, in one transaction. Returns the new payout's id. */
     private OpenResult open(String scope, String key, String userId, String fullName, WithdrawalRequest body, BigDecimal amount,
                             PayoutType type, String validatedAccountName) {
