@@ -168,6 +168,8 @@ class NameEnquiryTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].code").value("001"))
                 .andExpect(jsonPath("$[0].name").value("Bank Alpha"))
+                .andExpect(jsonPath("$[0].own").value(false))
+                .andExpect(jsonPath("$[1].own").value(true))
                 .andExpect(jsonPath("$[1].code").value(OWN_CODE))
                 .andExpect(jsonPath("$[1].name").value("Test Own Bank"));
     }

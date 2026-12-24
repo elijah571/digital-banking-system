@@ -1,6 +1,6 @@
 package org.elibanking.walletservice.enquiry;
 
-import org.elibanking.walletservice.client.PaymentServiceClient;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -12,14 +12,20 @@ import java.util.List;
 @RequestMapping("/api/v1/banks")
 public class BankController {
 
-    private final BankListService banks;
+    /** @param own true for this bank, so the web app can check the name of another customer of ours */
+    public record BankView(String name, String code, boolean own) {
+    }
 
-    public BankController(BankListService banks) {
+    private final BankListService banks;
+    private final String ownBankCode;
+
+    public BankController(BankListService banks, @Value("${wallet.own-bank.code}") String ownBankCode) {
         this.banks = banks;
+        this.ownBankCode = ownBankCode;
     }
 
     @GetMapping
-    public List<PaymentServiceClient.Bank> list() {
-        return banks.list();
+    public List<BankView> list() {
+        return banks.list().stream().map(bank -> new BankView(bank.name(), bank.code(), ownBankCode.equals(bank.code()))).toList();
     }
 }

@@ -1,9 +1,11 @@
 import { createApi, fetchBaseQuery } from '@reduxjs/toolkit/query/react';
 import { Mutex } from 'async-mutex';
 import { readCsrfToken } from '../../utils/cookies';
+import { DEMO } from '../../utils/demo';
 import { setAccessToken, clearAuth } from '../slices/authSlice';
 
-const gatewayUrl = import.meta.env.VITE_API_URL || 'http://localhost:8080';
+// The demo serves the website and the API from one address.
+const gatewayUrl = DEMO ? window.location.origin : import.meta.env.VITE_API_URL || 'http://localhost:8080';
 
 const MUTATION_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 

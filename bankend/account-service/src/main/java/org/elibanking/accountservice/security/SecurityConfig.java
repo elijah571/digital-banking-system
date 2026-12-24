@@ -66,6 +66,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/v1/accounts/verification", "/api/v1/accounts/verification/**")
                         .access(CallerAllowList.users())
                         .requestMatchers(HttpMethod.GET, "/api/v1/accounts/me/activity").access(CallerAllowList.users())
+                        .requestMatchers(HttpMethod.POST, "/api/v1/accounts/me/freeze").access(CallerAllowList.users())
                         .requestMatchers(HttpMethod.GET, "/api/v1/accounts").hasAuthority(AdminRbac.ACCOUNTS_READ)
                         // Account reads: users (the controller checks ownership) and the services that read accounts.
                         .requestMatchers(HttpMethod.GET, "/api/v1/accounts/*", "/api/v1/accounts/*/balance")

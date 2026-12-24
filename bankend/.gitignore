@@ -50,3 +50,4 @@ CLAUDE.md
 # ADRs, threat model, OpenAPI) is tracked so the repo is self-explanatory.
 docs/wallet-plan.md
 docs/plan-history.md
+demo.env

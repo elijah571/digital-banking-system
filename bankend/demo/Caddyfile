@@ -1,0 +1,39 @@
+# The only public door of the demo: the website, the API, and nothing else.
+{$DEMO_SITE::80} {
+	encode gzip
+	header {
+		X-Content-Type-Options nosniff
+		X-Frame-Options SAMEORIGIN
+		Referrer-Policy strict-origin-when-cross-origin
+		X-Robots-Tag "noindex, nofollow"
+		-Server
+	}
+
+	# Everybody shares the demo logins. So nobody can change a password or a PIN, sign up with a real email, or send identity papers.
+	@off {
+		method POST PUT PATCH
+		path /api/v1/auth/register* /api/v1/auth/resend-verification* /api/v1/auth/forgot-password* /api/v1/auth/reset-password* /api/v1/auth/change-password* /api/v1/wallet/pin* /api/v1/accounts/verification/identity* /api/v1/accounts/verification/upgrade*
+	}
+	handle @off {
+		header Content-Type application/problem+json
+		respond `{"title":"Forbidden","status":403,"detail":"This is turned off in the public demo, because everybody shares these logins."}` 403
+	}
+
+	# The emails of the one shared customer. The address is fixed here, so nobody can ask for another inbox.
+	handle /demo/inbox {
+		rewrite * /demo/inbox?to=ada@demo.elipay.example
+		reverse_proxy notification-service:8086
+	}
+
+	handle /api/* {
+		reverse_proxy api-gateway:8080 {
+			header_up -Origin
+		}
+	}
+
+	handle {
+		root * /srv
+		try_files {path} /index.html
+		file_server
+	}
+}

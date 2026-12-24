@@ -1,0 +1,13 @@
+{
+  "name": "ELI-PAY demo",
+  "image": "mcr.microsoft.com/devcontainers/base:ubuntu",
+  "features": {
+    "ghcr.io/devcontainers/features/docker-in-docker:2": {}
+  },
+  "hostRequirements": { "cpus": 4, "memory": "8gb", "storage": "32gb" },
+  "forwardPorts": [8088],
+  "portsAttributes": {
+    "8088": { "label": "ELI-PAY demo", "onAutoForward": "openBrowser" }
+  },
+  "postAttachCommand": "bash bankend/scripts/demo.sh up"
+}

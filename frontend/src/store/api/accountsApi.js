@@ -71,6 +71,10 @@ export const accountsApi = baseApi.injectEndpoints({
       }),
       invalidatesTags: ['Account', 'UnblockRequest', 'Audit'],
     }),
+    freezeMyAccounts: build.mutation({
+      query: () => ({ url: '/api/v1/accounts/me/freeze', method: 'POST' }),
+      invalidatesTags: ['Account'],
+    }),
     unblockRequests: build.query({
       query: (status = 'PENDING') => ({ url: '/api/v1/accounts/unblock-requests', params: { status, limit: 200 } }),
       providesTags: ['UnblockRequest'],
@@ -116,6 +120,7 @@ export const {
   useVerifyIdentityMutation,
   useUpgradeAccountMutation,
   useBlockAccountMutation,
+  useFreezeMyAccountsMutation,
   useUnblockRequestsQuery,
   useRequestUnblockMutation,
   useApproveUnblockMutation,

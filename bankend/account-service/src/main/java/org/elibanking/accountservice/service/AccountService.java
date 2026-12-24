@@ -181,6 +181,13 @@ public class AccountService {
         log.info("Account blocked: {}", Mask.account(accountNumber));
     }
 
+    /** Freezes every account of the caller and returns their numbers. */
+    public List<String> freezeMyAccounts(Caller caller) {
+        List<String> frozen = blocks.freezeOwn(caller.userId());
+        log.info("A customer froze {} account(s)", frozen.size());
+        return frozen;
+    }
+
     private String generateAccountNumber() {
         String accountNumber;
         do {

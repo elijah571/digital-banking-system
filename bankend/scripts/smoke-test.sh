@@ -521,6 +521,8 @@ check "POST /transactions same key, different body -> 422" 422
 call POST /transactions "$(printf "$TX" "$A" "$B" 1000 rent)" "$Alice_TOKEN"
 check "POST /transactions without Idempotency-Key -> 400" 400
 wait_status "$T1" COMPLETED "$Alice_TOKEN"; check "     saga: fraud check clean -> COMPLETED" 200 .status COMPLETED
+call GET "/admin/audit?limit=100" "" "$ADMIN_TOKEN";          check "GET  /admin/audit has entries of the other services" 200 '[.entries[].source] | contains(["account-service","transaction-service"])' true
+call GET /admin/audit "" "$Alice_TOKEN";                      check "GET  /admin/audit as USER -> 403" 403
 call GET "/transactions/$T1" "" "$Alice_TOKEN";               check "GET  /transactions/{id} own" 200 .id "$T1"
 call GET "/transactions/$T1" "" "$Bob_TOKEN";                 check "GET  /transactions/{id} someone else's -> 403" 403
 call GET "/transactions/$T1" "" "$ADMIN_TOKEN";               check "GET  /transactions/{id} as ADMIN" 200

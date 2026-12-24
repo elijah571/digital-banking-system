@@ -1,0 +1,66 @@
+# The public demo
+
+A complete copy of ELI-PAY with made-up people and **no real money**. Visitors sign in with one click.
+
+## What to try (3 minutes)
+
+1. Sign in as **Customer** and open **Transfers**. Click **Use Bola's account number**, and send ₦700,000. This is unusual for the customer, so the app asks for an email code. The code is on the same page. The PIN is `1234`.
+2. Open **Settings → Security**, and click **Freeze my account**.
+3. Sign in as **Risk analyst**. Open **Accounts**, and ask to unblock the customer. The same person cannot approve it.
+4. Sign in as **Compliance**. Open **Approvals**, and approve it.
+5. Sign in as **Finance**. Open **Reconciliation**: the ledger still balances.
+
+## Start it
+
+You need Docker with Compose 2.24 or newer, and about 5 GB of free memory. The first start builds everything and takes a while.
+
+```bash
+cd bankend
+./scripts/demo.sh up
+```
+
+Open http://localhost:8088. The demo has its own containers, ports and database, so it does not touch your development data.
+
+| Command | What it does |
+|---|---|
+| `./scripts/demo.sh up` | Start it |
+| `./scripts/demo.sh status` | What is running |
+| `./scripts/demo.sh reset` | Delete all demo data and start fresh |
+| `./scripts/demo.sh stop` | Stop it and keep its data |
+
+## In the browser, with GitHub Codespaces
+
+[![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/elijah571/digital-banking-system)
+
+Choose a **4-core** machine. It uses the free hours of your own GitHub account. When it is ready, open port **8088** from the **Ports** tab. To let someone else open it, set the visibility of that port to **Public**. Stop the codespace afterwards.
+
+## On a server
+
+You need a Linux server with 8 GB of memory and 30 GB of disk, and a domain that points to its IP address. Open only ports 80 and 443 to everybody, and port 22 to yourself.
+
+```bash
+git clone https://github.com/elijah571/digital-banking-system.git
+cd digital-banking-system/bankend
+./scripts/demo.sh up bank.example.com
+```
+
+The certificate for HTTPS is made by itself. After an update, run `git pull` and `./scripts/demo.sh up` again.
+
+Visitors change things, so a fresh start every night is a good idea (`crontab -e`):
+
+```cron
+0 3 * * * cd $HOME/digital-banking-system/bankend && ./scripts/demo.sh reset >> $HOME/demo-reset.log 2>&1
+```
+
+## How it stays safe
+
+- **One public door.** Caddy serves the website and passes `/api` to the gateway. Databases, Kafka and the services have no open port.
+- **Nobody can lock others out.** Changing a password or PIN, signing up and sending identity papers are turned off.
+- **No email is sent.** The page shows only the emails of the one demo customer. The services refuse to start with this inbox in production.
+- **The super admins are private.** Their passwords are random and are only in `demo.env` on the server.
+- **It repairs itself.** `demo-keeper` checks every 5 minutes. It adds demo money, opens blocked accounts after 20 minutes, and keeps a payout and a risk alert for staff to look at.
+- **No live keys.** The script refuses a live Stripe key.
+
+## Optional: card payments
+
+Put your Stripe **test** keys in `bankend/demo.env`. In the Stripe dashboard (test mode), add a webhook for `https://<your domain>/api/v1/payments/webhook` with the events `payment_intent.succeeded` and `payment_intent.payment_failed`, and put its secret in `STRIPE_WEBHOOK_SECRET`. Then run `./scripts/demo.sh up` again, and pay with card `4242 4242 4242 4242`.

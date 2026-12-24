@@ -57,6 +57,19 @@ public class AccountController {
         return accountService.getMyAccounts(caller);
     }
 
+    public record FreezeResponse(List<String> frozenAccounts) {
+    }
+
+    @PostMapping("/me/freeze")
+    @Operation(summary = "Freeze my accounts", description = "Blocks every account of the logged-in user at once. A repeat changes nothing. "
+            + "The customer cannot undo it: one member of staff asks to unblock, and another one approves.")
+    @ApiResponse(responseCode = "200", description = "The accounts are blocked")
+    @ApiResponse(responseCode = "404", description = "The user has no account",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    public FreezeResponse freezeMyAccounts(Caller caller) {
+        return new FreezeResponse(accountService.freezeMyAccounts(caller));
+    }
+
     @GetMapping
     @Operation(summary = "List all accounts (ADMIN)",
             description = "Accounts in the bank, newest first. Keyset-paginated (Issue 15): pass `limit` (default 50, "

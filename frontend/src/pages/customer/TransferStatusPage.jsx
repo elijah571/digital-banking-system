@@ -14,7 +14,7 @@ import { money } from '../../data';
 
 export function TransferStatusPage({ transfer, setView }) {
   const { data: transaction } = useTransactionQuery(transfer.transactionId, {
-    skip: !transfer.transactionId || transfer.isWithdrawal,
+    skip: !transfer.transactionId || transfer.isWithdrawal || transfer.isPayout,
     pollingInterval: 5000,
   });
 
@@ -34,7 +34,8 @@ export function TransferStatusPage({ transfer, setView }) {
   const [cancelError, setCancelError] = useState('');
 
   const completed = ['COMPLETED', 'SUCCESS', 'SUCCESSFUL'].includes(status);
-  const failed = ['FAILED', 'REJECTED', 'CANCELLED', 'EXPIRED', 'REVERSED'].includes(status);
+  const failed = ['FAILED', 'REJECTED', 'CANCELLED', 'EXPIRED', 'REVERSED', 'FLAGGED'].includes(status);
+  const needsCode = status === 'PENDING_VERIFICATION';
   const tone = completed ? 'green' : failed ? 'red' : 'amber';
 
   const handleCancel = async () => {
@@ -81,11 +82,17 @@ export function TransferStatusPage({ transfer, setView }) {
               ? 'The transaction is complete.'
               : failed
               ? 'The transaction did not complete.'
+              : needsCode
+              ? 'We need to check that it is you.'
               : 'The transaction is being processed.'}
           </h2>
 
           <p className="mt-2 text-xs text-slate-500">
-            {result?.reason ||
+            {(needsCode && 'We sent a code to your email. Enter it within 5 minutes, or the money goes back to your account.') ||
+              (status === 'FLAGGED' &&
+                'The code was wrong three times. The money is back in your account, and the account is blocked for your safety.') ||
+              (status === 'EXPIRED' && 'The code was not entered in time. The money is back in your account.') ||
+              result?.reason ||
               result?.message ||
               'This status updates automatically from the service as processing progresses.'}
           </p>
@@ -133,6 +140,7 @@ export function TransferStatusPage({ transfer, setView }) {
                 Cancel withdrawal
               </Button>
             )}
+            {needsCode && <Button onClick={() => setView('verify')}>Enter the code</Button>}
             <Button variant="dark" onClick={() => window.print()}>
               <Download size={15} /> Download receipt
             </Button>

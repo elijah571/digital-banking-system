@@ -11,7 +11,6 @@ export function TransferReviewPage({
   accounts = [],
   onConfirm,
   onBack,
-  onFlag,
   isLoading = false,
 }) {
   const source = accounts.find((account) => account.id === transfer.accountId) || accounts[0];
@@ -72,15 +71,6 @@ export function TransferReviewPage({
           >
             Confirm and enter PIN <ArrowRight size={15} />
           </Button>
-
-          {onFlag && (
-            <button
-              onClick={onFlag}
-              className="mt-3 w-full text-center text-[11px] font-semibold text-slate-400 hover:text-gold-800 transition"
-            >
-              Preview additional OTP verification step
-            </button>
-          )}
         </Panel>
 
         <div className="space-y-4">

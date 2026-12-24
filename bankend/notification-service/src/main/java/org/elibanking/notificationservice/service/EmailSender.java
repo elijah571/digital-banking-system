@@ -5,6 +5,8 @@ import jakarta.mail.internet.AddressException;
 import jakarta.mail.internet.InternetAddress;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
+import org.elibanking.notificationservice.demo.DemoInbox;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
@@ -24,6 +26,7 @@ public class EmailSender {
     private final String from;
     private final boolean logContent;
     private final boolean logOnly;
+    private DemoInbox demoInbox;
 
     public EmailSender(ObjectProvider<JavaMailSender> mailSender,
                        @Value("${spring.mail.username:}") String username,
@@ -41,7 +44,14 @@ public class EmailSender {
                 : "NOT configured — delivery disabled");
     }
 
+    /** Only the public demo has one. */
+    @Autowired(required = false)
+    void setDemoInbox(DemoInbox demoInbox) {
+        this.demoInbox = demoInbox;
+    }
+
     public void send(String to, String subject, String html, String plainText) {
+        if (demoInbox != null) demoInbox.keep(to, subject, plainText);
         if (logOnly) {
             log.info("Email logged to={} subject={}", maskEmail(to), subject);
             if (logContent) log.info("Email content to={} subject={} body={}", maskEmail(to), subject, plainText);

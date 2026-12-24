@@ -75,6 +75,9 @@ notification:
     log-only: ${MAIL_LOG_ONLY:false}
     # Can expose one-time links/codes. Production defaults off.
     log-content: ${MAIL_LOG_CONTENT:false}
+  # Public demo only (compose.demo.yaml): the emails of these made-up addresses can be read at /demo/inbox. Refused in production.
+  demo-inbox:
+    addresses: ${DEMO_INBOX_ADDRESSES:}
 
 internal-auth:
   # This service signs its calls with its own private key. No other service has it.

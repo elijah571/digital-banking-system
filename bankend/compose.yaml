@@ -182,6 +182,7 @@ services:
       OUTBOUND_FEE: ${OUTBOUND_FEE:-0.00}
       PAYOUT_PROVIDER: ${PAYOUT_PROVIDER:-simulator}
       # The fraud check for a payout, called before it is approved (wallet-plan 3.5, step 3).
+      TRANSACTION_SERVICE_URL: http://transaction-service:8082   # the audit log page asks every service
       FRAUD_SERVICE_URL: http://fraud-detection-service:8084
       # Verifies the user tokens from auth-service, and the SERVICE tokens from transaction-service and auth-service's callers.
       LOGIN_PUBLIC_KEY: ${LOGIN_PUBLIC_KEY:?run scripts/generate-secrets.sh}
