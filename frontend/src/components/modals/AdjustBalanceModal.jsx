@@ -30,7 +30,7 @@ export function AdjustBalanceModal({
       isOpen={isOpen}
       onClose={!isLoading ? onClose : undefined}
       maxWidth="max-w-md"
-      title="Adjust account balance"
+      title="Ask for a balance adjustment"
       subtitle={`Account ending in ${account?.accountNumber?.slice(-4)}`}
       showClose={!isLoading}
     >
@@ -95,14 +95,14 @@ export function AdjustBalanceModal({
             className="flex-1"
             disabled={isLoading || !amount || !reason}
             isLoading={isLoading}
-            loadingText="Recording…"
+            loadingText="Sending…"
           >
-            Record adjustment
+            Send for approval
           </Button>
         </div>
 
         <p className="text-[10px] leading-4 text-slate-400 text-center">
-          This posts a double-entry ledger record and stores your identity in the audit trail.
+          No money moves now. Another super admin must approve this on the Approvals page. Your name is kept in the audit log.
         </p>
       </form>
     </Modal>

@@ -35,9 +35,11 @@ import {
   CustomersPage,
   ReconciliationPage,
   KycReviewsPage,
+  ApprovalsPage,
   AuthPage,
 } from './pages';
 import {
+  refreshSession,
   useAccountStatementQuery,
   useAdminAuditQuery,
   useAdjustAccountMutation,
@@ -68,8 +70,6 @@ import { hasPermission, isStaffUser } from './utils/permissions';
 import { setAccessToken, clearAuth } from './store/slices/authSlice';
 import { exceedsBalance, isValidAmount, toAmountString } from './utils/money';
 
-const gatewayUrl = import.meta.env.VITE_API_URL || 'http://localhost:8080';
-
 // Admin-only views. A non-admin landing on these is redirected to overview.
 const ADMIN_VIEWS = new Set([
   'ops-dashboard',
@@ -79,6 +79,7 @@ const ADMIN_VIEWS = new Set([
   'customers',
   'reconciliation',
   'kyc-reviews',
+  'approvals',
 ]);
 
 const viewTitles = {
@@ -106,6 +107,7 @@ const viewTitles = {
   customers: 'Customers',
   reconciliation: 'Reconciliation',
   'kyc-reviews': 'KYC review',
+  approvals: 'Approvals',
 };
 
 function App() {
@@ -306,24 +308,14 @@ function App() {
     let cancelled = false;
     (async () => {
       try {
-        const res = await fetch(`${gatewayUrl}/api/v1/auth/refresh`, {
-          method: 'POST',
-          credentials: 'include',
-          headers: { 'x-request-id': crypto.randomUUID() },
-        });
-        if (!cancelled && res.ok) {
-          const data = await res.json().catch(() => null);
-          if (data?.accessToken) {
-            dispatch(setAccessToken(data.accessToken));
-            setView('overview');
-          } else {
-            dispatch(clearAuth());
-          }
-        } else if (!cancelled) {
+        const accessToken = await refreshSession();
+        if (cancelled) return;
+        if (accessToken) {
+          dispatch(setAccessToken(accessToken));
+          setView('overview');
+        } else {
           dispatch(clearAuth());
         }
-      } catch {
-        if (!cancelled) dispatch(clearAuth());
       } finally {
         if (!cancelled) setAuthInitializing(false);
       }
@@ -1016,6 +1008,8 @@ function App() {
         return <ReconciliationPage data={reconciliationData} />;
       case 'kyc-reviews':
         return <KycReviewsPage showToast={notify} currentUser={currentUser} />;
+      case 'approvals':
+        return <ApprovalsPage showToast={notify} currentUser={currentUser} />;
       default:
         return (
           <OverviewPage

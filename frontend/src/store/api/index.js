@@ -1,4 +1,4 @@
-export { baseApi, baseApi as bankingApi } from './baseApi';
+export { baseApi, baseApi as bankingApi, refreshSession } from './baseApi';
 
 export * from './authApi';
 export * from './accountsApi';

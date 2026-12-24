@@ -3,6 +3,7 @@ import {
   Activity,
   ArrowRight,
   Banknote,
+  CheckCheck,
   FileCheck2,
   FileClock,
   Fingerprint,
@@ -16,6 +17,8 @@ import { Button } from '../../components/buttons/Button';
 import { Metric } from '../../components/common/Metric';
 import { StatusBadge } from '../../components/feedback/StatusBadge';
 import {
+  useAccessRequestsQuery,
+  useAdjustmentsQuery,
   useAdminAuditQuery,
   useAllAccountsQuery,
   useAllTransactionsQuery,
@@ -25,7 +28,7 @@ import {
   useUsersQuery,
 } from '../../store/api';
 import { money } from '../../data';
-import { hasPermission } from '../../utils/permissions';
+import { hasPermission, isSuperAdmin } from '../../utils/permissions';
 
 const shortId = (value) => value ? `${String(value).slice(0, 8)}…` : '—';
 const localTime = (value) => value ? new Date(value).toLocaleString() : '—';
@@ -39,7 +42,11 @@ export function OpsDashboardPage({ setView, currentUser }) {
   const reconciliation = useReconciliationQuery(undefined, { skip: !hasPermission(currentUser, 'reconciliation.read') });
   const audit = useAdminAuditQuery({ limit: 8 }, { skip: !hasPermission(currentUser, 'audit.logs.read') });
 
-  const queries = [users, accounts, transactions, payouts, kyc, reconciliation, audit];
+  const canApprove = isSuperAdmin(currentUser);
+  const adjustments = useAdjustmentsQuery('PENDING', { skip: !canApprove, refetchOnMountOrArgChange: true });
+  const access = useAccessRequestsQuery('PENDING', { skip: !canApprove, refetchOnMountOrArgChange: true });
+
+  const queries = [users, accounts, transactions, payouts, kyc, reconciliation, audit, adjustments, access];
   const refresh = () => queries.forEach((query) => query.refetch?.());
   const payoutRows = payouts.data || [];
   const kycRows = kyc.data || [];
@@ -109,6 +116,7 @@ export function OpsDashboardPage({ setView, currentUser }) {
             </div>
           </div>
           <div className="divide-y divide-slate-100">
+            {canApprove && <QueueLink icon={CheckCheck} title="Two-person approvals" detail="Balance adjustments and new staff access" count={adjustments.isError || access.isError ? 'Unavailable' : (adjustments.data?.length || 0) + (access.data?.length || 0)} onClick={() => setView('approvals')} />}
             {canReadPayouts && <QueueLink icon={FileClock} title="Payout approvals" detail="Review outbound withdrawals" count={payouts.isError ? 'Unavailable' : payoutRows.length} onClick={() => setView('payouts')} />}
             {canReadKyc && <QueueLink icon={Fingerprint} title="Identity and account upgrades" detail="Inspect submitted documents and prompted face recordings" count={kyc.isError ? 'Unavailable' : kycCount} onClick={() => setView('kyc-reviews')} />}
             {canReadRisk && <QueueLink icon={ShieldAlert} title="Risk alerts" detail="Inspect transactions held by risk rules" count={transactions.isError ? 'Unavailable' : riskCount} onClick={() => setView('risk-alerts')} />}
