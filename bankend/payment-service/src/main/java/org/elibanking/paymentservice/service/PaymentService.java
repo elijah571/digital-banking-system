@@ -3,6 +3,7 @@ package org.elibanking.paymentservice.service;
 import org.elibanking.common.web.Mask;
 import com.stripe.Stripe;
 import com.stripe.exception.EventDataObjectDeserializationException;
+import com.stripe.exception.InvalidRequestException;
 import com.stripe.exception.SignatureVerificationException;
 import com.stripe.exception.StripeException;
 import com.stripe.model.Event;
@@ -19,11 +20,13 @@ import org.elibanking.paymentservice.dto.CreatePaymentRequest;
 import org.elibanking.paymentservice.dto.PaymentOrderResponse;
 import org.elibanking.paymentservice.entity.Payment;
 import org.elibanking.paymentservice.entity.PaymentStatus;
+import org.elibanking.paymentservice.exception.DepositNotRecordedException;
 import org.elibanking.paymentservice.exception.PaymentAccessDeniedException;
 import org.elibanking.paymentservice.repository.PaymentRepository;
 import org.elibanking.paymentservice.security.Caller;
 import org.elibanking.paymentservice.stripe.DepositEvents;
 import org.elibanking.paymentservice.stripe.PaymentEvents;
+import org.elibanking.paymentservice.stripe.StripeIntents;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
@@ -38,6 +41,7 @@ public class PaymentService {
     private final AccountClient accountClient;
     private final DepositEvents deposits;
     private final PaymentEvents payments;
+    private final StripeIntents intents;
 
     @Value("${stripe.secret-key}")
     private String secretKey;
@@ -118,6 +122,9 @@ public class PaymentService {
         // A wallet deposit (wallet-plan 3.5) is recorded in the payment_outbox. A failure throws, so Stripe retries the event.
         PaymentIntent depositIntent = depositIntentOf(event);
         if (depositIntent != null) {
+            if ("payment_intent.payment_failed".equals(event.getType()) && !closedAtStripe(event, depositIntent)) {
+                return;
+            }
             deposits.record(event, depositIntent, payload);
             return;
         }
@@ -138,6 +145,29 @@ public class PaymentService {
                 }
             }
             default -> log.debug("Unhandled Stripe event type: {}", event.getType());
+        }
+    }
+
+    /**
+     * After a declined card, Stripe leaves the intent open for another card, but our deposit is over. So the intent is cancelled
+     * before the failure is recorded. Without this, a second card could pay for a deposit that is already FAILED. False means that
+     * the intent is paid or being paid, so there is no failure to record: the real outcome comes in its own event.
+     */
+    private boolean closedAtStripe(Event event, PaymentIntent intent) {
+        try {
+            String status = intents.cancel(intent.getId()).status();
+            if ("canceled".equals(status)) {
+                return true;
+            }
+            log.info("Stripe event {} is an old failure: the intent is {} now, so its outcome will arrive", event.getId(), status);
+            return false;
+        } catch (InvalidRequestException e) {
+            if ("resource_missing".equals(e.getCode())) {
+                return true;   // Stripe has no such intent, so nobody can pay it
+            }
+            throw new DepositNotRecordedException(event.getId(), e);
+        } catch (StripeException e) {
+            throw new DepositNotRecordedException(event.getId(), e);
         }
     }
 

@@ -154,6 +154,15 @@ export function AddMoneyPage({
                 </Elements>
               )}
 
+              {['FAILED', 'EXPIRED'].includes(latestDeposit?.status) && (
+                <p role="alert" className="mt-4 rounded-xl border border-rose-200 bg-rose-50 p-4 text-xs font-semibold text-rose-800">
+                  {latestDeposit.status === 'EXPIRED'
+                    ? 'This deposit was not paid in time.'
+                    : `The deposit did not go through${latestDeposit.failureReason ? `: ${latestDeposit.failureReason}` : '.'}`}{' '}
+                  Start another deposit to try again.
+                </p>
+              )}
+
               {latestDeposit?.status === 'COMPLETED' && (
                 <div className="mt-4 rounded-xl bg-green-50 p-4 border border-green-200 text-xs font-semibold text-green-800">
                   Payment confirmed! Your account has been credited.

@@ -1,5 +1,14 @@
 package org.elibanking.paymentservice;
 
+import com.stripe.exception.ApiConnectionException;
+import com.stripe.exception.InvalidRequestException;
+import org.elibanking.paymentservice.stripe.StripeIntents;
+import org.junit.jupiter.api.BeforeEach;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 import org.elibanking.common.testsupport.TestServiceKeys;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -50,6 +59,14 @@ class DepositWebhookTest {
     @Autowired
     JdbcTemplate jdbc;
 
+    @MockitoBean
+    StripeIntents intents;
+
+    @BeforeEach
+    void stripeCancelsAnOpenIntent() throws Exception {
+        when(intents.cancel(anyString())).thenReturn(new StripeIntents.Cancelled("canceled"));
+    }
+
     @Test
     void aSucceededDepositIsRecordedOnceEvenWhenDeliveredTwice() throws Exception {
         String deposit = "dep-" + UUID.randomUUID();
@@ -78,6 +95,58 @@ class DepositWebhookTest {
         assertEquals(1, outboxRows(deposit, "payment.intent.failed"));
         String payload = jdbc.queryForObject("SELECT payload FROM payment_outbox WHERE aggregate_id = ?", String.class, deposit);
         assertTrue(payload.contains("Card declined"), payload);
+    }
+
+    @Test
+    void aDeclinedCardClosesTheIntentSoASecondCardCannotPayAFailedDeposit() throws Exception {
+        String deposit = "dep-" + UUID.randomUUID();
+        String event = failed("evt_" + UUID.randomUUID(), deposit);
+        String intentId = new ObjectMapper().readTree(event).at("/data/object/id").asString();
+
+        deliver(event).andExpect(status().isOk());
+
+        verify(intents).cancel(intentId);
+        assertEquals(1, outboxRows(deposit, "payment.intent.failed"));
+    }
+
+    @Test
+    void anOldDeclineIsNotRecordedWhenTheIntentIsAlreadyPaid() throws Exception {
+        when(intents.cancel(anyString())).thenReturn(new StripeIntents.Cancelled("succeeded"));
+        String deposit = "dep-" + UUID.randomUUID();
+
+        deliver(failed("evt_" + UUID.randomUUID(), deposit)).andExpect(status().isOk());
+        assertEquals(0, outboxRows(deposit, "payment.intent.failed"), "the deposit must stay open for the success");
+
+        deliver(succeeded("evt_" + UUID.randomUUID(), deposit, 2000000L)).andExpect(status().isOk());
+        assertEquals(1, outboxRows(deposit, "payment.intent.succeeded"));
+        verify(intents, times(1)).cancel(anyString());
+    }
+
+    @Test
+    void whenStripeDoesNotAnswerTheDeclineIsTriedAgain() throws Exception {
+        when(intents.cancel(anyString())).thenThrow(new ApiConnectionException("Stripe is down"))
+                .thenReturn(new StripeIntents.Cancelled("canceled"));
+        String deposit = "dep-" + UUID.randomUUID();
+        String eventId = "evt_" + UUID.randomUUID();
+        String event = failed(eventId, deposit);
+
+        deliver(event).andExpect(status().isInternalServerError());
+        assertEquals(0, outboxRows(deposit, "payment.intent.failed"));
+        assertEquals(0, processedEvents(eventId));
+
+        deliver(event).andExpect(status().isOk());
+        assertEquals(1, outboxRows(deposit, "payment.intent.failed"));
+    }
+
+    @Test
+    void aDeclineForAnIntentThatStripeDoesNotKnowIsRecorded() throws Exception {
+        when(intents.cancel(anyString()))
+                .thenThrow(new InvalidRequestException("No such payment_intent", "intent", "req_1", "resource_missing", 404, null));
+        String deposit = "dep-" + UUID.randomUUID();
+
+        deliver(failed("evt_" + UUID.randomUUID(), deposit)).andExpect(status().isOk());
+
+        assertEquals(1, outboxRows(deposit, "payment.intent.failed"));
     }
 
     @Test
