@@ -1,271 +1,231 @@
-# ELI-PAY Digital Banking System
+# ELI-PAY: Digital Banking System
 
-ELI-PAY is a digital banking application with a React web client and a Java/Spring backend. Customers can manage NGN accounts, make internal and external transfers, add money, withdraw funds, and submit identity verification for manual review. Administrators have a separate operations workspace for customer support, payout and KYC reviews, risk alerts, reconciliation, and audit history.
+[![CI](https://github.com/elijah571/digital-banking-system/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/elijah571/digital-banking-system/actions/workflows/ci.yml)
+![Java 25](https://img.shields.io/badge/Java-25-orange)
+![Spring Boot 4](https://img.shields.io/badge/Spring%20Boot-4-6DB33F)
+![React 18](https://img.shields.io/badge/React-18-61DAFB)
+![Kafka](https://img.shields.io/badge/Apache-Kafka-black)
+![MySQL 9](https://img.shields.io/badge/MySQL-9-4479A1)
 
-The backend is split into independently deployable services. Account balances are maintained through an append-only double-entry ledger; idempotency, database transactions, provider verification, and asynchronous events are used to protect money flows from retries and partial failures.
+A digital bank built with **Java 25, Spring Boot 4 microservices, Kafka and React**. Customers can open accounts, send money, pay in by card and withdraw to other Nigerian banks. Staff have their own pages for fraud alerts, KYC, payouts and audits.
 
-> This repository provides application software and local development infrastructure. It does not by itself provide a licensed banking service, production-ready high availability, a regulated compliance program, or live provider accounts. Review the deployment and security documentation before handling real customer data or funds.
+The hard part of a bank is not the screens. It is making sure that **money is never lost and never paid twice**, even when a request is repeated or a server stops halfway. Most of the work in this project is about that.
 
-## Contents
+> **Portfolio project.** It is not a licensed bank and it does not handle real money. Card and bank payments use test mode or a simulator.
 
-- [Application capabilities](#application-capabilities)
-- [Architecture](#architecture)
-- [Technology stack](#technology-stack)
-- [Repository layout](#repository-layout)
-- [Requirements](#requirements)
-- [Run locally](#run-locally)
-- [Configuration](#configuration)
-- [Build and verification](#build-and-verification)
-- [API and operations](#api-and-operations)
-- [Documentation](#documentation)
-- [Security and data handling](#security-and-data-handling)
-- [Contributing](#contributing)
-- [License](#license)
+**[Architecture](ARCHITECTURE.md)** · **[Database diagram (ERD)](docs/ERD.md)** · **[Run it](#run-it-on-your-computer)** · **[Tests](#tests)**
 
-## Application capabilities
+![Operations overview for a super admin](docs/images/operations-overview.png)
 
-### Customer web app
+## What makes it interesting
 
-- Sign in, register, manage account settings, and view account balances and activity.
-- Open accounts and view transaction history and statements.
-- Make internal transfers and transfers to supported external banks, including name enquiry, transfer confirmation, and status tracking.
-- Add money through the configured card-payment provider and request withdrawals subject to configured limits and approval rules.
-- Set and use a transfer PIN; complete additional verification when a transfer is flagged for review.
-- Submit identity documents and a prompted face video for manual KYC review, and submit account-upgrade evidence.
-- View notifications and account activity.
-
-### Administration console
-
-- Review customers, accounts, transactions, and audit events.
-- Review submitted KYC evidence and approve or reject verification requests.
-- Review and decide eligible payouts.
-- Monitor risk alerts and ledger reconciliation results.
-
-Administrative access is controlled by backend authorization. Hiding an admin view in the browser is not a security boundary; the API enforces roles independently.
+| Problem | Solution |
+|---|---|
+| Balances must always add up | A **double-entry ledger** that cannot be edited. One service writes it, and database triggers protect it |
+| A customer taps "Send" twice | **Idempotency keys** in MySQL. The second request gets the first answer, and no new money moves |
+| A server stops in the middle of a transfer | Money is **held, then settled or refunded**. Recovery jobs finish the work, and one shared key makes a double finish impossible |
+| The database saves, but Kafka is down | **Transactional outbox**: the event is saved with the change and sent later |
+| The bank provider times out | The payout **waits and asks for the status**. It never sends again on a guess |
+| The first payout provider fails | **Fallback from Flutterwave to Monnify**, only after Flutterwave confirms that it did not create the transfer |
+| A stolen customer login | **Transfer PIN, fraud rules and email codes**. Three wrong codes return the money and block the account |
+| A dishonest staff member | **Two-person approval** for manual credits, staff access, unblocking and large payouts |
 
 ## Architecture
 
 ```mermaid
-flowchart LR
-    Customer[Customer or administrator] --> Web[React web client\nVite]
-    Web --> Gateway[Spring Cloud API Gateway\nJWT validation and routing]
-    Gateway --> Auth[Auth service]
-    Gateway --> Account[Account service\nNGN ledger and KYC]
-    Gateway --> Tx[Transaction service]
-    Gateway --> Wallet[Wallet service\nPIN, deposits, payouts]
-    Gateway --> Payment[Payment service\nStripe and Flutterwave]
-    Tx --> Account
-    Wallet --> Account
-    Payment --> Kafka[(Kafka)]
-    Auth --> Kafka
-    Account --> Kafka
-    Tx --> Kafka
-    Wallet --> Kafka
-    Kafka --> Fraud[Fraud detection service]
-    Kafka --> Notify[Notification service]
-    Auth --> MySQL[(MySQL: one database per service)]
-    Account --> MySQL
-    Tx --> MySQL
-    Wallet --> MySQL
-    Payment --> MySQL
-    Gateway --> Redis[(Redis)]
-    Auth --> Redis
-    Tx --> Redis
-    Wallet --> Redis
+flowchart TB
+    user(["Customer or staff"]) --> web["React web app"] --> gw["API Gateway"]
+    gw --> auth["auth<br/>login, staff roles"]
+    gw --> tx["transaction<br/>transfers"]
+    gw --> wallet["wallet<br/>PIN, deposits, payouts"]
+    gw --> account["account<br/>LEDGER, KYC"]
+    gw --> pay["payment<br/>providers"]
+    tx --> account
+    wallet --> account
+    tx --> wallet
+    wallet --> pay
+    pay <--> ext[["Stripe, Flutterwave, Monnify"]]
+    auth & tx & wallet & account & pay -.-> kafka{{"Kafka"}}
+    kafka -.-> fraud["fraud detection"]
+    kafka -.-> notify["notification"]
+    classDef core fill:#d6a72a,stroke:#7a5c00,color:#111
+    class account core
 ```
 
-The diagram is a logical view. Services share one MySQL server, but each has its own database and its own user, which cannot reach the other databases. Services communicate through HTTP for synchronous decisions and Kafka events for asynchronous work. The checked-in local Kafka configuration is a single broker and should not be treated as a highly available production cluster.
+There are 8 services. Each one that stores permanent data has its own MySQL database and its own database user. Solid arrows are HTTP calls, and dotted arrows are events. This picture leaves out a few links. The full one, with step-by-step flows and design decisions, is in **[ARCHITECTURE.md](ARCHITECTURE.md)**.
 
-| Component | Responsibility |
+### The ledger in one picture
+
+```mermaid
+erDiagram
+    accounts |o--|| ledger_account : "keeps its money in"
+    ledger_account ||--o{ journal_line : "is moved by"
+    journal_entry ||--|{ journal_line : "is made of"
+    journal_entry {
+        varchar type "TRANSFER_HOLD, DEPOSIT_CREDIT..."
+        varchar idempotency_key UK "the same key never moves money twice"
+    }
+    journal_line {
+        enum direction "DEBIT or CREDIT"
+        decimal amount
+    }
+    ledger_account {
+        varchar code UK
+        decimal balance
+    }
+    accounts {
+        varchar account_number UK
+        enum account_status
+    }
+```
+
+All 36 tables are explained in the **[ERD](docs/ERD.md)**.
+
+## Features
+
+**Customers**
+- Register, verify email, and open NGN accounts
+- Send money to other customers, or to other banks with a name check first
+- Pay in by card (Stripe) and withdraw to a bank account
+- Set a transfer PIN, and confirm risky transfers with an email code
+- Send KYC documents to raise account limits
+- See history, statements and notifications
+
+**Staff**
+- Seven roles, each with its own home page: super admin, compliance, risk, treasury, finance, support and auditor
+- Review fraud alerts, KYC documents and waiting payouts
+- Ask for and approve sensitive actions with two people
+- See ledger reconciliation and an audit log that cannot be edited
+
+## Screenshots
+
+| Review a fraud alert | Unblock an account with two people |
 |---|---|
-| `frontend/` | React customer and admin web application; Vite development server and production build. |
-| `API-GATEWAY` | Public API entry point, JWT validation, routing, rate limiting, and browser CORS policy. |
-| `auth-service` | Registration, login, access and refresh tokens, password flows, roles, and user administration. |
-| `account-service` | Account ownership, NGN double-entry ledger, statements, reconciliation, and identity/account-upgrade reviews. |
-| `transaction-service` | Internal transfer orchestration and transfer verification. |
-| `wallet-service` | PIN workflows, deposits, bank enquiry, withdrawals, payout state, and related idempotency. |
-| `payment-service` | Card payment and bank payout provider adapters, payment status, and signed provider webhooks. |
-| `fraud-detection-service` | Risk checks used by transaction and payout flows. |
-| `notification-service` | Email, OTP, and event-driven customer notifications. |
-| `banking-common` | Shared backend types, security helpers, and event contracts. |
+| ![A risk analyst marks a stopped transfer as fraud or safe](docs/images/risk-review.png) | ![A compliance officer approves a request made by a risk analyst](docs/images/approvals.png) |
 
-Money movement is designed around a single ledger writer, balanced journal entries, transaction locking, unique idempotency keys, and outbox/event processing. Provider callbacks are treated as signals that trigger verification; business state is reconciled against trusted provider data before settlement. See [ARCHITECTURE.md](ARCHITECTURE.md) for detailed flows and limitations.
+![Customer transaction history with one stopped transfer](docs/images/customer-transactions.png)
 
-## Technology stack
+*All people and accounts in the pictures are made up.*
 
-| Area | Technology |
+## Technology
+
+| Area | Tools |
 |---|---|
-| Web | React 18, Redux Toolkit Query, Vite |
-| Backend | Java 25, Spring Boot 4, Spring Cloud Gateway |
-| Build | Maven wrappers per backend module; npm for the frontend |
-| Persistence | MySQL/InnoDB, Flyway migrations, schema ownership per service |
-| Events and cache | Apache Kafka and Redis |
-| Payments | Stripe, optional Flutterwave payouts |
-| Local infrastructure | Docker Compose |
+| Backend | Java 25, Spring Boot 4, Spring Cloud Gateway, Spring Security, Spring Data JPA |
+| Data | MySQL 9, Flyway, Redis 8 |
+| Messages | Apache Kafka 4 |
+| Frontend | React 18, Redux Toolkit Query, Tailwind CSS, Vite |
+| Payments | Stripe, Flutterwave, Monnify, and a built-in simulator |
+| Tests | JUnit 5, Testcontainers, ArchUnit, and an end-to-end smoke test |
+| Delivery | Docker Compose, GitHub Actions |
 
-## Repository layout
+## Run it on your computer
 
-```text
-digital-banking-system/
-├── README.md
-├── ARCHITECTURE.md
-├── docs/engineering/          # Security, reliability, operations, and testing guides
-├── frontend/                  # React/Vite customer and admin web application
-└── bankend/                   # Backend services and local infrastructure (directory name retained)
-    ├── API-GATEWAY/
-    ├── account-service/
-    ├── auth-service/
-    ├── fraud-detection-service/
-    ├── notification-service/
-    ├── payment-service/
-    ├── transaction-service/
-    ├── wallet-service/
-    ├── libs/banking-common/
-    ├── docs/
-    ├── scripts/
-    ├── compose.yaml
-    └── compose.prod.yaml
-```
+You need **Docker with Compose v2**, **Node.js 20 or newer**, `openssl`, and about 6 GB of free memory. You do not need Java, because Docker builds the services.
 
-## Requirements
-
-- Docker Engine and Docker Compose v2 for the backend stack and Testcontainers integration tests.
-- Node.js 20 or newer and npm for the web client.
-- JDK 25 if building or running backend services outside Docker. Docker builds use multi-stage Dockerfiles.
-- `curl` and `jq` for the backend smoke test.
-
-## Run locally
-
-### 1. Configure the backend
+**1. Make the settings file**
 
 ```bash
-cd bankend
-./scripts/generate-secrets.sh   # makes .env, and fills the signing keys and database passwords with random values
+git clone https://github.com/elijah571/digital-banking-system.git
+cd digital-banking-system/bankend
+./scripts/generate-secrets.sh
 ```
 
-A service does not start while a signing key is missing, short, repeated or still a placeholder. Set the required bank and payout settings listed in [Configuration](#configuration). Do not use production credentials for local development. The Compose stack uses the payout simulator by default; external provider credentials are only needed for flows that explicitly use those providers.
-
-### 2. Start the backend
-
-From `bankend/`:
-
-```bash
-docker compose up -d --build
-docker compose ps
-```
-
-The gateway is available at `http://localhost:8080`. The development Compose file also publishes service and infrastructure ports for local development. For an infrastructure-only setup, start `mysql`, `db-users`, `redis`, and `kafka`, then run backend modules with their Maven wrappers.
-
-### 3. Start the web client
-
-In another terminal:
-
-```bash
-cd frontend
-npm ci
-```
-
-Create `frontend/.env.local` if you need to override the local API URL or enable Stripe checkout:
+This makes `.env` with new random keys. Open it and set these lines:
 
 ```dotenv
-VITE_API_URL=http://localhost:8080
-VITE_STRIPE_PUBLISHABLE_KEY=pk_test_replace_me
+ADMIN_EMAIL=admin@example.com
+ADMIN_PASSWORD=<a strong password>
+SECOND_ADMIN_EMAIL=admin2@example.com
+SECOND_ADMIN_PASSWORD=<a different strong password>
+MAIL_LOG_ONLY=true
 ```
 
-Run the development server:
+`MAIL_LOG_ONLY=true` writes emails to the log and does not send them. Use it only on your own computer.
+
+**2. Start the backend** (the first build takes several minutes)
 
 ```bash
+docker compose up -d --build --wait --wait-timeout 900
+curl http://localhost:8080/actuator/health
+```
+
+**3. Start the website** in a second terminal
+
+```bash
+cd digital-banking-system/frontend
+npm ci
 npm run dev
 ```
 
-Open the URL printed by Vite (normally `http://localhost:5173`). The gateway's default local CORS origins include this address. Frontend environment variables are bundled into the browser app; never put secret keys in `VITE_*` variables.
+Open **http://localhost:5173** and register, or log in as an admin.
 
-To stop the backend stack, run `docker compose down` from `bankend/`. Named database volumes remain in place. Use `docker compose down -v` only when you intentionally want to delete local database data.
-
-## Configuration
-
-Backend configuration is read from `bankend/.env`; the template is [bankend/.env.example](bankend/.env.example). The template documents the main secrets and provider settings but does not currently include every variable required by Compose. Add the following for the full local stack:
-
-| Variable | Purpose |
-|---|---|
-| `OWN_BANK_CODE`, `OWN_BANK_NAME` | Identifies this bank in bank-list and transfer flows. |
-| `WITHDRAWAL_MIN`, `WITHDRAWAL_MAX`, `WITHDRAWAL_DAILY_MAX` | Per-request and daily outbound NGN limits. |
-| `WITHDRAWAL_APPROVAL_THRESHOLD` | Amount at which payout approval is required. |
-| `PIN_PEPPER`, `PIN_OTP_HMAC_KEY` | Wallet PIN and PIN challenge protection keys; use distinct random values of at least 32 bytes. |
-
-The template also contains database, JWT, internal-service, OTP, admin, SMTP, and Stripe settings. For dual-rail NGN withdrawals, set `PAYOUT_PROVIDER=flutterwave` and configure both the Flutterwave and Monnify credentials in the template. Flutterwave is tried first; Monnify is used only after Flutterwave status confirms that it did not create the payout, preventing duplicate transfers. Set `PAYOUT_PROVIDER=monnify` to use Monnify alone, or leave the default simulator for local development. Use test/sandbox provider credentials during development.
-
-On existing installations, the next `account-service` startup applies V15 and drops the legacy asset-ledger tables. To permanently delete the separate `crypto_db` schema and its contents, run [remove-crypto-database.sql](bankend/scripts/remove-crypto-database.sql) once with a MySQL administrator account.
-
-`scripts/generate-secrets.sh` makes distinct local signing keys. For production, use a cryptographically secure generator. Never reuse example values or commit `.env`, private keys, access tokens, or provider credentials. Production secrets must come from a secrets manager.
-
-## Build and verification
-
-Run the frontend production build:
+**Where are the email links and codes?**
 
 ```bash
-cd frontend
-npm run build
+docker compose logs notification-service | grep "Email content" | tail -3
 ```
 
-Build backend service artifacts locally (tests skipped):
+**Port 8080 or 6379 is already used?** Set `GATEWAY_PORT` or `REDIS_HOST_PORT` in `.env`. If you change the gateway port, start the website with `VITE_API_URL=http://localhost:<port> npm run dev`.
+
+**Stop it:** `docker compose down` keeps your data. Adding `-v` deletes it.
+
+### Optional: test card payments
+
+Put your Stripe **test** keys in `.env`, and run:
+
+```bash
+stripe listen --forward-to localhost:8080/api/v1/payments/webhook
+```
+
+Copy the `whsec_...` value to `STRIPE_WEBHOOK_SECRET` and restart payment-service. Then start the website with `VITE_STRIPE_PUBLISHABLE_KEY` set, and pay with card `4242 4242 4242 4242`.
+
+Bank payouts use the simulator, so they need no keys. For real provider sandboxes, see [deploy.md](bankend/docs/deploy.md).
+
+## Tests
+
+There are more than **700 automated backend tests**. Many run against real MySQL, Kafka and Redis with Testcontainers. They cover repeated requests, parallel transfers, crashes between two steps, and staff permissions.
 
 ```bash
 cd bankend
-./scripts/build.sh
+./scripts/build.sh --test      # every service (needs Docker and JDK 25)
+./scripts/smoke-test.sh        # more than 200 checks against the running app
 ```
 
-Run the backend service tests, including Testcontainers integration tests (Docker required):
+GitHub Actions runs both on every push and pull request.
 
-```bash
-cd bankend
-./scripts/build.sh --test
+## Project layout
+
+```text
+digital-banking-system/
+├── ARCHITECTURE.md         How it works, and why
+├── docs/ERD.md             Database diagrams
+├── frontend/               React app for customers and staff
+└── bankend/                The backend
+    ├── API-GATEWAY/        The public door
+    ├── auth-service/       Login and staff access
+    ├── account-service/    Accounts, ledger, KYC
+    ├── transaction-service/ Transfers and risk alerts
+    ├── wallet-service/     PIN, deposits, payouts
+    ├── payment-service/    Stripe, Flutterwave, Monnify
+    ├── fraud-detection-service/
+    ├── notification-service/
+    ├── libs/banking-common/ Shared code
+    ├── docs/               Events, deployment, OpenAPI
+    ├── postman/            API collection
+    └── scripts/            Secrets, build, smoke test
 ```
 
-Run the gateway smoke test against a running local stack:
+**API docs:** with the app running, open http://localhost:8080/swagger-ui.html, or read the [OpenAPI files](bankend/docs/openapi/).
 
-```bash
-cd bankend
-./scripts/smoke-test.sh
-```
+## Known limits
 
-`./scripts/smoke-throwaway.sh` runs the disposable end-to-end money-path checks. Review the script before running it and ensure Docker has enough resources. Do not point tests or smoke scripts at production systems or production credentials.
+- KYC documents are reviewed by a person. There is no automatic face match.
+- The local setup has one Kafka broker and one MySQL server, so it is not highly available.
+- The web app has no automated tests yet.
 
-## API and operations
+The full list is in [ARCHITECTURE.md](ARCHITECTURE.md#12-known-limits).
 
-- Local gateway base URL: `http://localhost:8080`
-- Gateway health: `http://localhost:8080/actuator/health`
-- OpenAPI/Swagger UI is available in development when enabled by the service configuration; production Compose disables it.
-- Backend OpenAPI snapshots: [`bankend/docs/openapi/`](bankend/docs/openapi/)
-- API route configuration: [`bankend/API-GATEWAY/src/main/resources/application.yaml`](bankend/API-GATEWAY/src/main/resources/application.yaml)
+## Author
 
-The primary user API groups include `/api/v1/auth`, `/api/v1/accounts`, `/api/v1/transactions`, `/api/v1/wallet`, and `/api/v1/payments`. Provider callbacks use dedicated webhook routes. Consult the OpenAPI snapshots and service controllers for the exact request and response contracts.
-
-## Documentation
-
-- [Architecture and design decisions](ARCHITECTURE.md)
-- [Backend service docs](bankend/docs/)
-- [Engineering and operations guides](docs/engineering/)
-- [Local/production deployment notes](bankend/docs/deploy.md)
-- [Ledger model](bankend/docs/ledger.md)
-- [Threat model for PIN flows](bankend/docs/threat-model-pin.md)
-
-The engineering guides describe the current implementation and distinguish it from deployment work that still requires external infrastructure or validation. In particular, the checked-in Compose Kafka setup is a single local broker; production high availability, backup restoration, load targets, and external security controls must be designed and verified for the target environment.
-
-## Security and data handling
-
-The app handles financial and identity data, including submitted identity documents and face-verification videos for manual KYC review. Restrict administrator access, secure the database and backups, define retention and deletion rules, and avoid placing customer documents or secrets in logs. Local Compose is for development and is not a production security boundary.
-
-Before deploying to a real environment, configure TLS and an edge/WAF policy, private service networking, managed secrets, database backup and restore procedures, Kafka authentication and availability, monitoring and alerting, provider webhook delivery, access reviews, and incident response. Validate applicable licensing, privacy, KYC/AML, and data-protection requirements with qualified professionals for each operating jurisdiction.
-
-## Contributing
-
-1. Create a focused branch from the current development baseline.
-2. Keep service ownership and API contracts explicit; document schema or event changes.
-3. Add or update tests for the affected behavior, especially money movement, idempotency, authorization, and provider callbacks.
-4. Run the relevant frontend build or backend tests before opening a pull request.
-5. Never commit secrets, customer data, production dumps, or generated build output.
-
-## License
-
-This project is distributed under the [MIT License](LICENSE).
+**Elijah Peter**, backend-focused full-stack engineer, Nigeria · [GitHub](https://github.com/elijah571)

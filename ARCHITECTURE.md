@@ -1,453 +1,392 @@
 # Architecture
 
-> **Status:** Living document · **Last updated:** 2026-11-15 · **Owner:** Elijah
+How ELI-PAY is built, why it is built that way, and what it does not do yet. To run the project, see the [README](README.md). For the tables, see the [ERD](docs/ERD.md).
 
-This document covers how the Digital Banking System is put together, the reasoning behind the main decisions, and how the services talk to each other. For setup and usage, see the [README](README.md).
+**Contents**
 
-## Table of Contents
-
-1. [Goals and Constraints](#1-goals-and-constraints)
-2. [System Context](#2-system-context)
-3. [High-Level Architecture](#3-high-level-architecture)
-4. [Components](#4-components)
-5. [Data Architecture](#5-data-architecture)
-6. [Key Flows](#6-key-flows)
-7. [Events and Reliability](#7-events-and-reliability)
-8. [Security](#8-security)
-9. [Infrastructure and Deployment](#9-infrastructure-and-deployment)
-10. [Observability](#10-observability)
-11. [Architecture Decision Records](#11-architecture-decision-records)
-12. [Known Limitations and Roadmap](#12-known-limitations-and-roadmap)
+1. [Goals](#1-goals)
+2. [The system at a glance](#2-the-system-at-a-glance)
+3. [Services](#3-services)
+4. [How money stays correct](#4-how-money-stays-correct)
+5. [Main flows](#5-main-flows)
+6. [Events](#6-events)
+7. [Security](#7-security)
+8. [Staff roles and two-person approval](#8-staff-roles-and-two-person-approval)
+9. [When something fails](#9-when-something-fails)
+10. [Deployment](#10-deployment)
+11. [Design decisions](#11-design-decisions)
+12. [Known limits](#12-known-limits)
 
 ---
 
-## 1. Goals and Constraints
+## 1. Goals
 
-**Goals**
+1. **Money is never lost, and never paid twice.** This must hold when requests are repeated, when two happen at once, and when a service stops halfway.
+2. **Every naira can be explained.** Each balance change has a journal entry that nobody can edit.
+3. **One person alone cannot do a dangerous staff action.**
+4. **Each service owns its data** and can be built, tested and deployed alone.
 
-- Keep money correct under concurrency, retries, and partial failure
-- Give each service a clear boundary and let it deploy on its own
-- Keep accounting auditable on an append-only double-entry ledger
-- Get exactly-once business effects across services without distributed transactions
+**Out of scope:** currencies other than NGN, a native mobile app, and running in many regions.
 
-**Constraints**
+## 2. The system at a glance
 
-- Small project, so I stayed with tools I know well: Spring, MySQL, Kafka, Redis
-- Single region at launch
-- Has to integrate with outside payment providers (Stripe, Flutterwave) and an email provider
-- NGN account transfers do not perform currency conversion
+```mermaid
+flowchart TB
+    user(["Customer or staff"]) --> web["React web app"]
+    web -->|"HTTPS, JWT"| gw["API Gateway :8080<br/>login check, roles, rate limits"]
 
-**Non-goals**
+    gw --> auth["auth-service :8083<br/>users, login, staff roles"]
+    gw --> tx["transaction-service :8082<br/>transfers, risk alerts"]
+    gw --> wallet["wallet-service :8087<br/>PIN, deposits, payouts"]
+    gw --> account["account-service :8081<br/>accounts, KYC, LEDGER"]
+    gw --> pay["payment-service :8085<br/>payment providers"]
 
-- Currency conversion in customer transfers (left for later)
-- Multi-region active-active (left for later)
+    tx -->|"hold, settle, refund"| account
+    wallet -->|"hold, settle, refund"| account
+    tx -->|"check PIN, send to other banks"| wallet
+    wallet -->|"card payments, payouts"| pay
+    wallet -->|"is this payout risky?"| fraud["fraud-detection-service :8084"]
+    fraud -->|"read balance"| account
 
-## 2. System Context
+    pay <--> ext[["Stripe, Flutterwave, Monnify"]]
+    notify["notification-service :8086"] --> mail[["Email (SMTP)"]]
 
-Who and what talks to the system.
+    auth & tx & wallet & account & pay -.->|"events"| kafka{{"Kafka"}}
+    kafka -.-> fraud
+    kafka -.-> notify
 
-```text
-        ┌────────────────────────────┐
-        │ Customer  ·  Administrator │
-        └────────────────────────────┘
-                       │ users
-                       ▼
-        ┌────────────────────────────┐
-        │ React Web Client           │
-        │ Customer + Admin Console   │
-        └────────────────────────────┘
-                       │ HTTPS, user JWT
-                       ▼
-        ┌────────────────────────────┐
-        │        API Gateway         │
-        └────────────────────────────┘
-                       │
-                       ▼
-        ┌────────────────────────────┐
-        │      Banking Services      │
-        └────────────────────────────┘
-                       │
-           ┌───────────┬────────────┬─────────────┐
-           ▼                        ▼
- ┌──────────────────────┐ ┌───────────────────┐
- │ Stripe / Flutterwave │ │    Email / SMTP   │
- └──────────────────────┘ └───────────────────┘
+    classDef core fill:#d6a72a,stroke:#7a5c00,color:#111
+    classDef ext fill:#eeeeee,stroke:#888888,color:#111
+    class account core
+    class ext,mail ext
 ```
 
-## 3. High-Level Architecture
+- **Solid arrows** are direct HTTP calls. They are used when the answer is needed now.
+- **Dotted arrows** are Kafka events. They are used for work that can happen a moment later. To keep the picture clear, it shows only fraud and notification as readers. [Section 6](#6-events) has every topic.
+- **account-service** (gold) holds the ledger. It is the only service that can change a balance.
 
-```text
-                                       ┌──────────────────────────────────────┐
-                                       │  React Web Client (Vite)              │
-                                       └──────────────────────────────────────┘
-                                                           │ HTTPS, user JWT
-                                                           ▼
-                                       ┌──────────────────────────────────────┐
-                                       │          API Gateway :8080           │
-                                       └──────────────────────────────────────┘
-                                                           │
-                                                           │
-           ┌───────────────────────────────┬───────────────┴───────────────┬───────────────────────────────┐
-           ▼                               ▼                               ▼                               ▼
-┌─────────────────────┐         ┌─────────────────────┐ ledger  ┌─────────────────────┐ PIN /   ┌─────────────────────┐
-│     auth-service    │         │   account-service   │◀────────│ transaction-service │────────▶│    wallet-service   │
-│        :8083        │         │        :8081        │postings │        :8082        │ routing │        :8087        │
-└─────────────────────┘         └─────────────────────┘         └─────────────────────┘         └─────────────────────┘
-                                           ▲                                                         │          │
-                                           │                                                         │          │
-                                           └─────────────────────────────────────────────────────────┘          │
-                                                    ledger postings (wallet to account)                         │
-                                                                                              intents / payouts │
-                                                                                                                │
-                                                                                                                ▼
-                                                                                                ┌─────────────────────┐
-                                                                                                │   payment-service   │
-                                                                                                │        :8085        │
-                                                                                                └─────────────────────┘
-                                                                                                                ▲
-                                                                                                  cards / banks │
-                                                                                                                ▼
-                                                                                                ┌────────────────────────┐
-                                                                                                │  Stripe / Flutterwave  │
-                                                                                                └────────────────────────┘
+### Where data lives
 
-Storage (each service owns its own MySQL schema)
-
-auth-service         ─┐
-account-service      ─┤
-transaction-service  ─┼───────▶ MySQL
-wallet-service       ─┤
-payment-service      ─┘
-Short-lived state
-API Gateway          ─┐
-transaction-service  ─┼───────▶ Redis
-wallet-service       ─┘
-
-Events (transactional outbox, at-least-once)
-
-account-service      ─┐
-transaction-service  ─┤
-wallet-service       ─┼── outbox ──▶ Kafka ─┬──▶ fraud-detection-service :8084
-payment-service      ─┤                     └──▶ notification-service :8086
+```mermaid
+flowchart LR
+    auth["auth-service"] --> d1[("auth_db")]
+    account["account-service"] --> d2[("account_db")]
+    tx["transaction-service"] --> d3[("transaction_db")]
+    wallet["wallet-service"] --> d4[("wallet_db")]
+    pay["payment-service"] --> d5[("payment_db")]
+    short["gateway, auth, transaction,<br/>wallet, fraud, notification"] --> r[("Redis<br/>short-lived data only")]
 ```
 
-The services live in one monorepo. They call each other synchronously over authenticated HTTP and pass events asynchronously over Kafka. MySQL is the durable store. Redis only holds short-lived, bounded state. Nothing depends on a distributed database transaction: each change is atomic in its own database, and the transactional outbox plus idempotent recovery coordinate the rest.
+The databases share one MySQL server, but each service has its own database and its own user. That user cannot open another service's database.
 
-The browser application lives in `frontend/` and uses React, Vite, and Redux Toolkit Query. It provides customer banking flows and role-aware administration screens in one web client. It calls the public API through the gateway and does not connect directly to MySQL, Kafka, Redis, or provider APIs. There is no native mobile client in this repository.
+Redis holds only data that may disappear: rate limits, hashed codes, fraud counters and sent-email markers. **No money record depends on Redis.** Idempotency keys and ledger entries are in MySQL.
 
-## 4. Components
+## 3. Services
 
-| Component               | Path                      | Responsibility                                                      | Tech                      |
-| ----------------------- | ------------------------- | ------------------------------------------------------------------- | ------------------------- |
-| Web client              | `../frontend`             | Customer banking and admin operations UI; calls the public gateway | React, Vite, Redux Toolkit Query |
-| API Gateway             | `API-GATEWAY`             | Public routing, JWT validation, role checks, rate limiting, CORS    | Spring Cloud Gateway      |
-| auth-service            | `auth-service`            | Users, credentials, email verification, JWT/refresh-token lifecycle | Spring Boot, MySQL        |
-| account-service         | `account-service`         | Accounts, double-entry ledger, journal, statements, reconciliation  | Spring Boot, MySQL        |
-| transaction-service     | `transaction-service`     | Internal transfer lifecycle, holds, OTP decisions, recovery         | Spring Boot, MySQL        |
-| wallet-service          | `wallet-service`          | PIN, deposits, payouts, name enquiry, daily usage, idempotency      | Spring Boot, MySQL, Redis |
-| payment-service         | `payment-service`         | Provider adapters, signed webhooks, provider event records          | Spring Boot, MySQL        |
-| fraud-detection-service | `fraud-detection-service` | Risk-rule evaluation and short-lived velocity signals               | Spring Boot, Redis        |
-| notification-service    | `notification-service`    | Email, OTP delivery, transaction alerts                             | Spring Boot               |
-| banking-common          | `libs/banking-common`     | Shared types, security helpers, event envelopes                     | Java library              |
+| Service | Port | Owns | Data |
+|---|---|---|---|
+| `API-GATEWAY` | 8080 | The only public door: checks the login and role, limits request rates, handles CORS and CSRF | Redis |
+| `auth-service` | 8083 | Users, passwords, login and refresh tokens, email verification, staff access | MySQL, Redis |
+| `account-service` | 8081 | Accounts, the double-entry ledger, statements, KYC review, blocking and unblocking, reconciliation | MySQL |
+| `transaction-service` | 8082 | Transfers between customers, security codes, risk alerts | MySQL, Redis |
+| `wallet-service` | 8087 | Transfer PIN, card deposits, withdrawals, transfers to other banks, daily limits | MySQL, Redis |
+| `payment-service` | 8085 | Stripe, Flutterwave and Monnify, their signed webhooks, and the payout queue | MySQL |
+| `fraud-detection-service` | 8084 | Fraud rules for transfers and payouts | Redis |
+| `notification-service` | 8086 | Emails and security codes | Redis |
+| `banking-common` | – | Shared library: money type, permissions, service tokens, event format | – |
 
-For a transfer to another bank, `transaction-service` validates the user's name-enquiry reference through wallet-service, then routes the payout request through `wallet-service → payment-service`; wallet-service calls account-service for the hold and settlement ledger entries. Transfers to our own bank continue through the internal transfer saga. Nothing calls back into transaction-service, so there is no cycle.
+Each service has the same layers: `controller → service → repository`. ArchUnit tests check important boundaries, such as the rule that only one class may write to the ledger.
 
-Withdrawals and external transfers share `outbound_payout` and one state machine. The default provider is a deterministic simulator. With `PAYOUT_PROVIDER=flutterwave`, NGN bank payouts use Flutterwave first and Monnify as a fallback only after Flutterwave status confirms that no payout was created; Monnify can also be selected alone. Provider webhooks are signature-checked and written to payment-service's outbox. Wallet treats each event as a prompt to fetch provider status and checks the returned reference, amount, and currency before changing payout state or posting ledger entries.
+## 4. How money stays correct
 
-### 4.1 Service layering
+### 4.1 One ledger, one writer
 
-Each service follows `controller → service → repository → entity`. Controllers never touch money state directly; the service layer owns the business logic and the transaction boundary. Requests are validated at the controller, and a shared error handler returns a consistent error shape.
+Every movement is a **journal entry** with at least two lines, and its debits equal its credits. Only `LedgerPostingService` in account-service writes the journal and the ledger balances. The other services ask it to post.
 
-### 4.2 account-service: the ledger
+One posting is one database transaction:
 
-`account-service` owns the double-entry ledger. It is the only service allowed to write `ledger_account.balance`, `journal_entry`, or `journal_line`. Everything else asks for a posting through an internal API. A posting checks that amounts are positive and that debits and credits balance per currency, locks every touched ledger account in ascending ID order, checks the idempotency key under those locks, enforces the non-negative-wallet and one-time-reversal rules, then writes the entry and commits. Rows are append-only, so a correction is a reversing entry rather than an edit, and the journal always reconciles.
+1. Check the request: every amount is above zero, and debits equal credits.
+2. Lock the ledger accounts, always in ascending id order, so two postings cannot wait for each other forever.
+3. Look for the idempotency key **while holding the locks**. If the key exists, return the first entry and move nothing.
+4. Check that no customer goes below zero.
+5. Save the entry and its lines, and update the balances.
 
-### 4.3 Identity verification and account upgrades
+### 4.2 Hold first, settle later
 
-Customers submit identity details, a document image, consent, and a prompted face-verification video through the web client. Account-service stores the submission and presents pending evidence in the administrator review screen. An authorized administrator records an approval or rejection; account-tier changes are applied by the backend after approval. This is a manual-review workflow: the application does not run biometric matching, automated liveness scoring, sanctions screening, or third-party identity verification. The uploaded images and videos are sensitive personal data and require strict access control, protected storage and backups, a defined retention period, and deletion procedures.
+Money does not jump straight to the receiver. It waits in a bank-owned account until the outcome is known.
 
-### 4.4 Asynchronous services
-
-`fraud-detection-service` reads transfer and payout events, looks up the balance information it is allowed to see, and publishes a decision. `notification-service` reads auth, OTP, and transaction events and sends email, without ever owning money state. Both dedupe on event ID, which is what makes at-least-once delivery safe.
-
-## 5. Data Architecture
-
-### 5.1 Entity Relationship Overview
-
-```text
-┌────────────────────┐                  ┌────────────────────────┐              ┌────────────────────────┐
-│        USER        │                  │        ACCOUNT         │              │     LEDGER_ACCOUNT     │
-├────────────────────┤                  ├────────────────────────┤              ├────────────────────────┤
-│ id (PK)            │      owns        │ id (PK)                │   maps to    │ id (PK)                │
-│ email              │1────────────────*│ user_id (FK)           │1────────────1│ type                   │
-│ role               │                  │ account_number         │              │ balance                │
-│ created_at         │                  │ status                 │              │ currency               │
-└───┬────────────────┘                  │ currency               │              └────────────────────────┘
-    │                                   └────────────────────────┘                           │
-    │                                                                                        │ 1  debited / credited
-    │   ┌────────────────────────┐                                                           │
-    ├──▶│ PIN_CREDENTIAL (0..1)  │                                                           ▼ *
-    │   └────────────────────────┘      ┌────────────────────────┐              ┌────────────────────────┐
-    │                                   │     JOURNAL_ENTRY      │              │      JOURNAL_LINE      │
-    │   ┌────────────────────────┐      ├────────────────────────┤              ├────────────────────────┤
-    └──▶│ OUTBOUND_PAYOUT (0..*) │      │ id (PK)                │  contains    │ id (PK)                │
-        └────────────────────────┘      │ idempotency_key        │1────────────*│ entry_id (FK)          │
-                                        │ reversal_of            │              │ ledger_account_id (FK) │
-                                        │ posted_at              │              │ debit                  │
-                                        └────────────────────────┘              │ credit                 │
-                                                                                └────────────────────────┘
+```mermaid
+flowchart LR
+    A["Sender's wallet"] -->|"1. hold"| B["TRANSFER_IN_FLIGHT"]
+    B -->|"2a. settle"| C["Receiver's wallet"]
+    B -->|"2b. refund"| A
 ```
 
-### 5.2 Conventions
+Settle and refund use the **same** idempotency key, `tx-<id>-final`. The ledger accepts that key once, so a transfer cannot be both settled and refunded. Payouts work the same way, with `PAYOUT_PAYABLE` as the waiting account.
 
-- UUID primary keys, with `created_at` and `updated_at` on every table
-- Each service owns its own MySQL schema; no service reads another's tables
-- NGN money is stored as decimals and sent over the wire as scaled strings (for example `"1250.00"`)
-- The journal is append-only, so corrections are compensating entries
-- Schema changes go through Flyway migrations only; Hibernate validates the schema and never changes it
+### 4.3 The same request twice
 
-### 5.3 Redis Usage
+Money requests carry an `Idempotency-Key` header. The first answer is saved in MySQL. A retry with the same key gets that answer, and a different request with the same key is refused.
 
-| Purpose              | Key pattern         | TTL         |
-| -------------------- | ------------------- | ----------- |
-| Rate limiting        | `rl:{ip}:{route}`   | 1 minute    |
-| Hashed OTP           | `otp:{userId}`      | short-lived |
-| Fraud velocity       | `velocity:{userId}` | short-lived |
-| Idempotency response | `idem:{key}`        | minutes     |
+### 4.4 No event is lost
 
-The durable idempotency records and ledger keys stay in MySQL, so flushing Redis can never let a duplicate payment through. Any security check that needs short-lived state fails closed if that state is missing.
+A service saves its change and its event in **one** database transaction (the *transactional outbox*). A small job then sends the event to Kafka and marks it sent only after Kafka confirms. An event can arrive twice, so readers must be safe to repeat. The readers that change money or payout state remember each event id, or check the current state first.
 
-## 6. Key Flows
+### 4.5 Trust, then check every hour
 
-### 6.1 Authentication
+A job runs every hour. It adds up the whole journal and compares it with the saved balances. Any difference raises an alert.
 
-```text
-     Client              API Gateway          auth-service              MySQL                 Redis
-        │                     │                     │                     │                     │
-        │ POST /api/v1/auth/login (email, password) │                     │                     │
-        │────────────────────▶│                     │                     │                     │
-        │                     │                     │                     │                     │
-        │                     │ forward (rate-limited)                    │                     │
-        │                     │────────────────────▶│                     │                     │
-        │                     │                     │                     │                     │
-        │                     │                     │ find user, verify password hash           │
-        │                     │                     │────────────────────▶│                     │
-        │                     │                     │                     │                     │
-        │                     │                     │ user record         │                     │
-        │                     │                     │◀╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌│                     │
-        │                     │                     │                     │                     │
-        │                     │                     │ store refresh-token state                 │
-        │                     │                     │──────────────────────────────────────────▶│
-        │                     │                     │                     │                     │
-        │ access token (short-lived) + rotating refresh token             │                     │
-        │◀╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌│                     │                     │
-        │                     │                     │                     │                     │
+## 5. Main flows
+
+### 5.1 Login
+
+```mermaid
+sequenceDiagram
+    actor U as Customer
+    participant G as API Gateway
+    participant A as auth-service
+    participant D as auth_db
+    U->>G: email and password
+    G->>G: rate limit for this IP address
+    G->>A: forward
+    A->>D: find user, compare BCrypt hash
+    A->>D: save the hash of a new refresh token
+    A-->>U: access token (15 minutes)
+    A-->>U: refresh token in an HttpOnly cookie
+    Note over U,A: Each refresh token works once. Refreshing gives a new one.
 ```
 
-### 6.2 Internal Transfer (hold, fraud check, settle)
+### 5.2 Transfer between two customers
 
-```text
-     Client        transaction-service   wallet-service      account-service          Kafka      fraud-detection-service
-        │                   │                   │                   │                   │                   │
-        │ POST /api/v1/transactions (idempotency key, PIN)          │                   │                   │
-        │──────────────────▶│                   │                   │                   │                   │
-        │                   │                   │                   │                   │                   │
-        │                   │ verify PIN        │                   │                   │                   │
-        │                   │──────────────────▶│                   │                   │                   │
-        │                   │                   │                   │                   │                   │
-        │                   │ PIN OK            │                   │                   │                   │
-        │                   │◀╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌│                   │                   │                   │
-        │                   │                   │                   │                   │                   │
-        │                   │ post hold (debit sender -> TRANSFER_IN_FLIGHT)            │                   │
-        │                   │──────────────────────────────────────▶│                   │                   │
-        │                   │                   │                   │                   │                   │
-        │                   │ publish transfer.initiated            │                   │                   │
-        │                   │──────────────────────────────────────────────────────────▶│                   │
-        │                   │                   │                   │                   │                   │
-        │ 202 Accepted      │                   │                   │                   │                   │
-        │◀╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌│                   │                   │                   │                   │
-        │                   │                   │                   │                   │                   │
-        │                   │                   │                   │                   │ transfer.initiated│
-        │                   │                   │                   │                   │──────────────────▶│
-        │                   │                   │                   │                   │                   │
-  ── alt: clean ──          │                   │                   │                   │                   │
-        │                   │                   │                   │                   │                   │
-        │                   │ low risk          │                   │                   │                   │
-        │                   │◀──────────────────────────────────────────────────────────────────────────────│
-        │                   │                   │                   │                   │                   │
-        │                   │ settle (TRANSFER_IN_FLIGHT -> receiver wallet)            │                   │
-        │                   │──────────────────────────────────────▶│                   │                   │
-        │                   │                   │                   │                   │                   │
-  ── else: suspicious ──    │                   │                   │                   │                   │
-        │                   │                   │                   │                   │                   │
-        │                   │ high risk, require OTP                │                   │                   │
-        │                   │◀──────────────────────────────────────────────────────────────────────────────│
-        │                   │                   │                   │                   │                   │
-        │ POST /{id}/verify (OTP)               │                   │                   │                   │
-        │──────────────────▶│                   │                   │                   │                   │
-        │                   │                   │                   │                   │                   │
-        │                   │ settle on success, or release hold on failure/expiry      │                   │
-        │                   │──────────────────────────────────────▶│                   │                   │
-        │                   │                   │                   │                   │                   │
+```mermaid
+sequenceDiagram
+    actor S as Sender
+    participant T as transaction-service
+    participant W as wallet-service
+    participant L as account-service (ledger)
+    participant K as Kafka
+    participant F as fraud-detection
+    S->>T: transfer, PIN, idempotency key
+    T->>W: is the PIN right?
+    W-->>T: yes
+    T->>T: save transfer + event together
+    T->>L: hold: sender → TRANSFER_IN_FLIGHT
+    T-->>S: accepted (PROCESSING)
+    T->>K: transaction.initiated
+    K->>F: check it
+    alt looks normal
+        F->>K: fraud.check.clean
+        K->>T: continue
+        T->>L: settle: TRANSFER_IN_FLIGHT → receiver
+        Note over T: COMPLETED
+    else looks risky
+        F->>K: transaction.verification.required
+        K->>T: ask for a code
+        T->>K: notification.otp (email, 5 minutes)
+        S->>T: enter the code
+        alt right code
+            T->>L: settle
+            Note over T: COMPLETED
+        else three wrong codes
+            T->>L: refund the sender
+            T->>K: fraud.detected
+            K->>L: block the account
+            Note over T: FLAGGED
+        else no code in time
+            T->>L: refund the sender
+            Note over T: EXPIRED
+        end
+    end
 ```
 
-### 6.3 Card Deposit (Stripe, signed webhook)
+**Fraud rules** (the first match decides): more than 5 transactions in 60 seconds, an amount above 5 times the usual amount, or an amount above 90% of the balance.
 
-```text
-     Client          wallet-service      payment-service         Stripe               Kafka          account-service
-        │                   │                   │                   │                   │                   │
-        │ POST deposit (idempotency key)        │                   │                   │                   │
-        │──────────────────▶│                   │                   │                   │                   │
-        │                   │                   │                   │                   │                   │
-        │                   │ create PaymentIntent                  │                   │                   │
-        │                   │──────────────────▶│                   │                   │                   │
-        │                   │                   │                   │                   │                   │
-        │ client secret     │                   │                   │                   │                   │
-        │◀╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌│                   │                   │                   │
-        │                   │                   │                   │                   │                   │
-        │ confirm card payment                  │                   │                   │                   │
-        │──────────────────────────────────────────────────────────▶│                   │                   │
-        │                   │                   │                   │                   │                   │
-        │                   │                   │ signed webhook    │                   │                   │
-        │                   │                   │◀──────────────────│                   │                   │
-        │                   │                   │                   │                   │                   │
-  ── payment-service: verify signature, dedupe event, write to outbox ──                │                   │
-        │                   │                   │                   │                   │                   │
-        │                   │ payment.succeeded │                   │                   │                   │
-        │                   │◀──────────────────────────────────────────────────────────│                   │
-        │                   │                   │                   │                   │                   │
-        │                   │ post deposit (provider clearing -> customer wallet)       │                   │
-        │                   │──────────────────────────────────────────────────────────────────────────────▶│
-        │                   │                   │                   │                   │                   │
+### 5.3 Card deposit
+
+```mermaid
+sequenceDiagram
+    actor C as Customer
+    participant W as wallet-service
+    participant P as payment-service
+    participant S as Stripe
+    participant K as Kafka
+    participant L as account-service (ledger)
+    C->>W: deposit, idempotency key
+    W->>P: create a payment
+    P->>S: PaymentIntent
+    W-->>C: client secret
+    C->>S: card details (never touch our servers)
+    S->>P: signed webhook
+    P->>P: check signature, save event once
+    P->>K: payment.intent.succeeded
+    K->>W: apply it once
+    W->>L: PROVIDER_CLEARING:STRIPE → customer
 ```
 
-## 7. Events and Reliability
+If the money received does not match the deposit, it goes to a suspense account or a review list. It is never lost and never guessed.
 
-### Event naming
+### 5.4 Bank payout (withdrawal or transfer to another bank)
 
-`<entity>.<past-tense-verb>`, for example `transfer.initiated`, `payment.succeeded`, `payout.settled`.
-
-### Event envelope
-
-```json
-{
-  "id": "evt_01HXYZ",
-  "type": "transfer.initiated",
-  "version": 1,
-  "occurredAt": "2026-11-06T21:00:00Z",
-  "correlationId": "cor_123",
-  "payload": { "transferId": "txf_456", "accountNumber": "0123456789" }
-}
+```mermaid
+flowchart TD
+    A["Request: PIN, name check, daily limit"] --> B["Hold the money and the fee"]
+    B --> C{"Fraud check clean<br/>and below the limit?"}
+    C -->|"no, or no answer"| D["Wait for staff approval"]
+    D -->|"rejected, cancelled or expired"| R["Refund the customer"]
+    D -->|"approved by someone else"| E["Send to the provider"]
+    C -->|yes| E
+    E --> G{"Ask the provider:<br/>was it paid?"}
+    G -->|yes| H["Settle: COMPLETED"]
+    G -->|no| R
+    G -->|"not sure"| I["Keep the hold and ask again,<br/>or send to manual review"]
+    I --> G
 ```
 
-### Delivery guarantees
+A webhook from a provider is only a **hint**. The system asks the provider for the real status, and checks the reference, amount and currency before money moves.
 
-Every service that emits events writes an outbox row in the same transaction as the business change, and a relay publishes that row to Kafka after the commit. Delivery is at-least-once, so consumers dedupe on `id` and keep their transitions idempotent. Payloads carry a `version`, and a breaking change bumps it. The `correlationId` travels through HTTP and Kafka, which is what lets a single request be traced from the API call through the ledger posting, the provider webhook, and the notification.
+**Two providers, no double payment.** With `PAYOUT_PROVIDER=flutterwave`, Flutterwave is tried first. Monnify is used only after Flutterwave confirms that it did **not** create the transfer. If the answer is unclear, the payout waits. `PAYOUT_PROVIDER=monnify` uses Monnify alone, and `simulator` (the default) needs no keys.
 
-### Recovery
+**All payout states**
 
-Recovery is built in rather than done by hand:
-
-- Transfer recovery finishes or releases a stale hold from the durable decision
-- Deposit expiry cancels the provider intent before it expires the wallet state
-- Payout recovery checks provider status before it retries an external send
-- Reconciliation spots any drift between a cached balance and the journal
-
-## 8. Security
-
-| Concern          | Approach                                                                   |
-| ---------------- | -------------------------------------------------------------------------- |
-| Authentication   | Short-lived JWT access tokens with single-use, rotating refresh tokens     |
-| Authorization    | JWT and role checks at gateway/service boundaries; ownership re-checked in the responsible service |
-| Internal APIs    | Short-lived service tokens, signed with a key pair per calling service, with audience and allow-list |
-| Transport        | TLS at the public edge; service and infra ports stay private in prod       |
-| Secrets          | Environment variables from a secrets manager, never in git                 |
-| Input            | Validation at the edge, parameterized queries only                         |
-| PIN / OTP        | Argon2id-hashed PIN with progressive lockout; OTPs hashed and never logged |
-| Abuse protection | Rate limiting per IP and per user                                          |
-| Auditing         | Append-only audit records for sensitive actions and money changes          |
-| KYC evidence     | Documents and face videos are reviewed by authorized administrators and treated as restricted identity data |
-
-Only `transaction-service` and `wallet-service` can call their explicitly scoped internal ledger operations, and no service trusts an unverified `X-User-*` header for identity. Auth-service validates JWTs locally on authenticated profile and user-administration routes. Manual document review is not a substitute for a jurisdiction-specific KYC/AML compliance program.
-
-### Staff RBAC
-
-Staff access uses seven roles: `ROLE_SUPER_ADMIN`, `ROLE_COMPLIANCE_OFFICER`, `ROLE_TREASURY_APPROVER`, `ROLE_FINANCE_RECON_ADMIN`, `ROLE_RISK_ANALYST`, `ROLE_CUSTOMER_SUPPORT`, and `ROLE_AUDITOR`. Auth-service adds the staff role and its resolved permission strings to signed JWT claims. The shared catalog and JWT converter live in `banking-common`; the gateway and downstream services check permissions on supported admin routes. The React console also filters navigation and write controls from the authenticated user permissions.
-
-Auditor requests are restricted to `GET`, `HEAD`, and `OPTIONS` at the gateway and in the account, auth, payment, transaction, and wallet services. Withdrawal approval prevents a requester from approving their own operation. Staff access changes are written to auth-service's append-only audit log and revoke refresh tokens. Access JWTs already issued remain usable until their short expiry.
-
-The current role storage is an enum on `users` with a shared code permission map. The normalized role and permission tables in the RBAC proposal are not implemented. `risk.alerts.resolve`, `reconciliation.resolve`, global limits management, and provider webhook inspection do not yet have operational API workflows. See [Banking Security Architecture](docs/engineering/BANKING_SECURITY_ARCHITECTURE.md) for the detailed permission matrix and implementation limits.
-
-## 9. Infrastructure and Deployment
-
-```text
-┌───────────┐  push    ┌──────────┐          ┌──────────────────┐  images    ┌──────────────────────┐
-│ Developer │─────────▶│  GitHub  │─────────▶│ CI: build, test  │───────────▶│  Container Registry  │
-└───────────┘          └──────────┘          └──────────────────┘            └──────────────────────┘
-                                                                                         │
-                                                                                         │
-                                                                               ┌─────────┴────────────┐
-                                                                               ▼                      ▼
-                                                                        ┌────────────┐        ┌──────────────┐
-                                                                        │  Staging   │        │  Production  │
-                                                                        └────────────┘        └──────────────┘
+```mermaid
+stateDiagram-v2
+    direction LR
+    [*] --> REQUESTED
+    REQUESTED --> APPROVED
+    REQUESTED --> PENDING_APPROVAL
+    REQUESTED --> FAILED
+    PENDING_APPROVAL --> APPROVED
+    PENDING_APPROVAL --> REJECTED
+    PENDING_APPROVAL --> CANCELLED
+    PENDING_APPROVAL --> EXPIRED
+    state "With the provider" as P {
+        PENDING_PROVIDER
+        PROCESSING
+        AMBIGUOUS
+        REQUIRES_MANUAL_REVIEW
+    }
+    APPROVED --> P
+    P --> COMPLETED
+    P --> FAILED
+    P --> REVERSED
+    COMPLETED --> REVERSED
 ```
 
-- **Runtime:** Docker containers run with Docker Compose (`compose.yaml` locally, `compose.prod.yaml` in production)
-- **Environments:** `development` (local Compose), `staging`, `production`
-- **Migrations:** Flyway runs additively on startup, Hibernate only validates
-- **Production hardening:** only the gateway is public, Swagger is off, actuator is limited, resource limits are set, logs rotate, containers restart on failure
-- **Web client:** build with `npm run build` in `frontend/`; set `VITE_API_URL` to the gateway origin and optionally `VITE_STRIPE_PUBLISHABLE_KEY`. Vite variables are public and must never contain secret credentials.
-- **Local configuration:** copy `bankend/.env.example` to `bankend/.env`. It contains development placeholders for Compose-required bank identifiers, payout limits, and PIN protection secrets. Replace all placeholder secrets before use.
-- **Rollback:** follow the release rollback procedure and reconcile ledger state before restoring customer traffic
+One class holds the list of allowed moves (`OutboundPayoutStateMachine`). Any other move is refused.
 
-## 10. Observability
+## 6. Events
 
-- **Request tracking:** gateway request IDs and service logs support request correlation; verify production redaction and retention settings.
-- **Health checks:** services expose actuator health endpoints for Compose health checks; production configuration limits actuator exposure.
-- **Metrics and tracing:** central metrics, distributed tracing, alerting, and Kafka/outbox dashboards require deployment configuration and are not supplied by the local Compose stack.
-- **Reconciliation:** account-service provides ledger reconciliation operations; configure monitoring and alerting around reconciliation results in the target environment.
+| Topic | From | To | Why |
+|---|---|---|---|
+| `transaction.initiated` | transaction | fraud | Check a transfer |
+| `fraud.check.clean`, `transaction.verification.required` | fraud | transaction | The result of the check |
+| `fraud.detected` | transaction | account, notification | Block the account and tell the customer |
+| `notification.otp` | transaction | notification | Email a security code |
+| `transaction.completed`, `transaction.refunded` | transaction | notification | Tell the customer |
+| `payment.intent.succeeded`, `payment.intent.failed` | payment | wallet | The result of a card payment |
+| `payout.requested` | wallet | payment | Send money to a bank (Flutterwave mode) |
+| `payment.payout.*` | payment | wallet | Check a payout's status now |
+| `wallet.deposit.*`, `wallet.payout.*`, `wallet.pin.changed` | wallet | notification | Tell the customer |
+| `auth.*` | auth | notification | Verification, reset and password emails |
 
-## 11. Architecture Decision Records
+The message format and delivery rules are in [events.md](bankend/docs/events.md).
 
-Short notes on the decisions that shaped the design. The full set is in [`bankend/docs/adr/`](bankend/docs/adr/).
+## 7. Security
 
-### ADR-001: Single-writer double-entry ledger
+| Area | What is done |
+|---|---|
+| Passwords | BCrypt, cost 12 |
+| Transfer PIN | Argon2id with a secret pepper, and longer locks after repeated wrong PINs |
+| Login tokens | The access token lasts 15 minutes. The refresh token works once, is in an HttpOnly cookie, and only its hash is saved. Using an old one again closes every session |
+| Security codes | Only a keyed hash is saved. 5 minutes, 3 tries |
+| Between services | Each calling service signs short-lived tokens with **its own private key**. The receiver has the public key and a list of who may call each endpoint |
+| Ledger | Only transaction-service and wallet-service may post |
+| Database | One user for each service, with access to one database |
+| Webhooks | The signature is checked before anything is saved |
+| Secrets | Each service refuses to start with a missing, weak, repeated or placeholder secret |
+| Audit | Triggers stop anyone from changing or deleting audit rows |
+| Production | Only the gateway is public, and Swagger is off |
 
-- **Status:** Accepted
-- **Context:** Several services move money, but balances have to stay provably correct and auditable.
-- **Decision:** `account-service` is the only writer of the journal and balances. Every other service asks for a posting through an internal API.
-- **Consequences:** The balance, locking, and idempotency rules live in one place. The cost is an internal call on every money movement.
+## 8. Staff roles and two-person approval
 
-### ADR-002: Transactional outbox over Kafka
+Permissions are checked at the gateway **and** again in each service. The web app hides pages that a role cannot use, but hiding a page is not the protection.
 
-- **Status:** Accepted
-- **Context:** Cross-service effects have to survive a crash without a distributed transaction.
-- **Decision:** Write the event to an outbox in the same transaction as the business change, relay it to Kafka, and dedupe by event ID on the consumer.
-- **Consequences:** Business effects happen exactly once even though transport is at-least-once. This needs idempotent consumers and a relay process.
+| Role | Main job |
+|---|---|
+| Super admin | Everything, including staff access |
+| Compliance officer | KYC review, blocking and unblocking accounts |
+| Risk analyst | Review risk alerts, blocking and unblocking accounts |
+| Treasury approver | Approve or reject bank payouts |
+| Finance and reconciliation | Ledger and reconciliation reports |
+| Customer support | Look at customers, accounts and transactions |
+| Auditor | Look at everything except staff management, and change nothing |
 
-### ADR-003: Ordered locking and durable idempotency keys
+These actions need **two different people**:
 
-- **Status:** Accepted
-- **Context:** Concurrent postings and client or provider retries can race or double up a payment.
-- **Decision:** Lock ledger accounts in ascending ID order, and gate every posting on a durable MySQL idempotency key. See [`bankend/docs/adr/0001-locking.md`](bankend/docs/adr/0001-locking.md).
-- **Consequences:** The lock order rules out deadlocks, and the key rules out duplicate movements even if Redis is flushed.
+| Action | Who approves |
+|---|---|
+| Credit or debit an account by hand | A second super admin |
+| Give or change staff access | A second super admin |
+| Unblock an account | A second person allowed to freeze accounts |
+| A payout that is large or looks risky | Treasury approver or super admin, never the customer who asked |
 
-## 12. Known Limitations and Roadmap
+Dangerous power is hard to **give** but easy to **take away**: blocking an account or removing staff access works at once.
 
-**Limitations**
+## 9. When something fails
 
-- The client is a web application; no native mobile client is included.
-- KYC is reviewed manually; automated biometrics, liveness scoring, and third-party identity screening are not implemented.
-- Local Compose runs a single Kafka broker with plaintext listeners and replication factor one; it is not production high availability.
-- Single-region deployment
-- NGN only, with no currency conversion in a transfer
-- Live inter-bank payouts depend on a third-party provider being up
-- Production backup restoration, disaster-recovery objectives, load targets, and external edge/WAF controls must be configured and validated for the deployment environment
+| Problem | What happens |
+|---|---|
+| A service stops after saving a transfer but before the hold | A job posts the hold again with the same key |
+| The fraud check never answers a transfer | The question is asked again, with longer waits |
+| The fraud check never answers a payout | A person must approve it |
+| The customer never enters the code | The transfer expires and the money goes back |
+| Kafka is down | Events wait in the outbox |
+| A provider times out while sending money | The payout keeps its hold, and the provider is asked for the status |
+| A refund fails halfway | The payout is marked `release_pending`, and a job finishes it |
+| The bank returns money after success | A reversal entry gives back the amount and the fee |
 
-**Roadmap**
+## 10. Deployment
 
-- [ ] Add read replicas for statement and reporting queries
-- [ ] Add distributed tracing (OpenTelemetry) across the services
-- [ ] Expand automated load testing of the money path in CI
-- [ ] Define and implement production KYC evidence encryption, retention, and deletion controls
+```mermaid
+flowchart LR
+    dev["Push or pull request"] --> t["CI: tests for 8 services"]
+    t --> e["CI: start everything,<br/>run the smoke test"]
+    rel["Publish a GitHub release"] --> st["Staging"] --> pr["Production"]
+```
+
+- **Local:** `compose.yaml` runs all services with MySQL, Redis and Kafka.
+- **Production:** `compose.prod.yaml` expects managed MySQL, Redis and Kafka with TLS. The deploy jobs skip themselves until a server is configured.
+- **Database changes:** Flyway runs them at start. Hibernate only checks the schema.
+- **Rollback:** the rollback workflow keeps the gateway closed until the ledger is reconciled.
+
+Details are in [deploy.md](bankend/docs/deploy.md).
+
+## 11. Design decisions
+
+### One service writes the ledger
+
+- **Why:** many services move money, but the rules for locking, balance and repeats must be in one place.
+- **Cost:** every movement needs a network call, and no money moves while account-service is down.
+
+### Outbox instead of a distributed transaction
+
+- **Why:** a database and Kafka cannot be saved together in one step. Saving the event next to the change removes the gap.
+- **Cost:** events arrive about a second later and may arrive twice, so readers must be safe to repeat.
+
+### A database for each service
+
+- **Why:** a service can change its own tables without breaking others, and a stolen password opens only one database.
+- **Cost:** there are no joins or foreign keys across services. Links are ids that the code checks.
+
+### When not sure, wait
+
+- **Why:** with money, a late payment is better than a double payment. An unclear provider answer never causes a second send.
+- **Cost:** some payouts wait longer, and a few need a person.
+
+## 12. Known limits
+
+- This is a portfolio project. It has no banking licence and has never handled real money.
+- The local setup has one Kafka broker and one MySQL server, so it is not highly available.
+- KYC documents are reviewed by a person. There is no automatic face match or sanctions check.
+- There is no central tracing or metrics dashboard yet. Each request has an id that follows it through the logs.
+- The backend has automated tests. The web app does not have any yet.
