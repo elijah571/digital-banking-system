@@ -72,6 +72,7 @@ class AdminRoutesTest {
     @DynamicPropertySource
     static void accountService(DynamicPropertyRegistry registry) {
         registry.add("ACCOUNT_SERVICE_URL", () -> "http://localhost:" + UPSTREAM.getAddress().getPort());
+        registry.add("TRANSACTION_SERVICE_URL", () -> "http://localhost:" + UPSTREAM.getAddress().getPort());
         registry.add("AUTH_SERVICE_URL", () -> "http://localhost:" + UPSTREAM.getAddress().getPort());
         registry.add("WALLET_SERVICE_URL", () -> "http://localhost:" + UPSTREAM.getAddress().getPort());
         registry.add("PAYMENT_SERVICE_URL", () -> "http://localhost:" + UPSTREAM.getAddress().getPort());
@@ -138,6 +139,17 @@ class AdminRoutesTest {
     void staffAccessApprovalIsForSuperAdminsOnly() {
         approvalIsForSuperAdminsOnly("/api/v1/users/access-requests/7/approve");
         approvalIsForSuperAdminsOnly("/api/v1/users/access-requests/7/reject");
+    }
+
+    @Test
+    void unblockingAndRiskReviewsAreForStaffOnly() {
+        approvalIsForSuperAdminsOnly("/api/v1/accounts/unblock-requests/7/approve");
+        approvalIsForSuperAdminsOnly("/api/v1/accounts/unblock-requests/7/reject");
+        approvalIsForSuperAdminsOnly("/api/v1/transactions/tx-7/risk-review");
+        for (String list : List.of("/api/v1/accounts/unblock-requests", "/api/v1/transactions/risk-alerts")) {
+            assertEquals(403, call(HttpMethod.GET, list, token("user-1", "USER")).status());
+        }
+        assertTrue(RECEIVED.isEmpty());
     }
 
     private void approvalIsForSuperAdminsOnly(String approve) {

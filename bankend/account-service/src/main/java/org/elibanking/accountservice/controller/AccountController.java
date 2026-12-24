@@ -119,9 +119,10 @@ public class AccountController {
     @ApiResponse(responseCode = "404", description = "Account not found",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     public ResponseEntity<String> blockAccount(
-            @Parameter(description = "10-digit account number", example = "3693612260") @PathVariable String accountNumber
+            @Parameter(description = "10-digit account number", example = "3693612260") @PathVariable String accountNumber,
+            Caller caller
     ) {
-        accountService.blockAccount(accountNumber);
+        accountService.blockAccount(accountNumber, caller.userId());
         return ResponseEntity.ok("Account blocked successfully");
     }
 }

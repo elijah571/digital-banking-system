@@ -89,6 +89,12 @@ for spec in \
   "GET|/api/v1/accounts/$account_number/balance|" \
   "GET|/api/v1/accounts/$account_number/statement|" \
   'PUT|/api/v1/accounts/SWEEP-NOT-FOUND/block|{}' \
+  'POST|/api/v1/accounts/unblock-requests|' \
+  'GET|/api/v1/accounts/unblock-requests|' \
+  'POST|/api/v1/accounts/unblock-requests/SWEEP-NOT-FOUND/approve|' \
+  'POST|/api/v1/accounts/unblock-requests/SWEEP-NOT-FOUND/reject|' \
+  'GET|/api/v1/transactions/risk-alerts|' \
+  'POST|/api/v1/transactions/SWEEP-NOT-FOUND/risk-review|' \
   'GET|/api/v1/accounts/verification|' \
   'POST|/api/v1/accounts/verification/identity|{}' \
   'POST|/api/v1/accounts/verification/upgrade|{}' \

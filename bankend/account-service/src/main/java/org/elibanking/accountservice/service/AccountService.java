@@ -35,6 +35,7 @@ import java.util.List;
 public class AccountService {
 
     private final AccountRepository accountRepository;
+    private final AccountBlocks blocks;
     private final LedgerPostingService ledger;
     private static final SecureRandom secureRandom = new SecureRandom();
 
@@ -169,17 +170,15 @@ public class AccountService {
         return account;
     }
 
-    /**
-     * Block account called by Fraud detection service via Kafka
-     */
-    @Transactional
+    /** The fraud check blocks the account, through Kafka. */
     public void blockAccount(String accountNumber) {
-        log.info("Blocking account: {}", Mask.account(accountNumber));
-        Account account = accountRepository.findByAccountNumber(accountNumber)
-                .orElseThrow(() -> new AccountNotFoundException("Account not found: " + accountNumber));
-        account.setAccountStatus(AccountStatus.BLOCKED);
-        accountRepository.save(account);
-        log.info("Account blocked successfully: {}", Mask.account(accountNumber));
+        blockAccount(accountNumber, AccountBlocks.FRAUD_CHECK);
+    }
+
+    /** {@code actor} is who blocks it, for the audit log. */
+    public void blockAccount(String accountNumber, String actor) {
+        blocks.block(accountNumber, actor);
+        log.info("Account blocked: {}", Mask.account(accountNumber));
     }
 
     private String generateAccountNumber() {

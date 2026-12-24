@@ -6,7 +6,7 @@ import { Field } from '../common/Field';
 /** Shows the full request again before a decision, so nobody approves with one wrong click. */
 export function ApprovalDecisionModal({ decision, facts = [], onClose, onConfirm, isLoading = false, error = '' }) {
   const [reason, setReason] = useState('');
-  const { type, title, effect, needsReason, own, confirmLabel } = decision;
+  const { type, title, effect, needsReason, own, confirmLabel, reasonPlaceholder } = decision;
   const approving = type === 'approve';
 
   const handleSubmit = (event) => {
@@ -34,7 +34,7 @@ export function ApprovalDecisionModal({ decision, facts = [], onClose, onConfirm
             label="Reason"
             as="textarea"
             maxLength={200}
-            placeholder={own ? 'Why are you taking this back?' : 'Why are you rejecting this?'}
+            placeholder={reasonPlaceholder || (own ? 'Why are you taking this back?' : 'Why are you rejecting this?')}
             value={reason}
             onChange={(event) => setReason(event.target.value)}
             disabled={isLoading}

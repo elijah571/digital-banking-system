@@ -6,7 +6,8 @@ import { ListPanel } from '../../components/common/ListPanel';
 import { ListFilters } from '../../components/common/ListFilters';
 import { Modal } from '../../components/modals/Modal';
 import { StatusBadge } from '../../components/feedback/StatusBadge';
-import { useAllAccountsQuery, useBlockAccountMutation } from '../../store/api';
+import { UnblockRequestModal } from '../../components/modals/UnblockRequestModal';
+import { useAllAccountsQuery, useBlockAccountMutation, useUnblockRequestsQuery } from '../../store/api';
 import { money } from '../../data';
 import { hasPermission } from '../../utils/permissions';
 import { localTime } from '../../utils/time';
@@ -18,10 +19,12 @@ export function AccountsAdminPage({ currentUser, showToast }) {
   const [text, setText] = useState('');
   const [status, setStatus] = useState('');
   const [blocking, setBlocking] = useState(null);
+  const [unblocking, setUnblocking] = useState(null);
   const [error, setError] = useState('');
   const query = useAllAccountsQuery(undefined, { skip: !hasPermission(currentUser, 'accounts.read'), refetchOnMountOrArgChange: true });
   const [block, blockState] = useBlockAccountMutation();
   const mayBlock = hasPermission(currentUser, 'accounts.freeze');
+  const { data: waiting = [] } = useUnblockRequestsQuery('PENDING', { skip: !mayBlock, refetchOnMountOrArgChange: true });
 
   const wanted = text.trim().toLowerCase();
   const rows = (query.data || []).filter((row) => (!status || row.status === status)
@@ -67,6 +70,9 @@ export function AccountsAdminPage({ currentUser, showToast }) {
                         <button type="button" className="min-h-8 font-semibold text-rose-700 hover:text-rose-800"
                           onClick={() => { setError(''); setBlocking(row); }}>Block</button>
                       )}
+                      {row.status === 'BLOCKED' && (waiting.some((item) => item.accountNumber === row.accountNumber)
+                        ? <span className="text-amber-700">Waiting for approval</span>
+                        : <button type="button" className="min-h-8 font-semibold text-gold-800 hover:text-gold-900" onClick={() => setUnblocking(row)}>Ask to unblock</button>)}
                     </td>
                   )}
                 </tr>
@@ -76,10 +82,12 @@ export function AccountsAdminPage({ currentUser, showToast }) {
         </div>
       </ListPanel>
 
+      {unblocking && <UnblockRequestModal account={unblocking} onClose={() => setUnblocking(null)} showToast={showToast} />}
+
       {blocking && (
         <Modal title="Block this account?" subtitle={`${blocking.accountHolderName} · ${blocking.accountNumber}`}
           onClose={blockState.isLoading ? undefined : () => setBlocking(null)} showClose={!blockState.isLoading}>
-          <p className="text-xs leading-5 text-slate-600">The customer cannot move money until the account is active again. This app has no unblock button yet.</p>
+          <p className="text-xs leading-5 text-slate-600">The customer cannot move money until two members of staff unblock the account.</p>
           {error && <p role="alert" className="mt-3 rounded-xl bg-rose-50 p-3 text-xs text-rose-700">{error}</p>}
           <div className="mt-5 flex gap-2">
             <Button variant="secondary" className="flex-1" disabled={blockState.isLoading} onClick={() => setBlocking(null)}>Cancel</Button>
