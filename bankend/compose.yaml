@@ -152,7 +152,7 @@ services:
     ports:
       - "8081:8081"
     restart: on-failure
-    # Heap is 75% of this limit (MaxRAMPercentage in the Dockerfile). Same values as compose.prod.yaml.
+    # Heap is 55% of this limit; Java needs the rest outside of the heap (MaxRAMPercentage in the Dockerfile). Same values as compose.prod.yaml.
     mem_limit: 768m
     networks:
       - banking-network
@@ -198,7 +198,7 @@ services:
     ports:
       - "8087:8087"
     restart: on-failure
-    # Heap is 75% of this limit (MaxRAMPercentage in the Dockerfile).
+    # Heap is 55% of this limit; Java needs the rest outside of the heap (MaxRAMPercentage in the Dockerfile).
     mem_limit: 768m
     networks:
       - banking-network
@@ -230,7 +230,7 @@ services:
     ports:
       - "8082:8082"
     restart: on-failure
-    # Heap is 75% of this limit (MaxRAMPercentage in the Dockerfile). Same values as compose.prod.yaml.
+    # Heap is 55% of this limit; Java needs the rest outside of the heap (MaxRAMPercentage in the Dockerfile). Same values as compose.prod.yaml.
     mem_limit: 768m
     networks:
       - banking-network
@@ -255,7 +255,7 @@ services:
     ports:
       - "8084:8084"
     restart: on-failure
-    # Heap is 75% of this limit (MaxRAMPercentage in the Dockerfile). Same values as compose.prod.yaml.
+    # Heap is 55% of this limit; Java needs the rest outside of the heap (MaxRAMPercentage in the Dockerfile). Same values as compose.prod.yaml.
     mem_limit: 512m
     networks:
       - banking-network
@@ -299,7 +299,7 @@ services:
     ports:
       - "8085:8085"
     restart: on-failure
-    # Heap is 75% of this limit (MaxRAMPercentage in the Dockerfile). Same values as compose.prod.yaml.
+    # Heap is 55% of this limit; Java needs the rest outside of the heap (MaxRAMPercentage in the Dockerfile). Same values as compose.prod.yaml.
     mem_limit: 512m
     networks:
       - banking-network
@@ -334,7 +334,7 @@ services:
     ports:
       - "8083:8083"
     restart: on-failure
-    # Heap is 75% of this limit (MaxRAMPercentage in the Dockerfile). Same values as compose.prod.yaml.
+    # Heap is 55% of this limit; Java needs the rest outside of the heap (MaxRAMPercentage in the Dockerfile). Same values as compose.prod.yaml.
     mem_limit: 512m
     networks:
       - banking-network
@@ -361,6 +361,8 @@ services:
       # Dev only: also log verification links / reset tokens so the smoke test can read them
       MAIL_LOG_CONTENT: ${MAIL_LOG_CONTENT:-true}
       MAIL_LOG_ONLY: ${MAIL_LOG_ONLY:-false}
+      # Local tests only: emails of these made-up addresses are kept at http://localhost:8086/demo/inbox and never sent. Production refuses it.
+      DEMO_INBOX_ADDRESSES: ${DEMO_INBOX_ADDRESSES:-}
     depends_on:
       db-users:
         condition: service_completed_successfully
@@ -373,7 +375,7 @@ services:
     ports:
       - "8086:8086"
     restart: on-failure
-    # Heap is 75% of this limit (MaxRAMPercentage in the Dockerfile). Same values as compose.prod.yaml.
+    # Heap is 55% of this limit; Java needs the rest outside of the heap (MaxRAMPercentage in the Dockerfile). Same values as compose.prod.yaml.
     mem_limit: 384m
     networks:
       - banking-network
@@ -406,7 +408,7 @@ services:
     ports:
       - "${GATEWAY_PORT:-8080}:8080"   # set GATEWAY_PORT in .env if 8080 is taken on the host
     restart: on-failure
-    # Heap is 75% of this limit (MaxRAMPercentage in the Dockerfile). Same values as compose.prod.yaml.
+    # Heap is 55% of this limit; Java needs the rest outside of the heap (MaxRAMPercentage in the Dockerfile). Same values as compose.prod.yaml.
     mem_limit: 512m
     networks:
       - banking-network

@@ -205,6 +205,8 @@ cd bankend
 ./scripts/smoke-test.sh        # more than 200 checks against the running app
 ```
 
+To try every endpoint by hand, use the [Postman collection](bankend/postman/README.md).
+
 GitHub Actions runs both on every push and pull request.
 
 ## Project layout

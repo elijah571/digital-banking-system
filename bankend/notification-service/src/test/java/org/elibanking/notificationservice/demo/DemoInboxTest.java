@@ -36,6 +36,17 @@ class DemoInboxTest {
     }
 
     @Test
+    void aWholeMadeUpDomainCanBeListed() {
+        app.withPropertyValues("notification.demo-inbox.addresses=@postman.example").run(context -> {
+            DemoInbox inbox = context.getBean(DemoInbox.class);
+            assertTrue(inbox.keep("ada.1@postman.example", "Hello", "text"), "kept, so it is not sent");
+            assertFalse(inbox.keep("ada@notpostman.example", "Hello", "text"));
+            assertFalse(inbox.keep("ada@mail.postman.example", "Hello", "text"));
+            assertEquals(1, inbox.inbox("ada.1@postman.example").size());
+        });
+    }
+
+    @Test
     void productionRefusesToStartWithIt() {
         app.withPropertyValues("notification.demo-inbox.addresses=ada@demo.example", "spring.profiles.active=prod")
                 .run(context -> assertNotNull(context.getStartupFailure()));
