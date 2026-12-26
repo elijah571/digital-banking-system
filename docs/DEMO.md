@@ -1,6 +1,20 @@
 # The public demo
 
-A complete copy of ELI-PAY with made-up people and **no real money**. Visitors sign in with one click.
+A complete copy of ELI-PAY with made-up people and **no real money**. It is live at **https://elipay-demo.duckdns.org**.
+
+## Logins
+
+The password for every login is **`Demo-Bank-2026`**. The customer's transfer PIN is `1234`.
+
+| Sign in as | Email | What to try |
+|---|---|---|
+| Customer | `ada@demo.elipay.example` | Send money, pay a bank, freeze the account |
+| Risk analyst | `risk@demo.elipay.example` | Review a stopped transfer |
+| Compliance officer | `compliance@demo.elipay.example` | Approve an unblock request |
+| Treasury officer | `treasury@demo.elipay.example` | Approve a large payout |
+| Finance officer | `finance@demo.elipay.example` | Check that the ledger balances |
+| Support agent | `support@demo.elipay.example` | Look up a customer |
+| Auditor | `auditor@demo.elipay.example` | See everything, change nothing |
 
 ## What to try (3 minutes)
 

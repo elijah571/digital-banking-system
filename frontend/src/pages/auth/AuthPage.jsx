@@ -3,8 +3,6 @@ import PropTypes from 'prop-types';
 import { useDispatch } from 'react-redux';
 import { ArrowRight, Check, ShieldCheck, Sparkles } from 'lucide-react';
 import { setAccessToken } from '../../store/slices/authSlice';
-import { DemoLogins } from '../../components/demo/DemoLogins';
-import { DEMO } from '../../utils/demo';
 import { BrandMark } from '../../components/layout/BrandMark';
 import { Button } from '../../components/buttons/Button';
 import { Field } from '../../components/common/Field';
@@ -226,22 +224,6 @@ export function AuthPage({ view, setView, onSignIn, showToast }) {
                   ? 'Choose a strong password with at least 8 characters.'
                   : 'Your money is right where you left it.'}
               </p>
-
-              {DEMO && view === 'login' && (
-                <DemoLogins
-                  disabled={isLoading}
-                  onPick={async (credentials) => {
-                    setError('');
-                    try {
-                      const session = await login(credentials).unwrap();
-                      dispatch(setAccessToken(session.accessToken));
-                      onSignIn?.(session.user);
-                    } catch (failure) {
-                      setError(failure?.data?.detail || 'The demo is starting. Please try again in a minute.');
-                    }
-                  }}
-                />
-              )}
 
               <form onSubmit={submit} className="mt-7 space-y-4">
                 {isRegister && (
