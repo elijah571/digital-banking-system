@@ -6,7 +6,6 @@ COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY . .
 ARG VITE_DEMO=true
-ARG VITE_DEMO_PASSWORD
 ARG VITE_STRIPE_PUBLISHABLE_KEY
 RUN npm run build
 

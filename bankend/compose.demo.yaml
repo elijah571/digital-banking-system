@@ -84,7 +84,6 @@ services:
       context: ../frontend
       args:
         VITE_DEMO: "true"
-        VITE_DEMO_PASSWORD: ${DEMO_PASSWORD:?run scripts/demo.sh}
         VITE_STRIPE_PUBLISHABLE_KEY: ${STRIPE_PUBLISHABLE_KEY:-}
     environment:
       DEMO_SITE: ${DEMO_SITE:-:80}

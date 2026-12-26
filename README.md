@@ -13,11 +13,31 @@ The hard part of a bank is not the screens. It is making sure that **money is ne
 
 > **Portfolio project.** It is not a licensed bank and it does not handle real money. Card and bank payments use test mode or a simulator.
 
-**[Architecture](ARCHITECTURE.md)** · **[Database diagram (ERD)](docs/ERD.md)** · **[Run it](#run-it-on-your-computer)** · **[Tests](#tests)**
+**[Live demo](#live-demo)** · **[Architecture](ARCHITECTURE.md)** · **[Database diagram (ERD)](docs/ERD.md)** · **[Run it](#run-it-on-your-computer)** · **[Tests](#tests)**
 
 ![Operations overview for a super admin](docs/images/operations-overview.png)
 
-## Try it
+## Live demo
+
+### **[elipay-demo.duckdns.org](https://elipay-demo.duckdns.org)**
+
+Pick any login below. The password is the same for all of them: **`Demo-Bank-2026`**
+
+| Sign in as | Email | What to try |
+|---|---|---|
+| Customer | `ada@demo.elipay.example` | Send money, pay a bank, freeze the account |
+| Risk analyst | `risk@demo.elipay.example` | Review a stopped transfer |
+| Compliance officer | `compliance@demo.elipay.example` | Approve an unblock request |
+| Treasury officer | `treasury@demo.elipay.example` | Approve a large payout |
+| Finance officer | `finance@demo.elipay.example` | Check that the ledger balances |
+| Support agent | `support@demo.elipay.example` | Look up a customer |
+| Auditor | `auditor@demo.elipay.example` | See everything, change nothing |
+
+The customer's transfer PIN is `1234`. The [demo guide](docs/DEMO.md) has a 3-minute tour.
+
+Everybody shares these logins, so passwords cannot be changed. The people and the money are made up. The super admin login is private.
+
+### Run the demo yourself
 
 [![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/elijah571/digital-banking-system)
 
@@ -27,7 +47,7 @@ Or on your computer, with only Docker:
 cd bankend && ./scripts/demo.sh up     # then open http://localhost:8088
 ```
 
-Sign in with one click as a customer, a risk analyst, a compliance officer or an auditor. No sign-up is needed. The [demo guide](docs/DEMO.md) has a 3-minute tour.
+The logins are the same.
 
 ## What makes it interesting
 
