@@ -44,14 +44,17 @@ public class EmailSender {
                 : "NOT configured — delivery disabled");
     }
 
-    /** Only the public demo has one. */
+    /** Only the public demo and the Postman tests have one. */
     @Autowired(required = false)
     void setDemoInbox(DemoInbox demoInbox) {
         this.demoInbox = demoInbox;
     }
 
     public void send(String to, String subject, String html, String plainText) {
-        if (demoInbox != null) demoInbox.keep(to, subject, plainText);
+        if (demoInbox != null && demoInbox.keep(to, subject, plainText)) {
+            log.info("Email kept in the demo inbox to={} subject={}", maskEmail(to), subject);
+            return;
+        }
         if (logOnly) {
             log.info("Email logged to={} subject={}", maskEmail(to), subject);
             if (logContent) log.info("Email content to={} subject={} body={}", maskEmail(to), subject, plainText);

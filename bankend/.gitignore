@@ -51,3 +51,6 @@ CLAUDE.md
 docs/wallet-plan.md
 docs/plan-history.md
 demo.env
+
+# Holds local admin passwords (scripts/postman.sh)
+postman/local.postman_environment.json

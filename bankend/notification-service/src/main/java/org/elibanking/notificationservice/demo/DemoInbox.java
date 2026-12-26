@@ -20,8 +20,9 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
 /**
- * An inbox for the made-up customers of the public demo, because nobody can open their email. It exists only when
- * {@code DEMO_INBOX_ADDRESSES} is set, keeps the last few emails of exactly those addresses, and only in memory.
+ * An inbox for made-up customers (the public demo and the Postman tests), because nobody can open their email. It exists only when
+ * {@code DEMO_INBOX_ADDRESSES} is set, keeps the last few emails of exactly those addresses, and only in memory. An entry such as
+ * {@code @postman.example} means every address of that domain. Their emails are kept here and are never sent.
  *
  * <p>Emails can hold codes and links, so the service refuses to start with this on under the {@code prod} profile.
  */
@@ -44,13 +45,20 @@ public class DemoInbox {
         this.addresses = Arrays.stream(addresses.split(",")).map(DemoInbox::normal).collect(Collectors.toUnmodifiableSet());
     }
 
-    public void keep(String to, String subject, String text) {
-        if (!addresses.contains(normal(to))) return;
+    /** @return true when the address is a made-up one, so there is nobody to send the email to */
+    public boolean keep(String to, String subject, String text) {
+        if (!isMadeUp(normal(to))) return false;
         Deque<Email> inbox = emails.computeIfAbsent(normal(to), key -> new ArrayDeque<>());
         synchronized (inbox) {
             inbox.addFirst(new Email(subject, text, Instant.now()));
             while (inbox.size() > KEPT) inbox.removeLast();
         }
+        return true;
+    }
+
+    private boolean isMadeUp(String address) {
+        int at = address.indexOf('@');
+        return addresses.contains(address) || (at > 0 && addresses.contains(address.substring(at)));
     }
 
     /** The newest first. An address that is not a demo address has an empty inbox. */
