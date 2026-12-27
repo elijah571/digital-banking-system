@@ -1,0 +1,128 @@
+import { createApi } from '@reduxjs/toolkit/query/react';
+import { randomUUID } from 'expo-crypto';
+import { NetworkError, refreshSession, request } from '../session';
+import { signedIn, signedOut } from './auth';
+
+async function send(args, accessToken) {
+  const { url, method = 'GET', params, body, headers } = typeof args === 'string' ? { url: args } : args;
+  const query = params
+    ? `?${Object.entries(params)
+        .filter(([, value]) => value !== undefined && value !== null)
+        .map(([key, value]) => `${encodeURIComponent(key)}=${encodeURIComponent(value)}`)
+        .join('&')}`
+    : '';
+  try {
+    const answer = await request(`${url}${query}`, {
+      method,
+      headers: {
+        Accept: 'application/json',
+        'X-Request-Id': randomUUID(),
+        ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+        ...(body ? { 'Content-Type': 'application/json' } : {}),
+        ...headers,
+      },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    });
+    return answer.ok ? { data: answer.body } : { error: { status: answer.status, data: answer.body } };
+  } catch (failure) {
+    return { error: { status: 'FETCH_ERROR', data: { detail: failure.message } } };
+  }
+}
+
+// The access token lives for 15 minutes. After a 401 it is renewed once, and the request is sent again.
+async function baseQuery(args, api) {
+  const token = api.getState().auth.accessToken;
+  const first = await send(args, token);
+  if (first.error?.status !== 401 || !token) return first;
+  try {
+    const now = api.getState().auth.accessToken;
+    const fresh = now && now !== token ? now : await refreshSession();
+    if (!fresh) {
+      api.dispatch(signedOut());
+      return first;
+    }
+    if (fresh !== now) api.dispatch(signedIn(fresh));
+    return send(args, fresh);
+  } catch (failure) {
+    if (!(failure instanceof NetworkError)) throw failure;
+    return { error: { status: 'FETCH_ERROR', data: { detail: failure.message } } };
+  }
+}
+
+const id = encodeURIComponent;
+const withKey = (url) => ({ body, idempotencyKey }) => ({ url, method: 'POST', body, headers: { 'Idempotency-Key': idempotencyKey } });
+
+export const api = createApi({
+  reducerPath: 'bankingApi',
+  baseQuery,
+  refetchOnFocus: true,
+  refetchOnReconnect: true,
+  tagTypes: ['User', 'Account', 'Transaction', 'Deposit', 'Payout', 'Banks'],
+  endpoints: (build) => ({
+    currentUser: build.query({ query: () => '/api/v1/auth/me', providesTags: ['User'] }),
+    register: build.mutation({ query: (body) => ({ url: '/api/v1/auth/register', method: 'POST', body }) }),
+    resendVerification: build.mutation({ query: (body) => ({ url: '/api/v1/auth/resend-verification', method: 'POST', body }) }),
+    forgotPassword: build.mutation({ query: (body) => ({ url: '/api/v1/auth/forgot-password', method: 'POST', body }) }),
+    changePassword: build.mutation({ query: (body) => ({ url: '/api/v1/auth/change-password', method: 'POST', body }) }),
+
+    myAccounts: build.query({ query: () => '/api/v1/accounts/me', providesTags: ['Account'] }),
+    accountActivity: build.query({ query: () => '/api/v1/accounts/me/activity', providesTags: ['Account', 'Transaction', 'Payout', 'Deposit'] }),
+    accountStatement: build.query({
+      query: ({ accountNumber, size = 200 }) => ({ url: `/api/v1/accounts/${id(accountNumber)}/statement`, params: { size } }),
+      providesTags: ['Account', 'Transaction'],
+    }),
+    openAccount: build.mutation({ query: (body) => ({ url: '/api/v1/accounts/create', method: 'POST', body }), invalidatesTags: ['Account'] }),
+    verificationStatus: build.query({ query: () => '/api/v1/accounts/verification', providesTags: ['Account'] }),
+    freezeMyAccounts: build.mutation({ query: () => ({ url: '/api/v1/accounts/me/freeze', method: 'POST' }), invalidatesTags: ['Account'] }),
+
+    banks: build.query({ query: () => '/api/v1/banks', providesTags: ['Banks'] }),
+    nameEnquiry: build.mutation({ query: (body) => ({ url: '/api/v1/transfers/name-enquiry', method: 'POST', body }) }),
+
+    transfer: build.mutation({ query: withKey('/api/v1/transactions'), invalidatesTags: ['Account', 'Transaction', 'Payout'] }),
+    verifyTransfer: build.mutation({
+      query: ({ transactionId, otp }) => ({ url: `/api/v1/transactions/${id(transactionId)}/verify`, method: 'POST', params: { otp } }),
+      invalidatesTags: ['Account', 'Transaction'],
+    }),
+    transaction: build.query({ query: (number) => `/api/v1/transactions/${id(number)}`, providesTags: ['Transaction'] }),
+    // Transfers of all the given accounts. A transfer between two of them is in both answers, so it is kept once.
+    transactionHistory: build.query({
+      async queryFn(accountNumbers, _api, _options, fetchWithBQ) {
+        const answers = await Promise.all(accountNumbers.map((number) => fetchWithBQ(`/api/v1/transactions/account/${id(number)}`)));
+        const failed = answers.find((answer) => answer.error);
+        if (failed) return { error: failed.error };
+        return { data: [...new Map(answers.flatMap((answer) => answer.data).map((tx) => [tx.id, tx])).values()] };
+      },
+      providesTags: ['Transaction'],
+    }),
+
+    createDeposit: build.mutation({ query: withKey('/api/v1/wallet/deposits'), invalidatesTags: ['Deposit', 'Account'] }),
+    deposit: build.query({ query: (number) => `/api/v1/wallet/deposits/${id(number)}`, providesTags: ['Deposit'] }),
+    createWithdrawal: build.mutation({ query: withKey('/api/v1/wallet/withdrawals'), invalidatesTags: ['Account', 'Transaction', 'Payout'] }),
+    withdrawal: build.query({ query: (number) => `/api/v1/wallet/withdrawals/${id(number)}`, providesTags: ['Payout'] }),
+    payout: build.query({ query: (number) => `/api/v1/wallet/payouts/${id(number)}`, providesTags: ['Payout'] }),
+    cancelWithdrawal: build.mutation({
+      query: (number) => ({ url: `/api/v1/wallet/withdrawals/${id(number)}/cancel`, method: 'POST' }),
+      invalidatesTags: ['Account', 'Payout'],
+    }),
+    transferLimits: build.query({
+      query: (accountNumber) => ({ url: '/api/v1/wallet/limits', params: { accountNumber } }),
+      providesTags: ['Account', 'Payout'],
+    }),
+    requestPinCode: build.mutation({ query: () => ({ url: '/api/v1/wallet/pin/otp', method: 'POST' }) }),
+    changePin: build.mutation({ query: (body) => ({ url: '/api/v1/wallet/pin', method: 'PUT', body }) }),
+
+    // Only the demo has this page: the emails of its one shared customer.
+    demoInbox: build.query({ query: () => '/demo/inbox' }),
+  }),
+});
+
+export const {
+  useCurrentUserQuery, useRegisterMutation, useResendVerificationMutation, useForgotPasswordMutation, useChangePasswordMutation,
+  useMyAccountsQuery, useAccountActivityQuery, useLazyAccountStatementQuery, useOpenAccountMutation, useVerificationStatusQuery,
+  useFreezeMyAccountsMutation, useBanksQuery, useNameEnquiryMutation, useTransferMutation, useVerifyTransferMutation,
+  useTransactionQuery, useTransactionHistoryQuery, useCreateDepositMutation, useDepositQuery, useCreateWithdrawalMutation,
+  useWithdrawalQuery, usePayoutQuery, useCancelWithdrawalMutation, useTransferLimitsQuery, useRequestPinCodeMutation,
+  useChangePinMutation, useDemoInboxQuery,
+} = api;
+
+export const errorText = (failure, fallback) => failure?.data?.detail || failure?.data?.message || failure?.message || fallback;
