@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Menu, Bell } from 'lucide-react';
 import { homeView } from '../../utils/staffHomes';
+import { greeting } from '../../utils/time';
 
 export function TopBar({
   setView,
@@ -31,7 +32,7 @@ export function TopBar({
       <div className="flex items-center gap-2 sm:gap-4">
         {!adminMode && (
           <div className="hidden text-right sm:block">
-            <div className="text-[11px] text-slate-400">Good morning,</div>
+            <div className="text-[11px] text-slate-400">{greeting()},</div>
             <div className="text-[12px] font-semibold text-ink">
               {currentUser?.fullName?.split(' ')[0] || 'Customer'}
             </div>

@@ -31,9 +31,9 @@ import {
 } from '../../store/api';
 import { money } from '../../data';
 import { hasPermission, isSuperAdmin } from '../../utils/permissions';
+import { localTime } from '../../utils/time';
 
 const shortId = (value) => value ? `${String(value).slice(0, 8)}…` : '—';
-const localTime = (value) => value ? new Date(value).toLocaleString() : '—';
 
 export function OpsDashboardPage({ setView, currentUser }) {
   const users = useUsersQuery(undefined, { skip: !hasPermission(currentUser, 'customers.read') });

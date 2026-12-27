@@ -13,6 +13,7 @@ import {
   useResetPasswordMutation,
   useResendVerificationMutation,
 } from '../../store/api';
+import { DEMO } from '../../utils/demo';
 
 export function AuthPage({ view, setView, onSignIn, showToast }) {
   const isRegister = view === 'register';
@@ -297,7 +298,7 @@ export function AuthPage({ view, setView, onSignIn, showToast }) {
                   )
                 )}
 
-                {!isRegister && !isForgot && !isReset && (
+                {!DEMO && !isRegister && !isForgot && !isReset && (
                   <div className="-mt-1 flex justify-end">
                     <button
                       type="button"
@@ -339,20 +340,35 @@ export function AuthPage({ view, setView, onSignIn, showToast }) {
                 <span className="h-px flex-1 bg-slate-200" />
               </div>
 
-              <p className="mt-6 text-center text-xs text-slate-500">
-                {isRegister
-                  ? 'Already banking with us?'
-                  : isForgot
-                  ? 'Remember your password?'
-                  : 'New to Eli?'}{' '}
-                <button
-                  type="button"
-                  onClick={() => setView(isRegister || isForgot ? 'login' : 'register')}
-                  className="font-semibold text-gold-800 hover:text-gold-900 transition"
-                >
-                  {isRegister || isForgot ? 'Sign in' : 'Create an account'}
-                </button>
-              </p>
+              {/* Sign-up and password changes are off in the public demo, because everybody shares its logins. */}
+              {DEMO ? (
+                <p className="mt-6 text-center text-xs text-slate-500">
+                  Just visiting?{' '}
+                  <a
+                    href="https://github.com/elijah571/digital-banking-system#live-demo"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="font-semibold text-gold-800 hover:text-gold-900 transition"
+                  >
+                    See the demo logins
+                  </a>
+                </p>
+              ) : (
+                <p className="mt-6 text-center text-xs text-slate-500">
+                  {isRegister
+                    ? 'Already banking with us?'
+                    : isForgot
+                    ? 'Remember your password?'
+                    : 'New to Eli?'}{' '}
+                  <button
+                    type="button"
+                    onClick={() => setView(isRegister || isForgot ? 'login' : 'register')}
+                    className="font-semibold text-gold-800 hover:text-gold-900 transition"
+                  >
+                    {isRegister || isForgot ? 'Sign in' : 'Create an account'}
+                  </button>
+                </p>
+              )}
             </div>
           )}
         </div>

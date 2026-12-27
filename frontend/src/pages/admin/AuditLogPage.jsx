@@ -2,6 +2,7 @@ import React from 'react';
 import { PageHeader } from '../../components/layout/PageHeader';
 import { Panel } from '../../components/common/Panel';
 import { StatusBadge } from '../../components/feedback/StatusBadge';
+import { localTime } from '../../utils/time';
 
 export function AuditLogPage({ entries = [], failed = false }) {
   return (
@@ -49,7 +50,7 @@ export function AuditLogPage({ entries = [], failed = false }) {
                   </td>
                   <td className="whitespace-nowrap px-4 py-4 text-[11px] text-slate-500">
                     {entry.occurredAt
-                      ? new Date(entry.occurredAt).toLocaleString()
+                      ? localTime(entry.occurredAt)
                       : '—'}
                   </td>
                   <td className="px-5 py-4">
