@@ -40,11 +40,12 @@ public class NameEnquiryService {
     private final String ownBankCode;
     private final long rateLimit;
     private final Duration ttl;
+    private final DemoOwnAccount demoOwnAccount;
 
     public NameEnquiryService(NameEnquiryRepository enquiries, AccountServiceClient accounts, PaymentServiceClient payments,
                               StringRedisTemplate redis, @Value("${wallet.own-bank.code}") String ownBankCode,
                               @Value("${wallet.name-enquiry.rate-limit}") long rateLimit,
-                              @Value("${wallet.name-enquiry.ttl}") Duration ttl) {
+                              @Value("${wallet.name-enquiry.ttl}") Duration ttl, DemoOwnAccount demoOwnAccount) {
         this.enquiries = enquiries;
         this.accounts = accounts;
         this.payments = payments;
@@ -52,11 +53,24 @@ public class NameEnquiryService {
         this.ownBankCode = ownBankCode;
         this.rateLimit = rateLimit;
         this.ttl = ttl;
+        this.demoOwnAccount = demoOwnAccount;
     }
 
     public Result enquire(String userId, String bankCode, String accountNumber) {
+        return enquire(userId, null, bankCode, accountNumber);
+    }
+
+    /** {@code callerName} is used only for the demo's own account ({@link DemoOwnAccount}). */
+    public Result enquire(String userId, String callerName, String bankCode, String accountNumber) {
         limit(userId);
-        String name = ownBankCode.equals(bankCode) ? ownBankName(accountNumber) : otherBankName(bankCode, accountNumber);
+        String name;
+        if (ownBankCode.equals(bankCode)) {
+            name = ownBankName(accountNumber);
+        } else if (callerName != null && demoOwnAccount.is(bankCode, accountNumber)) {
+            name = callerName;
+        } else {
+            name = otherBankName(bankCode, accountNumber);
+        }
         NameEnquiry enquiry = new NameEnquiry();
         enquiry.setRef(newRef());
         enquiry.setUserId(userId);

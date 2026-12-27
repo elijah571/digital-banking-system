@@ -33,7 +33,7 @@ public class NameEnquiryController {
 
     @PostMapping("/name-enquiry")
     public EnquiryResponse enquire(@Valid @RequestBody EnquiryRequest body, Caller caller) {
-        NameEnquiryService.Result result = enquiries.enquire(caller.userId(), body.bankCode(), body.accountNumber());
+        NameEnquiryService.Result result = enquiries.enquire(caller.userId(), caller.fullName(), body.bankCode(), body.accountNumber());
         return new EnquiryResponse(result.ref(), result.accountName(), result.expiresAt());
     }
 }

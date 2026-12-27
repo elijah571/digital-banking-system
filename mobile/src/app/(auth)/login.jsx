@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Linking, View } from 'react-native';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { ArrowRight } from 'lucide-react-native';
 import { useDispatch } from 'react-redux';
 import { CODE_URL, DEMO } from '../../config';
@@ -12,8 +12,11 @@ import { Button, Field, LinkText, Notice, T } from '../../ui/kit';
 
 export default function Login() {
   const dispatch = useDispatch();
-  const [email, setEmail] = useState('');
+  const { email: newEmail } = useLocalSearchParams();
+  const [email, setEmail] = useState(newEmail || '');
   const [password, setPassword] = useState('');
+  // This screen is already open under the sign-up screen, so the new email arrives later.
+  useEffect(() => { if (newEmail) setEmail(newEmail); }, [newEmail]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -41,14 +44,14 @@ export default function Login() {
       <Field label="Password" required value={password} onChangeText={setPassword} placeholder="Enter your password" editable={!busy}
         secureTextEntry autoCapitalize="none" autoComplete="current-password" textContentType="password" returnKeyType="go" onSubmitEditing={submit} />
       {!DEMO && <LinkText title="Forgot password?" size={12} style={{ alignSelf: 'flex-end' }} onPress={() => router.push('/forgot-password')} />}
+      {newEmail && !error && <Notice kind="success">Your email is confirmed. Sign in with the password that you chose.</Notice>}
       <Notice>{error}</Notice>
       <Button title="Sign in" after={ArrowRight} onPress={submit} loading={busy} loadingText="Please wait…" />
       <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 5, marginTop: 10 }}>
-        <T color={c.slate[500]}>{DEMO ? 'Just visiting?' : 'New to Eli?'}</T>
-        {DEMO
-          ? <LinkText title="See the demo logins" onPress={() => Linking.openURL(`${CODE_URL}#live-demo`)} />
-          : <LinkText title="Create an account" onPress={() => router.push('/register')} />}
+        <T color={c.slate[500]}>New to Eli?</T>
+        <LinkText title="Create an account" onPress={() => router.push('/register')} />
       </View>
+      {DEMO && <LinkText title="Just visiting? See the demo logins" size={12} style={{ alignSelf: 'center' }} onPress={() => Linking.openURL(`${CODE_URL}#live-demo`)} />}
     </AuthPage>
   );
 }

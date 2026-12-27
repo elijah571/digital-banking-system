@@ -216,7 +216,7 @@ function Session({ restore, onEnd }) {
   });
   const isAdmin = isStaffUser(currentUser);
 
-  const { data: accountRows = [] } = useMyAccountsQuery(undefined, {
+  const { data: accountRows = [], isSuccess: accountsReady } = useMyAccountsQuery(undefined, {
     skip: !hasSession,
   });
 
@@ -225,8 +225,12 @@ function Session({ restore, onEnd }) {
   const { data: transactionRows } = useTransactionHistoryQuery(accountNumbers, {
     skip: !hasSession || !accountNumbers.length,
   });
-  // The visitor of the demo knows nobody, so the page offers a customer who was paid before.
-  const demoRecipient = transactionRows?.find((tx) => tx.senderAccountNumber === accountNumbers[0])?.receiverAccountNumber;
+  // The visitor of the demo knows nobody, so the page offers Bola's account.
+  const [demoRecipient, setDemoRecipient] = useState();
+  useEffect(() => {
+    if (!DEMO || !hasSession) return;
+    fetch('/demo/people').then((response) => response.json()).then((people) => setDemoRecipient(people.bola)).catch(() => {});
+  }, [hasSession]);
   const { data: activity } = useAccountActivityQuery(undefined, { skip: !hasSession || !accountNumbers.length });
   const transactions = useMemo(
     () => buildHistory(transactionRows, activity?.movements, accountNumbers),
@@ -471,6 +475,12 @@ function Session({ restore, onEnd }) {
     moveTo('transfer-review');
   };
 
+  // The PIN box covers the page, so the reason must also be inside the box.
+  const showPinError = (reason) => setModal((old) => old && {
+    ...old,
+    error: reason === 'Set a PIN first' ? 'You have no PIN yet. Set one in Settings, Security & PIN.' : reason,
+  });
+
   const completeTransfer = async (pin = pinValue) => {
     const source = accounts.find((account) => account.id === transfer.accountId) || accounts[0];
     setActionStatus({
@@ -524,6 +534,7 @@ function Session({ restore, onEnd }) {
         message: errorMsg,
       });
       notify(errorMsg, 'error');
+      showPinError(errorMsg);
     } finally {
       // Clear the PIN regardless of success/failure.
       setPinValue('');
@@ -634,6 +645,7 @@ function Session({ restore, onEnd }) {
         message: err,
       });
       notify(err, 'error');
+      showPinError(err);
     } finally {
       // Clear the PIN regardless of success/failure.
       setPinValue('');
@@ -864,7 +876,7 @@ function Session({ restore, onEnd }) {
             transfer={transfer}
             setTransfer={setTransfer}
             onSubmit={submitTransfer}
-            demoRecipient={DEMO ? demoRecipient : undefined}
+            demoRecipient={accountNumbers.includes(demoRecipient) ? undefined : demoRecipient}
             bankOptions={bankRows.filter((bank) => !bank.own)}
             onEnquiry={async () => {
               const result = await nameEnquiryRequest({
@@ -964,6 +976,7 @@ function Session({ restore, onEnd }) {
       case 'verify':
         return (
           <VerifyTransferPage
+            email={currentUser?.email}
             transfer={transfer}
             isLoading={verifyState.isLoading}
             onComplete={async (code) => {
@@ -1067,6 +1080,7 @@ function Session({ restore, onEnd }) {
       default:
         return (
           <OverviewPage
+            accountsReady={accountsReady}
             accounts={accounts}
             transactions={transactions}
             activity={activity}
@@ -1140,6 +1154,7 @@ function Session({ restore, onEnd }) {
           isOpen={true}
           onClose={() => setModal(null)}
           onConfirm={(pin) => completeTransfer(pin)}
+          error={modal.error}
           isLoading={actionBusy || transferState.isLoading}
         />
       )}
@@ -1152,6 +1167,7 @@ function Session({ restore, onEnd }) {
           withdrawal={withdrawal}
           amount={modal.amount}
           onConfirm={(pin) => confirmWithdrawal(pin)}
+          error={modal.error}
           isLoading={actionBusy || withdrawalState.isLoading}
         />
       )}

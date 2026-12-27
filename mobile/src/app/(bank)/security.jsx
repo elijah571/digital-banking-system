@@ -3,7 +3,8 @@ import { View } from 'react-native';
 import { CheckCheck, ShieldCheck } from 'lucide-react-native';
 import { errorText, useChangePasswordMutation, useChangePinMutation, useCurrentUserQuery, useFreezeMyAccountsMutation, useRequestPinCodeMutation } from '../../store/api';
 import { c } from '../../theme';
-import { useBank } from '../../ui/bank';
+import { DEMO } from '../../config';
+import { DemoInbox, useBank } from '../../ui/bank';
 import { Button, Dialog, Facts, Field, Heading, LinkText, Notice, PageHeader, Panel, T, Tile } from '../../ui/kit';
 import { Screen, useShell } from '../../ui/shell';
 
@@ -76,6 +77,7 @@ function Freeze({ accounts, frozen }) {
 }
 
 function ChangePin() {
+  const { data: user } = useCurrentUserQuery();
   const { notify } = useShell();
   const [form, setForm] = useState(NO_PIN);
   const [sent, setSent] = useState(false);
@@ -113,6 +115,7 @@ function ChangePin() {
       <Heading title="Transaction PIN" />
       <T color={c.slate[500]}>We’ll email you a one-time code before you change your 4-digit PIN.</T>
       <View style={{ gap: 14, marginTop: 16 }}>
+        {sent && DEMO && <DemoInbox email={user?.email} />}
         {sent && (
           <>
             <Field label="Email verification code" required placeholder="Enter 6-digit code" keyboardType="number-pad" autoComplete="one-time-code" textContentType="oneTimeCode" value={form.code} onChangeText={digits('code', 6)} />

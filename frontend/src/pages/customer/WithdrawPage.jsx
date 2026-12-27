@@ -8,6 +8,7 @@ import { Field } from '../../components/common/Field';
 import { money } from '../../data';
 import { isValidAmount } from '../../utils/money';
 import { BANK_PAYOUT_MIN } from '../../utils/limits';
+import { DEMO, DEMO_OWN_ACCOUNT } from '../../utils/demo';
 
 export function WithdrawPage({
   accounts = [],
@@ -53,6 +54,23 @@ export function WithdrawPage({
       />
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1.3fr)_minmax(260px,0.7fr)]">
         <Panel className="p-5 sm:p-7">
+          {DEMO && (
+            <div className="mb-5 rounded-xl border border-gold-200 bg-gold-50/70 p-3.5 text-xs leading-5 text-slate-700">
+              <p>
+                <b>Demo:</b> a withdrawal can go only to a bank account in your own name. We made one for you.
+              </p>
+              <button
+                type="button"
+                className="mt-1 font-semibold text-gold-800 underline"
+                onClick={() => {
+                  setWithdrawal((old) => ({ ...old, ...DEMO_OWN_ACCOUNT, verified: false, nameEnquiryRef: '' }));
+                  setEnquiryError('');
+                }}
+              >
+                Use my demo bank account
+              </button>
+            </div>
+          )}
           <form onSubmit={onSubmit} className="space-y-4">
             <Field
               label="From account"

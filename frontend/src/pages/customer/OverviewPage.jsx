@@ -23,7 +23,7 @@ const NOT_SENT = new Set(['FLAGGED', 'EXPIRED', 'REFUNDED']);
 const amountOf = (value) => (value === null ? '—' : money(value));
 const signed = (value) => (value === null ? '—' : `${value > 0 ? '+' : value < 0 ? '−' : ''}${money(Math.abs(value))}`);
 
-export function OverviewPage({ accounts = [], transactions = [], activity, setView }) {
+export function OverviewPage({ accounts = [], transactions = [], activity, setView, accountsReady = false }) {
   const total = accounts.reduce((sum, account) => sum + (Number(account.balance) || 0), 0);
 
   const months = activity?.months || [];
@@ -91,6 +91,20 @@ export function OverviewPage({ accounts = [], transactions = [], activity, setVi
               </Button>
             </div>
           </Panel>
+
+          {accountsReady && !accounts.length && (
+            <Panel className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <h2 className="text-sm font-bold text-ink">Open your first account</h2>
+                <p className="mt-1 text-xs leading-5 text-slate-500">
+                  You need an account before you can send or receive money. Then set your PIN in Settings.
+                </p>
+              </div>
+              <Button className="shrink-0" onClick={() => setView('account-open')}>
+                <Plus size={15} /> Open account
+              </Button>
+            </Panel>
+          )}
 
           <div className="grid gap-4 md:grid-cols-2">
             {accounts.map((account) => (

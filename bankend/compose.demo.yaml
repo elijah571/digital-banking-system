@@ -4,7 +4,8 @@
 #   ./scripts/demo.sh up bank.example.com    # a server, with HTTPS
 #
 # - Only the website is public. It passes /api on to the gateway. Every other port is closed.
-# - Payouts use the simulator. Emails are never sent; the demo customer's emails are shown on the page.
+# - Payouts use the simulator. Emails are never sent; the emails of Ada and of new visitors are shown on the page.
+# - A visitor can sign up with a made-up email that the website gives. `reset` deletes these accounts.
 # - demo-keeper makes the demo logins, and repairs them after a visitor.
 # It has its own project name, containers and database, so it never touches your development data.
 
@@ -39,6 +40,7 @@ services:
     ports: !reset []
     environment:
       <<: *demo-env
+      SIGN_UP_DOMAINS: demo.elipay.example,visitor.elipay.example   # made-up emails only
       AUTH_COOKIE_SECURE: "true"   # HTTPS on a server and in Codespaces. Browsers also accept it on http://localhost.
   account-service:
     <<: *demo
@@ -50,6 +52,7 @@ services:
     environment:
       <<: *demo-env
       PAYOUT_PROVIDER: simulator
+      DEMO_OWN_ACCOUNT: "001:0123456785"   # at this simulated bank account, the name is always the customer's own
   transaction-service:
     <<: *demo
     ports: !reset []
@@ -71,10 +74,12 @@ services:
       <<: *demo-env
       MAIL_LOG_ONLY: "true"       # nothing is ever sent
       MAIL_LOG_CONTENT: "false"
-      DEMO_INBOX_ADDRESSES: ada@demo.elipay.example,bola@demo.elipay.example,chidi@demo.elipay.example,risk@demo.elipay.example,compliance@demo.elipay.example,treasury@demo.elipay.example,finance@demo.elipay.example,support@demo.elipay.example,auditor@demo.elipay.example
+      DEMO_INBOX_ADDRESSES: "@visitor.elipay.example,ada@demo.elipay.example,bola@demo.elipay.example,chidi@demo.elipay.example,risk@demo.elipay.example,compliance@demo.elipay.example,treasury@demo.elipay.example,finance@demo.elipay.example,support@demo.elipay.example,auditor@demo.elipay.example"
   api-gateway:
     <<: *demo
-    environment: *demo-env
+    environment:
+      <<: *demo-env
+      SHARED_LOGINS_DOMAIN: demo.elipay.example   # visitors cannot change the password or PIN of these
     ports: !override
       - "127.0.0.1:${DEMO_GATEWAY_PORT:-18099}:8080"   # for the owner on the server itself, not for the internet
 

@@ -4,12 +4,14 @@ import { PageHeader } from '../../components/layout/PageHeader';
 import { Panel } from '../../components/common/Panel';
 import { Button } from '../../components/buttons/Button';
 import { Field } from '../../components/common/Field';
+import { DEMO } from '../../utils/demo';
 
 export function OpenAccountPage({ onCancel, onCreate, isLoading = false, error = '' }) {
   const [accountType, setAccountType] = useState('Savings');
-  const [openingDeposit, setOpeningDeposit] = useState('1000');
+  const [openingDeposit, setOpeningDeposit] = useState(DEMO ? '500000' : '1000');
   const [accountHolderName, setAccountHolderName] = useState('My savings');
-  const [phone, setPhone] = useState('');
+  // Nobody types a real number in the demo.
+  const [phone, setPhone] = useState(() => (DEMO ? `080${Math.floor(1e7 + Math.random() * 9e7)}` : ''));
 
   const handleSubmit = (e) => {
     e.preventDefault();

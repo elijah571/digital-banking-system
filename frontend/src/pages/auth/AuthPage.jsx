@@ -13,7 +13,8 @@ import {
   useResetPasswordMutation,
   useResendVerificationMutation,
 } from '../../store/api';
-import { DEMO } from '../../utils/demo';
+import { DEMO, newVisitorEmail } from '../../utils/demo';
+import { DemoInbox } from '../../components/demo/DemoInbox';
 
 export function AuthPage({ view, setView, onSignIn, showToast }) {
   const isRegister = view === 'register';
@@ -26,6 +27,8 @@ export function AuthPage({ view, setView, onSignIn, showToast }) {
 
   const dispatch = useDispatch();
   const [sent, setSent] = useState(false);
+  const [visitorEmail] = useState(newVisitorEmail);
+  const [confirmed, setConfirmed] = useState(false);
   const [resetComplete, setResetComplete] = useState(false);
   const [login, loginState] = useLoginMutation();
   const [register, registerState] = useRegisterMutation();
@@ -148,7 +151,18 @@ export function AuthPage({ view, setView, onSignIn, showToast }) {
                 </span>
                 . Please verify your email before signing in.
               </p>
-              <Button className="mt-6 w-full" onClick={() => setView('login')}>
+              {DEMO && (
+                <div className="mt-6">
+                  <DemoInbox
+                    email={sessionStorage.getItem('registrationEmail')}
+                    onConfirmed={() => {
+                      setConfirmed(true);
+                      setView('login');
+                    }}
+                  />
+                </div>
+              )}
+              <Button variant={DEMO ? 'secondary' : 'primary'} className="mt-6 w-full" onClick={() => setView('login')}>
                 Back to sign in
               </Button>
               <button
@@ -231,14 +245,19 @@ export function AuthPage({ view, setView, onSignIn, showToast }) {
                   <Field
                     name="fullName"
                     label="Full name"
-                    placeholder="Your legal full name"
-                    autoComplete="name"
+                    placeholder={DEMO ? 'A made-up name' : 'Your legal full name'}
+                    autoComplete={DEMO ? 'off' : 'name'}
+                    maxLength={100}
                     disabled={isLoading}
                     required
                   />
                 )}
                 {!isReset && (
                   <Field
+                    key={isRegister ? 'new-email' : 'email'}
+                    defaultValue={DEMO && isRegister ? visitorEmail : (DEMO && sessionStorage.getItem('registrationEmail')) || ''}
+                    readOnly={DEMO && isRegister}
+                    hint={DEMO && isRegister ? 'We made this email for you. Copy it if you want to sign in again later.' : undefined}
                     name="email"
                     label="Email address"
                     type="email"
@@ -276,6 +295,7 @@ export function AuthPage({ view, setView, onSignIn, showToast }) {
                         name="password"
                         label="Password"
                         type="password"
+                        hint={DEMO && isRegister ? 'Use a new password, not one of your real ones.' : undefined}
                         placeholder={isRegister ? 'At least 8 characters' : 'Enter your password'}
                         autoComplete={isRegister ? 'new-password' : 'current-password'}
                         minLength={isRegister ? 8 : undefined}
@@ -310,6 +330,12 @@ export function AuthPage({ view, setView, onSignIn, showToast }) {
                   </div>
                 )}
 
+                {confirmed && !isRegister && !error && (
+                  <p role="status" className="rounded-xl bg-green-50 p-3 text-xs font-medium text-green-800">
+                    Your email is confirmed. Sign in with the password that you chose.
+                  </p>
+                )}
+
                 {error && (
                   <p role="alert" className="rounded-xl bg-rose-50 p-3 text-xs text-rose-700 font-medium">
                     {error}
@@ -340,8 +366,8 @@ export function AuthPage({ view, setView, onSignIn, showToast }) {
                 <span className="h-px flex-1 bg-slate-200" />
               </div>
 
-              {/* Sign-up and password changes are off in the public demo, because everybody shares its logins. */}
-              {DEMO ? (
+              {/* Resetting a password is off in the public demo, because its inboxes are not private. */}
+              {DEMO && !isRegister ? (
                 <p className="mt-6 text-center text-xs text-slate-500">
                   Just visiting?{' '}
                   <a
@@ -351,7 +377,11 @@ export function AuthPage({ view, setView, onSignIn, showToast }) {
                     className="font-semibold text-gold-800 hover:text-gold-900 transition"
                   >
                     See the demo logins
-                  </a>
+                  </a>{' '}
+                  or{' '}
+                  <button type="button" onClick={() => setView('register')} className="font-semibold text-gold-800 hover:text-gold-900 transition">
+                    create your own account
+                  </button>
                 </p>
               ) : (
                 <p className="mt-6 text-center text-xs text-slate-500">

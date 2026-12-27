@@ -75,6 +75,7 @@ wallet:
   name-enquiry:
     ttl: ${NAME_ENQUIRY_TTL:PT10M}
     rate-limit: ${NAME_ENQUIRY_RATE_LIMIT:20}
+    demo-own-account: ${DEMO_OWN_ACCOUNT:}   # the public demo only (DemoOwnAccount)
   banks:
     cache-ttl: ${BANK_LIST_CACHE_TTL:PT24H}
   # Withdrawal limits, in naira (wallet-plan 8.3, D13). They have no defaults: the service does not start without them.
