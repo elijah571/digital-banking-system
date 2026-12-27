@@ -75,6 +75,9 @@ notification:
     log-only: ${MAIL_LOG_ONLY:false}
     # Can expose one-time links/codes. Production defaults off.
     log-content: ${MAIL_LOG_CONTENT:false}
+    # For a public site (EmailLimit). 0 = no limit.
+    max-per-address-per-hour: ${MAIL_MAX_PER_ADDRESS_PER_HOUR:0}
+    max-per-day: ${MAIL_MAX_PER_DAY:0}
   # Public demo only (compose.demo.yaml): the emails of these made-up addresses can be read at /demo/inbox. Refused in production.
   demo-inbox:
     addresses: ${DEMO_INBOX_ADDRESSES:}

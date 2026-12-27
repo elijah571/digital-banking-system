@@ -3,8 +3,8 @@ const url = process.env.EXPO_PUBLIC_API_URL || 'https://elipay-demo.duckdns.org'
 
 export const API_URL = url.replace(/\/+$/, '');
 export const DEMO = process.env.EXPO_PUBLIC_DEMO !== 'false';
-// The demo makes these emails, so that nobody types a real one.
-export const VISITOR = /^visitor-[a-z0-9]{12}@visitor\.elipay\.example$/;
+// The logins that everybody shares have made-up emails, so their messages are shown in the app. A visitor gets real emails.
+export const isSharedLogin = (email) => DEMO && /@demo\.elipay\.example$/i.test(email || '');
 export const STRIPE_KEY = process.env.EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY || '';
 export const WEBSITE_URL = DEMO ? API_URL : process.env.EXPO_PUBLIC_WEBSITE_URL || API_URL;
 export const CODE_URL = 'https://github.com/elijah571/digital-banking-system';

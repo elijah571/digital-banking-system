@@ -10,7 +10,7 @@
 	}
 
 	# Nobody sends identity papers, and nobody resets a password: the inbox of Ada is public. The gateway also refuses a new password
-	# or PIN for the shared logins (SharedLoginsFilter), and auth-service refuses a sign-up with a real email (SIGN_UP_DOMAINS).
+	# or PIN for the shared logins (SharedLoginsFilter), and hides the real emails of visitors from them (HiddenEmailsFilter).
 	@off {
 		method POST PUT PATCH
 		path /api/v1/auth/forgot-password* /api/v1/auth/reset-password* /api/v1/accounts/verification/identity* /api/v1/accounts/verification/upgrade*
@@ -20,11 +20,9 @@
 		respond `{"title":"Forbidden","status":403,"detail":"This is turned off in the public demo, because it is shared by everybody."}` 403
 	}
 
-	# A visitor sees their own emails. The address is a long random one that only their browser and the staff pages know. For every other
-	# address the answer is the inbox of Ada, the shared customer, so nobody can read the emails of the staff or of the super admins.
+	# Only the inbox of Ada, the shared customer, is public. Nobody can read the emails of the staff or of the super admins.
 	handle /demo/inbox {
-		@notVisitor not expression `{http.request.uri.query.to}.matches("^visitor-[a-z0-9]{12}@visitor[.]elipay[.]example$")`
-		rewrite @notVisitor /demo/inbox?to=ada@demo.elipay.example
+		rewrite * /demo/inbox?to=ada@demo.elipay.example
 		reverse_proxy notification-service:8086
 	}
 

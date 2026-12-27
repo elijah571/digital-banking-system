@@ -72,11 +72,19 @@ Visitors change things, so a fresh start every night is a good idea (`crontab -e
 
 - **One public door.** Caddy serves the website and passes `/api` to the gateway. Databases, Kafka and the services have no open port.
 - **Nobody can lock others out.** The shared logins can't change their password or PIN. Password reset and sending identity papers are turned off for everybody.
-- **Visitors can create their own account.** Only made-up `@visitor.elipay.example` emails are accepted, so no real email address is stored. The messages appear on the page. A reset deletes these accounts.
-- **No email is sent.** The page shows only the emails of Ada and of the made-up visitor emails. The services refuse to start with this inbox in production.
+- **Visitors can create their own account.** They use a real email and confirm it with a link. Anybody can sign in as demo staff, so the gateway hides the emails of visitors from every shared login (`p***@gmail.com`). A reset deletes these accounts.
+- **Nobody is flooded with emails.** One address gets at most 10 emails an hour, and the demo sends at most 200 a day. The emails of the demo logins are never sent; the page shows those of Ada. The services refuse to start with this inbox in production.
 - **The super admins are private.** Their passwords are random and are only in `demo.env` on the server.
 - **It repairs itself.** `demo-keeper` checks every 5 minutes. It adds demo money, opens blocked accounts after 20 minutes, and keeps a payout and a risk alert for staff to look at.
 - **No live keys.** The script refuses a live Stripe key.
+
+## Emails: let people create an account
+
+Without a mailbox the demo works, but nobody can create an account. To turn it on, use a Gmail address made for this project:
+
+1. Turn on 2-Step Verification in the Google account, then make an **app password** at https://myaccount.google.com/apppasswords.
+2. Put both in `bankend/demo.env`: `SMTP_MAIL=<the address>` and `SMTP_PASSWORD=<the app password>`.
+3. Run `./scripts/demo.sh up` again. It says `emails: sent from <the address>`.
 
 ## Optional: card payments
 

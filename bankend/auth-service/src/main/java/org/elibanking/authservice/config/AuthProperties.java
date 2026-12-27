@@ -20,7 +20,7 @@ import java.util.List;
  * @param secondAdminPassword     its initial password
  * @param accessRequestTtl        how long a staff access request waits for the second admin
  * @param cookieSecure            whether auth cookies carry the {@code Secure} attribute (true in prod/https, false for local http dev)
- * @param signUpDomains           when it is not empty, only emails of these domains can sign up (the public demo: nobody gives a real email)
+ * @param signUpDomains           when it is not empty, only emails of these domains can sign up (a demo that cannot send emails)
  */
 @ConfigurationProperties(prefix = "auth")
 public record AuthProperties(

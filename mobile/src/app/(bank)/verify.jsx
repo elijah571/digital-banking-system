@@ -3,7 +3,7 @@ import { View } from 'react-native';
 import { router } from 'expo-router';
 import { ArrowLeft, ArrowRight, LockKeyhole } from 'lucide-react-native';
 import { useSelector } from 'react-redux';
-import { DEMO } from '../../config';
+import { isSharedLogin } from '../../config';
 import { errorText, useCurrentUserQuery, useVerifyTransferMutation } from '../../store/api';
 import { c } from '../../theme';
 import { DemoInbox } from '../../ui/bank';
@@ -46,7 +46,7 @@ export default function Verify() {
         <Button style={{ marginTop: 16 }} title="Verify and complete transfer" after={ArrowRight} disabled={code.length !== 6} loading={isLoading} loadingText="Verifying code…" onPress={submit} />
         <T size={12} color={c.slate[500]} style={{ marginTop: 14 }}>Never share a verification code with anyone. Eli‑Pay staff will never ask for this code.</T>
       </Panel>
-      {DEMO && <DemoInbox email={user?.email} />}
+      {isSharedLogin(user?.email) && <DemoInbox />}
       <Panel style={{ paddingHorizontal: 18, paddingVertical: 6, marginTop: 14 }}>
         <Facts rows={[['Amount', money(result.amount)], ['Recipient', result.recipientName], ['Bank', result.bank]]} />
       </Panel>

@@ -160,24 +160,20 @@ export function PinDialog({ title = 'Enter your transaction PIN', subtitle = 'Au
   );
 }
 
-const LINK = /\/verify-email\?token=([A-Za-z0-9_-]+)/;
-
-/** Nobody in the demo has a real mailbox, so the demo shows the emails here: a visitor's own, or those of the shared customer. */
-export function DemoInbox({ email, onConfirm, confirming }) {
-  const { data } = useDemoInboxQuery(email, { pollingInterval: 3000, refetchOnMountOrArgChange: true });
+/** Nobody has the mailbox of the shared customer, so the demo shows those emails here. */
+export function DemoInbox() {
+  const { data } = useDemoInboxQuery(undefined, { pollingInterval: 3000, refetchOnMountOrArgChange: true });
   const emails = (Array.isArray(data) ? data : []).slice(0, 2);
   return (
     <Panel style={{ padding: 18, marginTop: 14, backgroundColor: c.gold[50], borderColor: c.gold[200] }}>
       <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}><Mail size={17} color={c.gold[800]} /><T size={14} w={700}>Demo inbox</T></View>
-      <T size={12} color={c.slate[600]} style={{ marginTop: 4 }}>{onConfirm ? 'The demo sends no real emails. Yours arrive here.' : 'The newest emails. The code is in the first one.'}</T>
+      <T size={12} color={c.slate[600]} style={{ marginTop: 4 }}>The newest emails. The code is in the first one.</T>
       {!emails.length && <T color={c.slate[500]} style={{ marginTop: 10 }}>Waiting for the email…</T>}
-      {emails.map((item, index) => (
+      {emails.map((item) => (
         <View key={item.at} style={{ marginTop: 10, borderRadius: 12, borderWidth: 1, borderColor: c.slate[200], backgroundColor: c.white, padding: 12 }}>
           <T w={700}>{item.subject}</T>
           <T size={11} color={c.slate[500]}>{localTime(item.at)}</T>
-          {onConfirm && index === 0 && LINK.test(item.text)
-            ? <Button title="Confirm my email" loading={confirming} loadingText="Confirming…" style={{ marginTop: 10 }} onPress={() => onConfirm(item.text.match(LINK)[1])} />
-            : <T selectable color={c.slate[700]} style={{ marginTop: 6 }}>{item.text}</T>}
+          <T selectable color={c.slate[700]} style={{ marginTop: 6 }}>{item.text}</T>
         </View>
       ))}
     </Panel>

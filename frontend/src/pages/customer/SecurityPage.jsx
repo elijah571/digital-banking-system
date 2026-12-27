@@ -5,7 +5,7 @@ import { Panel } from '../../components/common/Panel';
 import { Button } from '../../components/buttons/Button';
 import { Field } from '../../components/common/Field';
 import { DemoInbox } from '../../components/demo/DemoInbox';
-import { DEMO } from '../../utils/demo';
+import { isSharedLogin } from '../../utils/demo';
 import { SectionHeading } from '../../components/common/SectionHeading';
 import { ApprovalDecisionModal } from '../../components/modals/ApprovalDecisionModal';
 import {
@@ -117,7 +117,7 @@ export function SecurityPage({ showToast, currentUser, accounts = [] }) {
               We’ll email a one-time code to your registered address before you update your 4-digit transaction PIN.
             </p>
             <form onSubmit={submitPin} className="space-y-4">
-              {otpRequested && DEMO && <DemoInbox email={currentUser?.email} />}
+              {otpRequested && isSharedLogin(currentUser?.email) && <DemoInbox />}
               {otpRequested && (
                 <>
                   <Field

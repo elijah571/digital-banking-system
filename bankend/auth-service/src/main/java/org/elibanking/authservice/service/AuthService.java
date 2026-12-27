@@ -85,7 +85,7 @@ public class AuthService {
         }
         if (!user.isEmailVerified()) {
             throw new AuthException(HttpStatus.FORBIDDEN,
-                    "Email not verified. Click the link we emailed you, or request a new one via /api/v1/auth/resend-verification");
+                    "Email not verified. Open the link that we emailed you, then sign in.");
         }
         log.info("User {} logged in", user.getId());
         return issueTokens(user);
@@ -179,7 +179,7 @@ public class AuthService {
     private void requireAllowedDomain(String email) {
         var allowed = props.signUpDomains();
         if (allowed != null && !allowed.isEmpty() && !allowed.contains(email.substring(email.lastIndexOf('@') + 1))) {
-            throw new AuthException(HttpStatus.FORBIDDEN, "Sign up with the made-up email of the demo, and not with a real one.");
+            throw new AuthException(HttpStatus.FORBIDDEN, "Creating an account is turned off on this server, because it cannot send emails. Use one of the demo logins.");
         }
     }
 

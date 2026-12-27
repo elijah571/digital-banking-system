@@ -9,6 +9,8 @@ import jakarta.validation.constraints.Size;
 public record RegisterRequest(
         @Schema(example = "Alice Johnson")
         @NotBlank(message = "Full name is required") @Size(max = 100)
+        // The name is in the email that we send to an address that nobody has confirmed yet, so it must not carry a link.
+        @Pattern(regexp = "(?s)(?!.*([/@:<>\\p{Cntrl}]|[\\p{L}\\d-]{2,}\\.[\\p{L}]{2,})).*", message = "Enter only your name")
         String fullName,
 
         @Schema(example = "alice@example.com")

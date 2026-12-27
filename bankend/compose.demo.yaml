@@ -4,8 +4,8 @@
 #   ./scripts/demo.sh up bank.example.com    # a server, with HTTPS
 #
 # - Only the website is public. It passes /api on to the gateway. Every other port is closed.
-# - Payouts use the simulator. Emails are never sent; the emails of Ada and of new visitors are shown on the page.
-# - A visitor can sign up with a made-up email that the website gives. `reset` deletes these accounts.
+# - Payouts use the simulator. The emails of the demo logins are never sent; those of Ada are shown on the page.
+# - With a mailbox in demo.env (SMTP_MAIL, SMTP_PASSWORD) a visitor can sign up with a real email. `reset` deletes these accounts.
 # - demo-keeper makes the demo logins, and repairs them after a visitor.
 # It has its own project name, containers and database, so it never touches your development data.
 
@@ -40,7 +40,7 @@ services:
     ports: !reset []
     environment:
       <<: *demo-env
-      SIGN_UP_DOMAINS: demo.elipay.example,visitor.elipay.example   # made-up emails only
+      SIGN_UP_DOMAINS: ${DEMO_SIGN_UP_DOMAINS-demo.elipay.example}   # scripts/demo.sh empties it when there is a mailbox
       AUTH_COOKIE_SECURE: "true"   # HTTPS on a server and in Codespaces. Browsers also accept it on http://localhost.
   account-service:
     <<: *demo
@@ -72,14 +72,16 @@ services:
     ports: !reset []
     environment:
       <<: *demo-env
-      MAIL_LOG_ONLY: "true"       # nothing is ever sent
+      MAIL_LOG_ONLY: ${DEMO_MAIL_LOG_ONLY:-true}   # scripts/demo.sh sets false when there is a mailbox
+      MAIL_MAX_PER_ADDRESS_PER_HOUR: 10   # anybody can type the email of somebody else
+      MAIL_MAX_PER_DAY: 200
       MAIL_LOG_CONTENT: "false"
-      DEMO_INBOX_ADDRESSES: "@visitor.elipay.example,ada@demo.elipay.example,bola@demo.elipay.example,chidi@demo.elipay.example,risk@demo.elipay.example,compliance@demo.elipay.example,treasury@demo.elipay.example,finance@demo.elipay.example,support@demo.elipay.example,auditor@demo.elipay.example"
+      DEMO_INBOX_ADDRESSES: "@demo.elipay.example"   # made-up people: nothing to send
   api-gateway:
     <<: *demo
     environment:
       <<: *demo-env
-      SHARED_LOGINS_DOMAIN: demo.elipay.example   # visitors cannot change the password or PIN of these
+      SHARED_LOGINS_DOMAIN: demo.elipay.example   # visitors cannot change the password or PIN of these, and do not see real emails with them
     ports: !override
       - "127.0.0.1:${DEMO_GATEWAY_PORT:-18099}:8080"   # for the owner on the server itself, not for the internet
 
