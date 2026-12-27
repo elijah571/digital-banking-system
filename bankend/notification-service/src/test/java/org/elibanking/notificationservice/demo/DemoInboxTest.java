@@ -47,6 +47,16 @@ class DemoInboxTest {
     }
 
     @Test
+    void theOldestInboxesMakeRoom() {
+        app.withPropertyValues("notification.demo-inbox.addresses=@visitor.example").run(context -> {
+            DemoInbox inbox = context.getBean(DemoInbox.class);
+            for (int i = 0; i <= DemoInbox.INBOXES; i++) inbox.keep(i + "@visitor.example", "Hello", "text");
+            assertTrue(inbox.inbox("0@visitor.example").isEmpty());
+            assertEquals(1, inbox.inbox(DemoInbox.INBOXES + "@visitor.example").size());
+        });
+    }
+
+    @Test
     void productionRefusesToStartWithIt() {
         app.withPropertyValues("notification.demo-inbox.addresses=ada@demo.example", "spring.profiles.active=prod")
                 .run(context -> assertNotNull(context.getStartupFailure()));

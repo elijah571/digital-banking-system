@@ -167,11 +167,15 @@ round() {
   open_again ada; open_again bola
   customer "Ada Obi" ada 08011110001 && customer "Bola Ade" bola 08011110002 && customer "Chidi Eze" chidi 08011110003 || return 1
   BOLA=$(number_of bola)
+  jq -nc --arg n "$BOLA" '{bola:$n}' > /tmp/www/people.json
   if (($(date +%s) - PIN_SET_AT > 1800)); then
     pin ada && pin bola && pin chidi && PIN_SET_AT=$(date +%s)
   fi
   first_transfers; risk_alert; waiting_payout
 }
+
+# One small public file: whom a new visitor can pay.
+mkdir -p /tmp/www && busybox-extras httpd -p 8089 -h /tmp/www
 
 while true; do
   if round; then [[ -f /tmp/ready ]] || log "the demo is ready"; touch /tmp/ready; sleep 300; else sleep 15; fi

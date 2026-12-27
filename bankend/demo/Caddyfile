@@ -9,25 +9,35 @@
 		-Server
 	}
 
-	# Everybody shares the demo logins. So nobody can change a password or a PIN, sign up with a real email, or send identity papers.
+	# Nobody sends identity papers, and nobody resets a password: the inbox of Ada is public. The gateway also refuses a new password
+	# or PIN for the shared logins (SharedLoginsFilter), and auth-service refuses a sign-up with a real email (SIGN_UP_DOMAINS).
 	@off {
 		method POST PUT PATCH
-		path /api/v1/auth/register* /api/v1/auth/resend-verification* /api/v1/auth/forgot-password* /api/v1/auth/reset-password* /api/v1/auth/change-password* /api/v1/wallet/pin* /api/v1/accounts/verification/identity* /api/v1/accounts/verification/upgrade*
+		path /api/v1/auth/forgot-password* /api/v1/auth/reset-password* /api/v1/accounts/verification/identity* /api/v1/accounts/verification/upgrade*
 	}
 	handle @off {
 		header Content-Type application/problem+json
-		respond `{"title":"Forbidden","status":403,"detail":"This is turned off in the public demo, because everybody shares these logins."}` 403
+		respond `{"title":"Forbidden","status":403,"detail":"This is turned off in the public demo, because it is shared by everybody."}` 403
 	}
 
-	# The emails of the one shared customer. The address is fixed here, so nobody can ask for another inbox.
+	# A visitor sees their own emails. The address is a long random one that only their browser and the staff pages know. For every other
+	# address the answer is the inbox of Ada, the shared customer, so nobody can read the emails of the staff or of the super admins.
 	handle /demo/inbox {
-		rewrite * /demo/inbox?to=ada@demo.elipay.example
+		@notVisitor not expression `{http.request.uri.query.to}.matches("^visitor-[a-z0-9]{12}@visitor[.]elipay[.]example$")`
+		rewrite @notVisitor /demo/inbox?to=ada@demo.elipay.example
 		reverse_proxy notification-service:8086
+	}
+
+	# The account number of Bola, so a new visitor has somebody to pay.
+	handle /demo/people {
+		rewrite * /people.json
+		reverse_proxy demo-keeper:8089
 	}
 
 	handle /api/* {
 		reverse_proxy api-gateway:8080 {
 			header_up -Origin
+			header_up X-From-Internet 1
 		}
 	}
 

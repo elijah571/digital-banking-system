@@ -4,6 +4,8 @@ import { PageHeader } from '../../components/layout/PageHeader';
 import { Panel } from '../../components/common/Panel';
 import { Button } from '../../components/buttons/Button';
 import { Field } from '../../components/common/Field';
+import { DemoInbox } from '../../components/demo/DemoInbox';
+import { DEMO } from '../../utils/demo';
 import { SectionHeading } from '../../components/common/SectionHeading';
 import { ApprovalDecisionModal } from '../../components/modals/ApprovalDecisionModal';
 import {
@@ -41,6 +43,7 @@ export function SecurityPage({ showToast, currentUser, accounts = [] }) {
 
   const submitPin = async (event) => {
     event.preventDefault();
+    const form = event.currentTarget;   // React empties it after the first await
     setPinError('');
 
     if (!otpRequested) {
@@ -54,7 +57,7 @@ export function SecurityPage({ showToast, currentUser, accounts = [] }) {
       return;
     }
 
-    const fields = new FormData(event.currentTarget);
+    const fields = new FormData(form);
     const pin = String(fields.get('newPin') || '');
     if (pin !== fields.get('confirmPin')) {
       setPinError('The new PINs do not match.');
@@ -67,7 +70,7 @@ export function SecurityPage({ showToast, currentUser, accounts = [] }) {
         password: fields.get('password'),
         pin,
       }).unwrap();
-      event.currentTarget.reset();
+      form.reset();
       setOtpRequested(false);
       showToast?.('Transaction PIN updated successfully.', 'success');
     } catch (failure) {
@@ -77,10 +80,11 @@ export function SecurityPage({ showToast, currentUser, accounts = [] }) {
 
   const submitPassword = async (event) => {
     event.preventDefault();
+    const form = event.currentTarget;   // React empties it after the first await
     setPasswordError('');
     setPasswordChanged(false);
 
-    const fields = new FormData(event.currentTarget);
+    const fields = new FormData(form);
     if (fields.get('newPassword') !== fields.get('confirmPassword')) {
       setPasswordError('The new passwords do not match.');
       return;
@@ -91,7 +95,7 @@ export function SecurityPage({ showToast, currentUser, accounts = [] }) {
         currentPassword: fields.get('currentPassword'),
         newPassword: fields.get('newPassword'),
       }).unwrap();
-      event.currentTarget.reset();
+      form.reset();
       setPasswordChanged(true);
       showToast?.('Password changed successfully.', 'success');
     } catch (failure) {
@@ -113,6 +117,7 @@ export function SecurityPage({ showToast, currentUser, accounts = [] }) {
               We’ll email a one-time code to your registered address before you update your 4-digit transaction PIN.
             </p>
             <form onSubmit={submitPin} className="space-y-4">
+              {otpRequested && DEMO && <DemoInbox email={currentUser?.email} />}
               {otpRequested && (
                 <>
                   <Field

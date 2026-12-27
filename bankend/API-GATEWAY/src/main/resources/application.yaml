@@ -224,3 +224,7 @@ management:
     web:
       exposure:
         include: ${MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE:health,info}
+
+# The public demo only: visitors cannot change the password or PIN of the logins of this email domain (SharedLoginsFilter).
+demo:
+  shared-logins-domain: ${SHARED_LOGINS_DOMAIN:}

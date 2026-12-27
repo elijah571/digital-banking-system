@@ -30,7 +30,7 @@ class NameEnquiryServiceTest {
         when(values.increment(NameEnquiryService.RATE_KEY + "user-1"))
                 .thenThrow(new RedisConnectionFailureException("test outage"));
         NameEnquiryService service = new NameEnquiryService(enquiries, accounts, payments, redis, "999", 20,
-                Duration.ofMinutes(10));
+                Duration.ofMinutes(10), new DemoOwnAccount("", "simulator", new org.springframework.mock.env.MockEnvironment()));
 
         RequestRefusedException refused = assertThrows(RequestRefusedException.class,
                 () -> service.enquire("user-1", "058", "0123456789"));

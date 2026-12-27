@@ -63,6 +63,8 @@ auth:
   access-request-ttl: ${STAFF_ACCESS_REQUEST_TTL:24h}
   # Secure flag on refresh_token / XSRF-TOKEN cookies. Keep false for local http dev; set true in prod (https) via AUTH_COOKIE_SECURE.
   cookie-secure: ${AUTH_COOKIE_SECURE:false}
+  # Empty: anybody can sign up. The public demo lists its made-up domains here, separated by commas.
+  sign-up-domains: ${SIGN_UP_DOMAINS:}
 
 # Service tokens for the internal API (wallet-plan 3.7). Minted by the calling service with iss=elibanking-internal and role=SERVICE.
 internal-auth:

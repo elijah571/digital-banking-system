@@ -13,6 +13,7 @@ export function VerifyTransferPage({
   onBack,
   isLoading = false,
   error = '',
+  email,
 }) {
   const [code, setCode] = useState('');
 
@@ -85,7 +86,7 @@ export function VerifyTransferPage({
         </Panel>
 
         <div className="space-y-4">
-        {DEMO && <DemoInbox />}
+        {DEMO && <DemoInbox email={email} />}
         <Panel className="h-fit p-5">
           <div className="flex items-center gap-2">
             <Activity size={17} className="text-gold-800" />

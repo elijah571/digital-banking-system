@@ -37,7 +37,7 @@ Pick any login below. The password is the same for all of them: **`Demo-Bank-202
 
 The transfer PIN of the three customers is `1234`. Only Ada's email codes are shown, so use her for large transfers. The [demo guide](docs/DEMO.md) has a 3-minute tour.
 
-Everybody shares these logins, so sign-up and password changes are turned off. The people and the money are made up. The super admin login is private.
+Everybody shares these logins, so their passwords and PINs can't be changed. To try the full journey, click **Create an account**: the demo gives you a made-up email and shows its messages on the page. New accounts are deleted when the demo is reset. The people and the money are made up. The super admin login is private.
 
 ### On your phone
 

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { ArrowRight, Landmark, Wallet } from 'lucide-react-native';
+import { DEMO } from '../../config';
 import { errorText, useOpenAccountMutation } from '../../store/api';
 import { c } from '../../theme';
 import { Button, Checks, Field, Notice, PageHeader, Panel, T, Tile } from '../../ui/kit';
@@ -15,8 +16,8 @@ export default function OpenAccount() {
   const { notify } = useShell();
   const [type, setType] = useState('Savings');
   const [name, setName] = useState('My savings');
-  const [phone, setPhone] = useState('');
-  const [amount, setAmount] = useState('1000');
+  const [phone, setPhone] = useState(() => (DEMO ? `080${Math.floor(1e7 + Math.random() * 9e7)}` : ''));   // nobody types a real number in the demo
+  const [amount, setAmount] = useState(DEMO ? '500000' : '1000');
   const [error, setError] = useState('');
   const [openAccount, { isLoading }] = useOpenAccountMutation();
 

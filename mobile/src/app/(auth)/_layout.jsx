@@ -10,9 +10,9 @@ export default function AuthLayout() {
       <DemoBanner />
       <Stack initialRouteName="login" screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.white } }}>
         <Stack.Screen name="login" />
-        {/* The shared demo refuses sign-up and password changes, because everybody uses its logins. */}
+        <Stack.Screen name="register" />
+        {/* The demo resets no passwords, because its inboxes are not private. */}
         <Stack.Protected guard={!DEMO}>
-          <Stack.Screen name="register" />
           <Stack.Screen name="forgot-password" />
         </Stack.Protected>
       </Stack>

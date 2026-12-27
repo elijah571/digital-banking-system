@@ -71,8 +71,9 @@ Visitors change things, so a fresh start every night is a good idea (`crontab -e
 ## How it stays safe
 
 - **One public door.** Caddy serves the website and passes `/api` to the gateway. Databases, Kafka and the services have no open port.
-- **Nobody can lock others out.** Changing a password or PIN, signing up and sending identity papers are turned off.
-- **No email is sent.** The page shows only the emails of the one demo customer. The services refuse to start with this inbox in production.
+- **Nobody can lock others out.** The shared logins can't change their password or PIN. Password reset and sending identity papers are turned off for everybody.
+- **Visitors can create their own account.** Only made-up `@visitor.elipay.example` emails are accepted, so no real email address is stored. The messages appear on the page. A reset deletes these accounts.
+- **No email is sent.** The page shows only the emails of Ada and of the made-up visitor emails. The services refuse to start with this inbox in production.
 - **The super admins are private.** Their passwords are random and are only in `demo.env` on the server.
 - **It repairs itself.** `demo-keeper` checks every 5 minutes. It adds demo money, opens blocked accounts after 20 minutes, and keeps a payout and a risk alert for staff to look at.
 - **No live keys.** The script refuses a live Stripe key.

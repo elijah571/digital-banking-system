@@ -3,6 +3,7 @@ package org.elibanking.authservice.config;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 import java.time.Duration;
+import java.util.List;
 
 /**
  * @param privateKey              signs the access tokens (ES256); no other service has it
@@ -19,6 +20,7 @@ import java.time.Duration;
  * @param secondAdminPassword     its initial password
  * @param accessRequestTtl        how long a staff access request waits for the second admin
  * @param cookieSecure            whether auth cookies carry the {@code Secure} attribute (true in prod/https, false for local http dev)
+ * @param signUpDomains           when it is not empty, only emails of these domains can sign up (the public demo: nobody gives a real email)
  */
 @ConfigurationProperties(prefix = "auth")
 public record AuthProperties(
@@ -35,6 +37,7 @@ public record AuthProperties(
         String secondAdminEmail,
         String secondAdminPassword,
         Duration accessRequestTtl,
-        boolean cookieSecure
+        boolean cookieSecure,
+        List<String> signUpDomains
 ) {
 }

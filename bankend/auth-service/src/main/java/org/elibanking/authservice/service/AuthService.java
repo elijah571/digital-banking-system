@@ -40,6 +40,7 @@ public class AuthService {
     @Transactional
     public UserResponse register(RegisterRequest request) {
         String email = normalize(request.email());
+        requireAllowedDomain(email);
         if (userRepository.existsByEmailIgnoreCase(email)) {
             throw new AuthException(HttpStatus.CONFLICT, "An account with this email already exists");
         }
@@ -173,6 +174,13 @@ public class AuthService {
         String token = tokenService.issue(user, TokenType.EMAIL_VERIFICATION, props.verificationTokenTtl());
         String link = props.publicBaseUrl() + "/api/v1/auth/verify-email?token=" + token;
         events.verificationRequested(user, link, props.verificationTokenTtl());
+    }
+
+    private void requireAllowedDomain(String email) {
+        var allowed = props.signUpDomains();
+        if (allowed != null && !allowed.isEmpty() && !allowed.contains(email.substring(email.lastIndexOf('@') + 1))) {
+            throw new AuthException(HttpStatus.FORBIDDEN, "Sign up with the made-up email of the demo, and not with a real one.");
+        }
     }
 
     private String dummyHash() {

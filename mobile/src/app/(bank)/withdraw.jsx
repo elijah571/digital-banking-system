@@ -2,11 +2,12 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import { ArrowRight, BadgeCheck, Clock3 } from 'lucide-react-native';
 import { useDispatch, useSelector } from 'react-redux';
+import { DEMO, DEMO_OWN_ACCOUNT } from '../../config';
 import { errorText, useBanksQuery, useCreateWithdrawalMutation, useNameEnquiryMutation } from '../../store/api';
 import { editWithdrawal, submitted } from '../../store/flow';
 import { c } from '../../theme';
 import { accountOptions, PinDialog, useBank } from '../../ui/bank';
-import { Button, Checks, Field, Notice, PageHeader, Panel, Select, T } from '../../ui/kit';
+import { Button, Checks, Field, LinkText, Notice, PageHeader, Panel, Select, T } from '../../ui/kit';
 import { go, Screen } from '../../ui/shell';
 import { BANK_PAYOUT_MIN } from '../../utils/limits';
 import { exceedsBalance, isValidAmount, money, toAmountString, toMinorUnits } from '../../utils/money';
@@ -75,6 +76,12 @@ export default function Withdraw() {
     <Screen>
       <PageHeader title="Withdraw to bank" description="Send money from your Eli‑Pay account to an external verified bank account." />
       <Panel style={{ padding: 18, gap: 16 }}>
+        {DEMO && (
+          <Notice kind="gold">
+            <T color={c.slate[700]}><T w={700}>Demo:</T> a withdrawal can go only to a bank account in your own name. We made one for you.</T>
+            <LinkText title="Use my demo bank account" style={{ marginTop: 6 }} onPress={() => editBank(DEMO_OWN_ACCOUNT)} />
+          </Notice>
+        )}
         <Select label="From account" required value={source?.id} options={accountOptions(accounts)} onChange={(accountId) => edit({ accountId })} />
         <Select label="Destination bank" required placeholder="Select destination bank" value={form.bankCode} options={banks.map((bank) => ({ value: bank.code, label: bank.name }))}
           onChange={(code) => editBank({ bankCode: code, bank: banks.find((bank) => bank.code === code)?.name || '' })} />
