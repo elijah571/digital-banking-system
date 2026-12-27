@@ -37,6 +37,12 @@ The customer's transfer PIN is `1234`. The [demo guide](docs/DEMO.md) has a 3-mi
 
 Everybody shares these logins, so sign-up and password changes are turned off. The people and the money are made up. The super admin login is private.
 
+### On your phone
+
+There is also an [Android and iPhone app](mobile/README.md), made with React Native and Expo. It uses the same API and has the same look.
+
+![Five screens of the mobile app](docs/images/mobile.png)
+
 ### Run the demo yourself
 
 [![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/elijah571/digital-banking-system)
@@ -148,6 +154,7 @@ All 36 tables are explained in the **[ERD](docs/ERD.md)**.
 | Data | MySQL 9, Flyway, Redis 8 |
 | Messages | Apache Kafka 4 |
 | Frontend | React 18, Redux Toolkit Query, Tailwind CSS, Vite |
+| Mobile app | React Native, Expo, Expo Router, Redux Toolkit Query |
 | Payments | Stripe, Flutterwave, Monnify, and a built-in simulator |
 | Tests | JUnit 5, Testcontainers, ArchUnit, and an end-to-end smoke test |
 | Delivery | Docker Compose, GitHub Actions |
@@ -237,6 +244,7 @@ digital-banking-system/
 ├── docs/ERD.md             Database diagrams
 ├── docs/DEMO.md            The public demo: how to run it, and a tour
 ├── frontend/               React app for customers and staff
+├── mobile/                 Android and iPhone app for customers (Expo)
 └── bankend/                The backend
     ├── API-GATEWAY/        The public door
     ├── auth-service/       Login and staff access

@@ -1,0 +1,25 @@
+{
+  "expo": {
+    "name": "Eli-Pay",
+    "slug": "elipay",
+    "scheme": "elipay",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "ios": { "supportsTablet": false, "bundleIdentifier": "com.elijah571.elipay" },
+    "android": {
+      "package": "com.elijah571.elipay",
+      "allowBackup": false,
+      "adaptiveIcon": { "backgroundColor": "#171717", "foregroundImage": "./assets/adaptive-icon.png" }
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      "expo-font",
+      "expo-sharing",
+      ["expo-splash-screen", { "backgroundColor": "#171717", "image": "./assets/logo.png", "imageWidth": 140 }],
+      ["@stripe/stripe-react-native", { "enableGooglePay": false }]
+    ]
+  }
+}

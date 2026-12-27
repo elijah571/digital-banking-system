@@ -1,0 +1,67 @@
+# Eli-Pay mobile app
+
+The customer side of the bank, for Android and iPhone. It is built with React Native and Expo SDK 58, uses the same API as the
+[website](../frontend), and has the same colours, words and steps.
+
+Customers can sign in, see balances and history, send money to another customer or another bank, confirm an unusual transfer
+with an email code, withdraw, add money by card, save beneficiaries, change their PIN or password, and freeze their account.
+
+## Run it on your phone
+
+You need Node.js 22.13 or newer, and an Android phone with the **Expo Go** app from the Play Store. If Expo Go says that this project
+needs another version, install the one for SDK 58 from [expo.dev/go](https://expo.dev/go).
+
+On an iPhone, Expo Go needs an Apple Developer account. See [Expo's guide](https://docs.expo.dev/get-started/expo-go/).
+
+```bash
+cd mobile
+npm install
+npx expo start
+```
+
+Scan the QR code with Expo Go. The phone and the computer must use the same Wi-Fi. If they
+cannot find each other, use `npx expo start --tunnel`.
+
+The app talks to the [public demo](../README.md#live-demo) by default. Sign in with `ada@demo.elipay.example`, password
+`Demo-Bank-2026`, transfer PIN `1234`.
+
+## Settings
+
+Copy `.env.example` to `.env` to change them, then start again with `npx expo start --clear`.
+
+| Name | What it does |
+|---|---|
+| `EXPO_PUBLIC_API_URL` | The bank to use. For a bank on your computer, use the computer's network address, such as `http://192.168.1.20:18080` |
+| `EXPO_PUBLIC_DEMO` | `true` for the shared demo. `false` turns on sign-up and "Forgot password?" |
+| `EXPO_PUBLIC_WEBSITE_URL` | The website of your own bank, for the steps that are finished there |
+| `EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY` | A Stripe **test** key (`pk_test_…`) for card deposits. Without it, deposits are off |
+
+These values are built into the app, so anybody can read them. Never put a secret key here.
+
+## How it is made
+
+| Folder | What is inside |
+|---|---|
+| `src/app` | One file for each screen (Expo Router) |
+| `src/ui` | The shared look: buttons, forms, menu, dialogs |
+| `src/store` | The API calls (RTK Query) and the payment that is being filled in |
+| `src/session.js` | Signing in, renewing the login and signing out |
+| `src/utils` | Money, dates, history, statement and safe payment retries |
+
+- **The login is safe on the phone.** The refresh token is in the Keychain or Keystore. The access token is only in memory. The
+  password and the PIN are never saved.
+- **A lost connection never sends money twice.** If the answer does not arrive, the next try uses the same `Idempotency-Key`, and
+  the backend gives back the first payment.
+- **Amounts are compared in kobo**, not with decimal numbers. The backend always decides.
+
+## Not in the app
+
+- Staff tools. Staff who sign in are sent to the website.
+- Sending identity papers. The backend accepts only WebM face videos, and phone cameras do not make them, so this is done on the
+  website.
+
+## Tests
+
+```bash
+npm test
+```

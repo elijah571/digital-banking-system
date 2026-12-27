@@ -51,6 +51,25 @@ jobs:
           name: surefire-${{ matrix.service }}
           path: bankend/${{ matrix.service }}/target/surefire-reports/
 
+  mobile:
+    name: test (mobile app)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - name: The Android and iPhone code can be built
+        run: npx expo export --platform android --platform ios
+
   e2e:
     name: compose up + smoke test
     needs: test
