@@ -32,6 +32,12 @@
 		reverse_proxy demo-keeper:8089
 	}
 
+	# The phone app gets the Stripe key from here, so nobody types it into the app. This key is public; the website shows it too.
+	handle /demo/settings {
+		header Content-Type application/json
+		respond `{"stripePublishableKey":"{$STRIPE_PUBLISHABLE_KEY}"}`
+	}
+
 	handle /api/* {
 		reverse_proxy api-gateway:8080 {
 			header_up -Origin

@@ -10,9 +10,8 @@ import java.util.List;
  * @param jwtIssuer               "iss" claim; the gateway only accepts tokens with this issuer
  * @param accessTokenTtl          lifetime of the JWT access token
  * @param refreshTokenTtl         lifetime of a refresh token
- * @param verificationTokenTtl    lifetime of the email-verification link
+ * @param verificationCodeTtl     lifetime of the 6-digit code that confirms an email
  * @param passwordResetTokenTtl   lifetime of the password-reset token
- * @param publicBaseUrl           public URL of the gateway, used to build the link in the verification email
  * @param passwordResetUrl        page that lets the user choose a new password (token is appended as ?token=)
  * @param adminEmail              admin account created on first start (optional)
  * @param adminPassword           its initial password
@@ -28,9 +27,8 @@ public record AuthProperties(
         String jwtIssuer,
         Duration accessTokenTtl,
         Duration refreshTokenTtl,
-        Duration verificationTokenTtl,
+        Duration verificationCodeTtl,
         Duration passwordResetTokenTtl,
-        String publicBaseUrl,
         String passwordResetUrl,
         String adminEmail,
         String adminPassword,

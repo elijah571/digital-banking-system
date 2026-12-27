@@ -163,12 +163,12 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.collectionVariables.set('verifyToken', '');",
+                  "pm.collectionVariables.set('verifyCode', '');",
                   "// Waits until the answer is there, then saves it for this request.",
                   "const look = (left) => pm.sendRequest({ url: pm.variables.replaceIn('{{inboxUrl}}/demo/inbox?to={{adaEmail}}'), method: 'GET' }, (error, answer) => {",
                   "  let found = null;",
-                  "  try { if (!error && answer.code === 200) found = ((emails) => { const old = pm.variables.get('verifyTokenUsed'); for (const email of emails) { const match = email.text.match(/verify-email\\?token=([A-Za-z0-9_-]+)/); if (match && match[1] !== old) return match[1]; } return null; })(answer.json()); } catch (e) { found = null; }",
-                  "  if (found) return pm.collectionVariables.set('verifyToken', found);",
+                  "  try { if (!error && answer.code === 200) found = ((emails) => { const old = pm.variables.get('verifyCodeUsed'); for (const email of emails) { const match = email.text.match(/confirmation code is ([0-9]{6})/); if (match && match[1] !== old) return match[1]; } return null; })(answer.json()); } catch (e) { found = null; }",
+                  "  if (found) return pm.collectionVariables.set('verifyCode', found);",
                   "  if (left > 0) setTimeout(() => look(left - 1), 1000);",
                   "});",
                   "look(30);"
@@ -181,17 +181,22 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Status is 200', () => pm.expect(pm.response.code, pm.response.text().slice(0, 300)).to.be.oneOf([200]));",
-                  "pm.test('The email arrived (did you run scripts/postman.sh start?)', () => pm.expect(pm.variables.get('verifyToken')).to.not.be.empty);",
-                  "pm.collectionVariables.set('verifyTokenUsed', pm.variables.get('verifyToken'));"
+                  "pm.test('The email arrived (did you run scripts/postman.sh start?)', () => pm.expect(pm.variables.get('verifyCode')).to.not.be.empty);",
+                  "pm.collectionVariables.set('verifyCodeUsed', pm.variables.get('verifyCode'));"
                 ]
               }
             }
           ],
           "request": {
-            "method": "GET",
-            "header": [],
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
             "url": {
-              "raw": "{{baseUrl}}/api/v1/auth/verify-email?token={{verifyToken}}",
+              "raw": "{{baseUrl}}/api/v1/auth/verify-email",
               "host": [
                 "{{baseUrl}}"
               ],
@@ -200,17 +205,20 @@
                 "v1",
                 "auth",
                 "verify-email"
-              ],
-              "query": [
-                {
-                  "key": "token",
-                  "value": "{{verifyToken}}"
-                }
               ]
             },
-            "description": "The link comes from the email by itself.",
+            "description": "The code comes from the email by itself.",
             "auth": {
               "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{adaEmail}}\",\n  \"code\": \"{{verifyCode}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
             }
           },
           "response": []
@@ -324,17 +332,18 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.collectionVariables.set('firstToken', '');",
+                  "pm.collectionVariables.set('firstCode', '');",
                   "// Waits until the answer is there, then saves it for this request.",
                   "const look = (left) => pm.sendRequest({ url: pm.variables.replaceIn('{{inboxUrl}}/demo/inbox?to={{samEmail}}'), method: 'GET' }, (error, answer) => {",
                   "  let found = null;",
-                  "  try { if (!error && answer.code === 200) found = ((emails) => { const old = pm.variables.get('firstTokenUsed'); for (const email of emails) { const match = email.text.match(/verify-email\\?token=([A-Za-z0-9_-]+)/); if (match && match[1] !== old) return match[1]; } return null; })(answer.json()); } catch (e) { found = null; }",
-                  "  if (found) return pm.collectionVariables.set('firstToken', found);",
+                  "  try { if (!error && answer.code === 200) found = ((emails) => { const old = pm.variables.get('firstCodeUsed'); for (const email of emails) { const match = email.text.match(/confirmation code is ([0-9]{6})/); if (match && match[1] !== old) return match[1]; } return null; })(answer.json()); } catch (e) { found = null; }",
+                  "  if (found) return pm.collectionVariables.set('firstCode', found);",
                   "  if (left > 0) setTimeout(() => look(left - 1), 1000);",
                   "});",
                   "look(30);",
                   "",
-                  "// The first link stops working now."
+                  "// The first code stops working now. The next one can be asked for after 30 seconds, so wait a little.",
+                  "setTimeout(() => {}, 31000);"
                 ]
               }
             },
@@ -344,7 +353,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Status is 200', () => pm.expect(pm.response.code, pm.response.text().slice(0, 300)).to.be.oneOf([200]));",
-                  "pm.collectionVariables.set('verifyTokenUsed', pm.variables.get('firstToken'));"
+                  "pm.collectionVariables.set('verifyCodeUsed', pm.variables.get('firstCode'));"
                 ]
               }
             }
@@ -393,12 +402,12 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.collectionVariables.set('verifyToken', '');",
+                  "pm.collectionVariables.set('verifyCode', '');",
                   "// Waits until the answer is there, then saves it for this request.",
                   "const look = (left) => pm.sendRequest({ url: pm.variables.replaceIn('{{inboxUrl}}/demo/inbox?to={{samEmail}}'), method: 'GET' }, (error, answer) => {",
                   "  let found = null;",
-                  "  try { if (!error && answer.code === 200) found = ((emails) => { const old = pm.variables.get('verifyTokenUsed'); for (const email of emails) { const match = email.text.match(/verify-email\\?token=([A-Za-z0-9_-]+)/); if (match && match[1] !== old) return match[1]; } return null; })(answer.json()); } catch (e) { found = null; }",
-                  "  if (found) return pm.collectionVariables.set('verifyToken', found);",
+                  "  try { if (!error && answer.code === 200) found = ((emails) => { const old = pm.variables.get('verifyCodeUsed'); for (const email of emails) { const match = email.text.match(/confirmation code is ([0-9]{6})/); if (match && match[1] !== old) return match[1]; } return null; })(answer.json()); } catch (e) { found = null; }",
+                  "  if (found) return pm.collectionVariables.set('verifyCode', found);",
                   "  if (left > 0) setTimeout(() => look(left - 1), 1000);",
                   "});",
                   "look(30);"
@@ -411,17 +420,22 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Status is 200', () => pm.expect(pm.response.code, pm.response.text().slice(0, 300)).to.be.oneOf([200]));",
-                  "pm.test('The email arrived (did you run scripts/postman.sh start?)', () => pm.expect(pm.variables.get('verifyToken')).to.not.be.empty);",
-                  "pm.collectionVariables.set('verifyTokenUsed', pm.variables.get('verifyToken'));"
+                  "pm.test('The email arrived (did you run scripts/postman.sh start?)', () => pm.expect(pm.variables.get('verifyCode')).to.not.be.empty);",
+                  "pm.collectionVariables.set('verifyCodeUsed', pm.variables.get('verifyCode'));"
                 ]
               }
             }
           ],
           "request": {
-            "method": "GET",
-            "header": [],
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
             "url": {
-              "raw": "{{baseUrl}}/api/v1/auth/verify-email?token={{verifyToken}}",
+              "raw": "{{baseUrl}}/api/v1/auth/verify-email",
               "host": [
                 "{{baseUrl}}"
               ],
@@ -430,17 +444,20 @@
                 "v1",
                 "auth",
                 "verify-email"
-              ],
-              "query": [
-                {
-                  "key": "token",
-                  "value": "{{verifyToken}}"
-                }
               ]
             },
-            "description": "The link comes from the email by itself.",
+            "description": "The code comes from the email by itself.",
             "auth": {
               "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{samEmail}}\",\n  \"code\": \"{{verifyCode}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
             }
           },
           "response": []
@@ -554,12 +571,12 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.collectionVariables.set('verifyToken', '');",
+                  "pm.collectionVariables.set('verifyCode', '');",
                   "// Waits until the answer is there, then saves it for this request.",
                   "const look = (left) => pm.sendRequest({ url: pm.variables.replaceIn('{{inboxUrl}}/demo/inbox?to={{chidiEmail}}'), method: 'GET' }, (error, answer) => {",
                   "  let found = null;",
-                  "  try { if (!error && answer.code === 200) found = ((emails) => { const old = pm.variables.get('verifyTokenUsed'); for (const email of emails) { const match = email.text.match(/verify-email\\?token=([A-Za-z0-9_-]+)/); if (match && match[1] !== old) return match[1]; } return null; })(answer.json()); } catch (e) { found = null; }",
-                  "  if (found) return pm.collectionVariables.set('verifyToken', found);",
+                  "  try { if (!error && answer.code === 200) found = ((emails) => { const old = pm.variables.get('verifyCodeUsed'); for (const email of emails) { const match = email.text.match(/confirmation code is ([0-9]{6})/); if (match && match[1] !== old) return match[1]; } return null; })(answer.json()); } catch (e) { found = null; }",
+                  "  if (found) return pm.collectionVariables.set('verifyCode', found);",
                   "  if (left > 0) setTimeout(() => look(left - 1), 1000);",
                   "});",
                   "look(30);"
@@ -572,17 +589,22 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Status is 200', () => pm.expect(pm.response.code, pm.response.text().slice(0, 300)).to.be.oneOf([200]));",
-                  "pm.test('The email arrived (did you run scripts/postman.sh start?)', () => pm.expect(pm.variables.get('verifyToken')).to.not.be.empty);",
-                  "pm.collectionVariables.set('verifyTokenUsed', pm.variables.get('verifyToken'));"
+                  "pm.test('The email arrived (did you run scripts/postman.sh start?)', () => pm.expect(pm.variables.get('verifyCode')).to.not.be.empty);",
+                  "pm.collectionVariables.set('verifyCodeUsed', pm.variables.get('verifyCode'));"
                 ]
               }
             }
           ],
           "request": {
-            "method": "GET",
-            "header": [],
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
             "url": {
-              "raw": "{{baseUrl}}/api/v1/auth/verify-email?token={{verifyToken}}",
+              "raw": "{{baseUrl}}/api/v1/auth/verify-email",
               "host": [
                 "{{baseUrl}}"
               ],
@@ -591,17 +613,20 @@
                 "v1",
                 "auth",
                 "verify-email"
-              ],
-              "query": [
-                {
-                  "key": "token",
-                  "value": "{{verifyToken}}"
-                }
               ]
             },
-            "description": "The link comes from the email by itself.",
+            "description": "The code comes from the email by itself.",
             "auth": {
               "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{chidiEmail}}\",\n  \"code\": \"{{verifyCode}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
             }
           },
           "response": []

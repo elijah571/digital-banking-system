@@ -11,6 +11,7 @@ export default function AuthLayout() {
       <Stack initialRouteName="login" screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.white } }}>
         <Stack.Screen name="login" />
         <Stack.Screen name="register" />
+        <Stack.Screen name="verify-email" />
         {/* The demo resets no passwords, because its inboxes are not private. */}
         <Stack.Protected guard={!DEMO}>
           <Stack.Screen name="forgot-password" />

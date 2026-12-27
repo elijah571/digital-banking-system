@@ -56,7 +56,7 @@ address() {
   else
     put DEMO_SITE :80; url=http://localhost:8088
   fi
-  put DEMO_URL "$url"; put APP_PUBLIC_URL "$url"; put PASSWORD_RESET_URL "$url/reset-password"; put CORS_ALLOWED_ORIGINS "$url"
+  put DEMO_URL "$url"; put PASSWORD_RESET_URL "$url/reset-password"; put CORS_ALLOWED_ORIGINS "$url"
 }
 
 start() {

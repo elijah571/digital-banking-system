@@ -322,7 +322,6 @@ services:
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
       SECOND_ADMIN_EMAIL: ${SECOND_ADMIN_EMAIL:-}
       SECOND_ADMIN_PASSWORD: ${SECOND_ADMIN_PASSWORD:-}
-      APP_PUBLIC_URL: ${APP_PUBLIC_URL:-http://localhost:${GATEWAY_PORT:-8080}}
       PASSWORD_RESET_URL: ${PASSWORD_RESET_URL:-http://localhost:3000/reset-password}
     depends_on:
       db-users:

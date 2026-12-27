@@ -19,7 +19,7 @@ import java.util.Base64;
 import java.util.HexFormat;
 import java.util.Optional;
 
-/** Random single-use tokens (verification, reset, refresh). Only their SHA-256 hash is persisted. */
+/** Random single-use tokens (reset, refresh). Only their SHA-256 hash is persisted. */
 @Service
 @RequiredArgsConstructor
 public class OpaqueTokenService {

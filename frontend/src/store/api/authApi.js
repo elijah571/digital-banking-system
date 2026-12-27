@@ -35,8 +35,8 @@ export const authApi = baseApi.injectEndpoints({
     changePassword: build.mutation({
       query: (body) => ({ url: '/api/v1/auth/change-password', method: 'POST', body }),
     }),
-    verifyEmail: build.query({
-      query: (token) => `/api/v1/auth/verify-email?token=${encodeURIComponent(token)}`,
+    verifyEmail: build.mutation({
+      query: (body) => ({ url: '/api/v1/auth/verify-email', method: 'POST', body }),
     }),
   }),
   overrideExisting: false,
@@ -53,6 +53,5 @@ export const {
   useForgotPasswordMutation,
   useResetPasswordMutation,
   useChangePasswordMutation,
-  useVerifyEmailQuery,
-  useLazyVerifyEmailQuery,
+  useVerifyEmailMutation,
 } = authApi;

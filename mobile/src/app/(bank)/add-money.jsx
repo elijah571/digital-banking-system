@@ -2,8 +2,8 @@ import { useEffect, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { ArrowRight, CreditCard, Shield } from 'lucide-react-native';
 import { useDispatch } from 'react-redux';
-import { STRIPE_KEY } from '../../config';
-import { api, errorText, useCreateDepositMutation, useDepositQuery } from '../../store/api';
+import { DEMO, STRIPE_KEY } from '../../config';
+import { api, errorText, useCreateDepositMutation, useDemoSettingsQuery, useDepositQuery } from '../../store/api';
 import { c } from '../../theme';
 import { accountOptions, useBank } from '../../ui/bank';
 import { CardPayment } from '../../ui/CardPayment';
@@ -23,6 +23,8 @@ export default function AddMoney() {
   const [deposit, setDeposit] = useState(null);
   const [error, setError] = useState('');
   const [create, { isLoading }] = useCreateDepositMutation();
+  const { data: settings, isLoading: isAsking } = useDemoSettingsQuery(undefined, { skip: !DEMO || Boolean(STRIPE_KEY) });
+  const stripeKey = STRIPE_KEY || settings?.stripePublishableKey;
   const account = accounts.find((item) => item.id === accountId) || accounts[0];
 
   const amountError = !amount
@@ -45,9 +47,9 @@ export default function AddMoney() {
   return (
     <Screen>
       <PageHeader title="Add money" description="Top up your account securely with a debit or credit card." />
-      {deposit ? <Checkout deposit={deposit} onRestart={() => { setDeposit(null); setAmount(''); }} /> : (
+      {deposit ? <Checkout deposit={deposit} stripeKey={stripeKey} onRestart={() => { setDeposit(null); setAmount(''); }} /> : (
         <Panel style={{ padding: 18, gap: 16 }}>
-          {!STRIPE_KEY && <Notice kind="amber">Card payments are not set up in this copy of the app, so you cannot finish a deposit here yet.</Notice>}
+          {!stripeKey && !isAsking && <Notice kind="amber">Card payments are not set up on this server, so you cannot add money yet.</Notice>}
           <Select label="Credit to" required value={account?.id} options={accountOptions(accounts)} onChange={setAccountId} />
           <Field label="Amount (NGN)" required placeholder="50,000.00" keyboardType="decimal-pad" value={amount} onChangeText={setAmount} error={amountError}
             hint={`Minimum card deposit ${money(CARD_DEPOSIT_MIN)} · Maximum ${money(MAX)}`} />
@@ -67,7 +69,7 @@ export default function AddMoney() {
             <View style={{ flex: 1 }}><T w={700}>Secure card checkout</T><T size={12} color={c.slate[600]}>Stripe takes the payment on its own form.</T></View>
           </View>
           <Notice>{error}</Notice>
-          <Button title="Continue to secure checkout" after={ArrowRight} disabled={!STRIPE_KEY || !account || !amount || Boolean(amountError)} loading={isLoading} loadingText="Initiating checkout…" onPress={start} />
+          <Button title="Continue to secure checkout" after={ArrowRight} disabled={!stripeKey || !account || !amount || Boolean(amountError)} loading={isLoading} loadingText="Initiating checkout…" onPress={start} />
         </Panel>
       )}
       <Panel style={{ padding: 18, marginTop: 14 }}>
@@ -78,7 +80,7 @@ export default function AddMoney() {
   );
 }
 
-function Checkout({ deposit, onRestart }) {
+function Checkout({ deposit, stripeKey, onRestart }) {
   const dispatch = useDispatch();
   const [over, setOver] = useState(false);
   const { data } = useDepositQuery(deposit.depositId, { pollingInterval: over ? 0 : 3000 });
@@ -101,7 +103,7 @@ function Checkout({ deposit, onRestart }) {
       {status === 'EXPIRED' && <Notice>This deposit was not paid in time. Start another deposit to try again.</Notice>}
       {status === 'FAILED' && <Notice>{`The deposit did not go through${data?.failureReason ? `: ${data.failureReason}` : '.'} Start another deposit to try again.`}</Notice>}
       {!over && <T color={c.slate[500]}>Your balance updates by itself after the payment is confirmed.</T>}
-      {!over && deposit.clientSecret && <CardPayment clientSecret={deposit.clientSecret} />}
+      {!over && deposit.clientSecret && <CardPayment stripeKey={stripeKey} clientSecret={deposit.clientSecret} />}
       <LinkText title="Start another deposit" onPress={onRestart} />
     </Panel>
   );

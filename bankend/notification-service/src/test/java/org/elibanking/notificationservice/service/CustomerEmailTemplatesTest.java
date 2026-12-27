@@ -19,7 +19,7 @@ class CustomerEmailTemplatesTest {
                 CustomerEmailTemplates.withdrawal("pending", "2500.00", "NGN", "1234567890", "Access Bank", "out-1", ""),
                 CustomerEmailTemplates.transfer("successful", "2500.00", "NGN", "1234567890", "Ada", "tx-1", ""),
                 CustomerEmailTemplates.fraudAlert("1234567890", "2500.00 NGN", "tx-2", "Unusual activity"),
-                CustomerEmailTemplates.emailVerification("Ada", "https://bank.example/verify?t=token", "30 minutes"),
+                CustomerEmailTemplates.emailVerification("Ada", "123456", "10 minutes"),
                 CustomerEmailTemplates.passwordReset("Ada", "https://bank.example/reset?t=token", "123456", "30 minutes"),
                 CustomerEmailTemplates.passwordChanged("Ada"),
                 CustomerEmailTemplates.pinChanged("Ada"),
@@ -49,7 +49,7 @@ class CustomerEmailTemplatesTest {
     @Test
     void refusesUnsafeAuthenticationLinks() {
         assertThrows(IllegalArgumentException.class,
-                () -> CustomerEmailTemplates.emailVerification("Ada", "javascript:alert(1)", "30 minutes"));
+                () -> CustomerEmailTemplates.passwordReset("Ada", "javascript:alert(1)", "123456", "30 minutes"));
         assertThrows(IllegalArgumentException.class,
                 () -> CustomerEmailTemplates.passwordReset("Ada", "https://user@bank.example/reset", "123456", "30 minutes"));
     }

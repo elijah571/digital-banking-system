@@ -10,7 +10,7 @@ Compose reads configuration from `bankend/prod.env` when deployed with `--env-fi
 | --- | --- | --- |
 | `PAYOUT_PROVIDER` | `simulator` | Select `simulator` or `flutterwave`. The simulator is the local, test, and CI default; Flutterwave is the preferred external provider. Must be the same value in wallet-service and payment-service. |
 | `FLUTTERWAVE_SECRET_KEY` | empty | Required for Flutterwave. Use a test key (`FLWSECK_TEST-...`) outside the `prod` profile and a live key only with the `prod` profile. Never logged; never exposed to the frontend. |
-| `FLUTTERWAVE_WEBHOOK_SECRET` | empty | The dashboard "secret hash". Set the dashboard webhook URL to `<APP_PUBLIC_URL>/webhooks/flutterwave`: the gateway passes that one path on. `/webhooks/flutterwave` compares it to the `verif-hash` header. Required for Flutterwave. |
+| `FLUTTERWAVE_WEBHOOK_SECRET` | empty | The dashboard "secret hash". Set the dashboard webhook URL to `https://<your public gateway address>/webhooks/flutterwave`: the gateway passes that one path on. `/webhooks/flutterwave` compares it to the `verif-hash` header. Required for Flutterwave. |
 | `FLUTTERWAVE_ENCRYPTION_KEY` | empty | Flutterwave encryption key. Not used for NGN bank transfers; kept only for flows that require it. Never logged. |
 | `FLUTTERWAVE_BASE_URL` | `https://api.flutterwave.com/v3` | Flutterwave V3 API base URL; override only for a controlled test stub. |
 | `OWN_BANK_CODE` | required | Bank code for this bank. Transfers with this code use the internal transaction flow. |
@@ -48,7 +48,7 @@ The following variables are read by the Compose files. Required values have no p
 | `STRIPE_PUBLISHABLE_KEY`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | Stripe card deposit integration. |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_MAIL`, `SMTP_PASSWORD`, `MAIL_FROM` | Outbound email delivery. |
 | `MAIL_LOG_CONTENT` | Development-only message logging switch; keep disabled in production. |
-| `APP_PUBLIC_URL`, `PASSWORD_RESET_URL` | Public application and password-reset URLs. |
+| `PASSWORD_RESET_URL` | The page of the website where a person chooses a new password. |
 | `CORS_ALLOWED_ORIGINS` | Allowed browser origins. Set explicit origins for production. |
 | `GATEWAY_PORT`, `REDIS_HOST_PORT` | Host ports for the gateway and Redis in the development Compose file. |
 
