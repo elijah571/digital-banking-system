@@ -1,6 +1,5 @@
 import { createApi } from '@reduxjs/toolkit/query/react';
 import { randomUUID } from 'expo-crypto';
-import { VISITOR } from '../config';
 import { NetworkError, refreshSession, request } from '../session';
 import { signedIn, signedOut } from './auth';
 
@@ -16,7 +15,7 @@ async function send(args, accessToken) {
     const answer = await request(`${url}${query}`, {
       method,
       headers: {
-        Accept: 'application/json, */*;q=0.8',   // the "email verified" answer is a web page
+        Accept: 'application/json',
         'X-Request-Id': randomUUID(),
         ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
         ...(body ? { 'Content-Type': 'application/json' } : {}),
@@ -112,10 +111,9 @@ export const api = createApi({
     requestPinCode: build.mutation({ query: () => ({ url: '/api/v1/wallet/pin/otp', method: 'POST' }) }),
     changePin: build.mutation({ query: (body) => ({ url: '/api/v1/wallet/pin', method: 'PUT', body }) }),
 
-    // Only the demo has these: the emails of a visitor or of the shared customer, and whom a new visitor can pay.
-    demoInbox: build.query({ query: (email) => ({ url: '/demo/inbox', params: { to: VISITOR.test(email || '') ? email : undefined } }) }),
+    // Only the demo has these: the emails of the shared customer, and whom a new visitor can pay.
+    demoInbox: build.query({ query: () => '/demo/inbox' }),
     demoPeople: build.query({ query: () => '/demo/people' }),
-    confirmEmail: build.mutation({ query: (token) => ({ url: '/api/v1/auth/verify-email', params: { token } }) }),
   }),
 });
 
@@ -125,7 +123,7 @@ export const {
   useFreezeMyAccountsMutation, useBanksQuery, useNameEnquiryMutation, useTransferMutation, useVerifyTransferMutation,
   useTransactionQuery, useTransactionHistoryQuery, useCreateDepositMutation, useDepositQuery, useCreateWithdrawalMutation,
   useWithdrawalQuery, usePayoutQuery, useCancelWithdrawalMutation, useTransferLimitsQuery, useRequestPinCodeMutation,
-  useChangePinMutation, useDemoInboxQuery, useDemoPeopleQuery, useConfirmEmailMutation,
+  useChangePinMutation, useDemoInboxQuery, useDemoPeopleQuery,
 } = api;
 
 export const errorText = (failure, fallback) => failure?.data?.detail || failure?.data?.message || failure?.message || fallback;

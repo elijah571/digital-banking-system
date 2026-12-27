@@ -13,8 +13,7 @@ import {
   useResetPasswordMutation,
   useResendVerificationMutation,
 } from '../../store/api';
-import { DEMO, newVisitorEmail } from '../../utils/demo';
-import { DemoInbox } from '../../components/demo/DemoInbox';
+import { DEMO } from '../../utils/demo';
 
 export function AuthPage({ view, setView, onSignIn, showToast }) {
   const isRegister = view === 'register';
@@ -27,8 +26,6 @@ export function AuthPage({ view, setView, onSignIn, showToast }) {
 
   const dispatch = useDispatch();
   const [sent, setSent] = useState(false);
-  const [visitorEmail] = useState(newVisitorEmail);
-  const [confirmed, setConfirmed] = useState(false);
   const [resetComplete, setResetComplete] = useState(false);
   const [login, loginState] = useLoginMutation();
   const [register, registerState] = useRegisterMutation();
@@ -99,6 +96,15 @@ export function AuthPage({ view, setView, onSignIn, showToast }) {
     }
   };
 
+  const sendLinkAgain = async (email) => {
+    try {
+      await resendVerification({ email }).unwrap();
+      showToast?.('A new verification email has been sent.', 'success');
+    } catch {
+      showToast?.('Could not resend the verification email.', 'error');
+    }
+  };
+
   return (
     <main className="grid min-h-screen bg-white lg:grid-cols-[1.05fr_0.95fr]">
       {/* Left Branding Hero */}
@@ -149,35 +155,15 @@ export function AuthPage({ view, setView, onSignIn, showToast }) {
                 <span className="font-semibold text-ink">
                   {sessionStorage.getItem('registrationEmail') || 'your email address'}
                 </span>
-                . Please verify your email before signing in.
+                . Open it, then come back and sign in. If you don’t see it, look in your spam folder.
               </p>
-              {DEMO && (
-                <div className="mt-6">
-                  <DemoInbox
-                    email={sessionStorage.getItem('registrationEmail')}
-                    onConfirmed={() => {
-                      setConfirmed(true);
-                      setView('login');
-                    }}
-                  />
-                </div>
-              )}
-              <Button variant={DEMO ? 'secondary' : 'primary'} className="mt-6 w-full" onClick={() => setView('login')}>
+              <Button className="mt-6 w-full" onClick={() => setView('login')}>
                 Back to sign in
               </Button>
               <button
                 className="mt-4 text-xs font-semibold text-gold-800 hover:text-gold-900 transition disabled:opacity-50"
                 disabled={resendState.isLoading}
-                onClick={async () => {
-                  try {
-                    await resendVerification({
-                      email: sessionStorage.getItem('registrationEmail'),
-                    }).unwrap();
-                    showToast?.('A new verification email has been sent.', 'success');
-                  } catch {
-                    showToast?.('Could not resend the verification email.', 'error');
-                  }
-                }}
+                onClick={() => sendLinkAgain(sessionStorage.getItem('registrationEmail'))}
               >
                 {resendState.isLoading ? 'Sending…' : 'Resend verification email'}
               </button>
@@ -245,7 +231,8 @@ export function AuthPage({ view, setView, onSignIn, showToast }) {
                   <Field
                     name="fullName"
                     label="Full name"
-                    placeholder={DEMO ? 'A made-up name' : 'Your legal full name'}
+                    hint={DEMO ? 'Other visitors can see this name, so a made-up one is fine.' : undefined}
+                    placeholder={DEMO ? 'Your name' : 'Your legal full name'}
                     autoComplete={DEMO ? 'off' : 'name'}
                     maxLength={100}
                     disabled={isLoading}
@@ -255,9 +242,8 @@ export function AuthPage({ view, setView, onSignIn, showToast }) {
                 {!isReset && (
                   <Field
                     key={isRegister ? 'new-email' : 'email'}
-                    defaultValue={DEMO && isRegister ? visitorEmail : (DEMO && sessionStorage.getItem('registrationEmail')) || ''}
-                    readOnly={DEMO && isRegister}
-                    hint={DEMO && isRegister ? 'We made this email for you. Copy it if you want to sign in again later.' : undefined}
+                    defaultValue={isRegister ? '' : sessionStorage.getItem('registrationEmail') || ''}
+                    hint={DEMO && isRegister ? 'Use your real email: we send a link to it. It is deleted when the demo is reset.' : undefined}
                     name="email"
                     label="Email address"
                     type="email"
@@ -330,16 +316,20 @@ export function AuthPage({ view, setView, onSignIn, showToast }) {
                   </div>
                 )}
 
-                {confirmed && !isRegister && !error && (
-                  <p role="status" className="rounded-xl bg-green-50 p-3 text-xs font-medium text-green-800">
-                    Your email is confirmed. Sign in with the password that you chose.
-                  </p>
-                )}
-
                 {error && (
                   <p role="alert" className="rounded-xl bg-rose-50 p-3 text-xs text-rose-700 font-medium">
                     {error}
                   </p>
+                )}
+                {error.startsWith('Email not verified') && (
+                  <button
+                    type="button"
+                    className="block w-full text-center text-xs font-semibold text-gold-800 hover:text-gold-900 transition disabled:opacity-50"
+                    disabled={resendState.isLoading}
+                    onClick={(event) => sendLinkAgain(event.currentTarget.form.elements.email.value.trim())}
+                  >
+                    {resendState.isLoading ? 'Sending…' : 'Send the link again'}
+                  </button>
                 )}
 
                 <Button

@@ -5,20 +5,33 @@ import { ArrowRight } from 'lucide-react-native';
 import { useDispatch } from 'react-redux';
 import { CODE_URL, DEMO } from '../../config';
 import { signIn } from '../../session';
+import { errorText, useResendVerificationMutation } from '../../store/api';
 import { signedIn } from '../../store/auth';
 import { c } from '../../theme';
 import { AuthPage } from '../../ui/auth';
 import { Button, Field, LinkText, Notice, T } from '../../ui/kit';
+import { useShell } from '../../ui/shell';
 
 export default function Login() {
   const dispatch = useDispatch();
   const { email: newEmail } = useLocalSearchParams();
   const [email, setEmail] = useState(newEmail || '');
   const [password, setPassword] = useState('');
-  // This screen is already open under the sign-up screen, so the new email arrives later.
+  // This screen is already open under the sign-up screen, so the email arrives later.
   useEffect(() => { if (newEmail) setEmail(newEmail); }, [newEmail]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const { notify } = useShell();
+  const [resend, resendState] = useResendVerificationMutation();
+
+  const sendLinkAgain = async () => {
+    try {
+      await resend({ email: email.trim() }).unwrap();
+      notify('A new verification email has been sent.', 'success');
+    } catch (failure) {
+      notify(errorText(failure, 'Could not resend the verification email.'), 'error');
+    }
+  };
 
   const submit = async () => {
     if (busy) return;
@@ -44,8 +57,8 @@ export default function Login() {
       <Field label="Password" required value={password} onChangeText={setPassword} placeholder="Enter your password" editable={!busy}
         secureTextEntry autoCapitalize="none" autoComplete="current-password" textContentType="password" returnKeyType="go" onSubmitEditing={submit} />
       {!DEMO && <LinkText title="Forgot password?" size={12} style={{ alignSelf: 'flex-end' }} onPress={() => router.push('/forgot-password')} />}
-      {newEmail && !error && <Notice kind="success">Your email is confirmed. Sign in with the password that you chose.</Notice>}
       <Notice>{error}</Notice>
+      {error.startsWith('Email not verified') && <LinkText title="Send the link again" disabled={resendState.isLoading} onPress={sendLinkAgain} style={{ alignSelf: 'center' }} />}
       <Button title="Sign in" after={ArrowRight} onPress={submit} loading={busy} loadingText="Please wait…" />
       <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 5, marginTop: 10 }}>
         <T color={c.slate[500]}>New to Eli?</T>

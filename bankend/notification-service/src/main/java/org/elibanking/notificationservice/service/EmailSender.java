@@ -27,6 +27,7 @@ public class EmailSender {
     private final boolean logContent;
     private final boolean logOnly;
     private DemoInbox demoInbox;
+    private EmailLimit limit = new EmailLimit(0, 0);
 
     public EmailSender(ObjectProvider<JavaMailSender> mailSender,
                        @Value("${spring.mail.username:}") String username,
@@ -50,6 +51,11 @@ public class EmailSender {
         this.demoInbox = demoInbox;
     }
 
+    @Autowired
+    void setLimit(EmailLimit limit) {
+        this.limit = limit;
+    }
+
     public void send(String to, String subject, String html, String plainText) {
         if (demoInbox != null && demoInbox.keep(to, subject, plainText)) {
             log.info("Email kept in the demo inbox to={} subject={}", maskEmail(to), subject);
@@ -62,6 +68,10 @@ public class EmailSender {
         }
         if (!isConfigured()) {
             log.info("EMAIL not sent to={} subject={} because SMTP is not configured", maskEmail(to), subject);
+            return;
+        }
+        if (!limit.allows(to)) {
+            log.warn("Email NOT sent to={} subject={}: too many emails", maskEmail(to), subject);
             return;
         }
         try {

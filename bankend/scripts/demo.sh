@@ -32,6 +32,18 @@ settings() {
   fi
 }
 
+# With a mailbox (SMTP_MAIL and SMTP_PASSWORD in demo.env) people sign up with their real email. Without it nobody can sign up.
+mail() {
+  if [[ -n "$(value SMTP_MAIL)" && -n "$(value SMTP_PASSWORD)" ]]; then
+    [[ "$(value MAIL_FROM)" != *example.com* ]] || put MAIL_FROM "$(value SMTP_MAIL)"
+    put DEMO_MAIL_LOG_ONLY false; put DEMO_SIGN_UP_DOMAINS ""
+    echo "emails: sent from $(value SMTP_MAIL)"
+  else
+    put DEMO_MAIL_LOG_ONLY true; put DEMO_SIGN_UP_DOMAINS demo.elipay.example
+    echo "emails: OFF, so nobody can create an account. Put SMTP_MAIL and SMTP_PASSWORD in $FILE to turn them on."
+  fi
+}
+
 address() {
   local site=${1:-} url
   if [[ -n "$site" ]]; then
@@ -56,8 +68,8 @@ start() {
 }
 
 case "${1:-}" in
-  up) settings; address "${2:-}"; start ;;
-  reset) settings; address; "${DC[@]}" down --volumes=false; docker volume rm -f "${PROJECT}_mysql_data_lts97" > /dev/null; start ;;
+  up) settings; mail; address "${2:-}"; start ;;
+  reset) settings; mail; address; "${DC[@]}" down --volumes=false; docker volume rm -f "${PROJECT}_mysql_data_lts97" > /dev/null; start ;;
   stop) "${DC[@]}" down ;;
   status) "${DC[@]}" ps --format 'table {{.Service}}\t{{.Status}}'; "${DC[@]}" logs --no-log-prefix --tail 15 demo-keeper ;;
   *) sed -n '2,6p' "$0"; exit 1 ;;

@@ -10,6 +10,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.elibanking.authservice.config.AuthProperties;
 import org.elibanking.authservice.dto.*;
 import org.elibanking.authservice.exception.AuthException;
 import org.elibanking.authservice.service.AuthService;
@@ -25,6 +26,8 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.util.HtmlUtils;
 
+import java.net.URI;
+
 @RestController
 @RequestMapping("/api/v1/auth")
 @RequiredArgsConstructor
@@ -33,6 +36,7 @@ public class AuthController {
 
     private final AuthService authService;
     private final CookieService cookieService;
+    private final AuthProperties props;
 
     @PostMapping("/register")
     @SecurityRequirements
@@ -56,10 +60,10 @@ public class AuthController {
     public ResponseEntity<String> verifyEmail(@Parameter(description = "Token from the email link") @RequestParam String token) {
         try {
             authService.verifyEmail(token);
-            return ResponseEntity.ok(page("Email verified", "Your email has been verified. You can now log in."));
+            return ResponseEntity.ok(page("Email verified", "Your email has been verified. You can now sign in, here or in the app.", signInUrl()));
         } catch (AuthException e) {
             return ResponseEntity.badRequest().body(page("Verification failed",
-                    "This link is invalid, already used or expired. Request a new one from the app."));
+                    "This link is invalid, already used or expired. If you already confirmed your email, sign in.", signInUrl()));
         }
     }
 
@@ -170,11 +174,18 @@ public class AuthController {
         return new MessageResponse("Password changed");
     }
 
-    private static String page(String title, String message) {
+    /** The website is where the password reset page is. */
+    private String signInUrl() {
+        return URI.create(props.passwordResetUrl()).resolve("/login").toString();
+    }
+
+    private static String page(String title, String message, String signInUrl) {
         return """
-                <!doctype html><html><head><meta charset="utf-8"><title>%s</title>
-                <style>body{font-family:sans-serif;max-width:480px;margin:80px auto;text-align:center;color:#222}</style>
-                </head><body><h2>%s</h2><p>%s</p></body></html>"""
-                .formatted(HtmlUtils.htmlEscape(title), HtmlUtils.htmlEscape(title), HtmlUtils.htmlEscape(message));
+                <!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>%s</title>
+                <style>body{font-family:sans-serif;max-width:480px;margin:80px auto;text-align:center;color:#222;padding:0 20px}
+                a{display:inline-block;margin-top:16px;padding:12px 28px;border-radius:12px;background:#d4a82a;color:#171717;font-weight:700;text-decoration:none}</style>
+                </head><body><h2>%s</h2><p>%s</p><a href="%s">Sign in</a></body></html>"""
+                .formatted(HtmlUtils.htmlEscape(title), HtmlUtils.htmlEscape(title), HtmlUtils.htmlEscape(message),
+                        HtmlUtils.htmlEscape(signInUrl));
     }
 }

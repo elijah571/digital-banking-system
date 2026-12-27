@@ -4,7 +4,7 @@ import { PageHeader } from '../../components/layout/PageHeader';
 import { Panel } from '../../components/common/Panel';
 import { Button } from '../../components/buttons/Button';
 import { DemoInbox } from '../../components/demo/DemoInbox';
-import { DEMO } from '../../utils/demo';
+import { isSharedLogin } from '../../utils/demo';
 import { money } from '../../data';
 
 export function VerifyTransferPage({
@@ -86,7 +86,7 @@ export function VerifyTransferPage({
         </Panel>
 
         <div className="space-y-4">
-        {DEMO && <DemoInbox email={email} />}
+        {isSharedLogin(email) && <DemoInbox />}
         <Panel className="h-fit p-5">
           <div className="flex items-center gap-2">
             <Activity size={17} className="text-gold-800" />
