@@ -11,6 +11,7 @@ import {
   useCancelWithdrawalMutation,
 } from '../../store/api';
 import { money } from '../../data';
+import { localTime } from '../../utils/time';
 
 export function TransferStatusPage({ transfer, setView }) {
   const { data: transaction } = useTransactionQuery(transfer.transactionId, {
@@ -108,9 +109,7 @@ export function TransferStatusPage({ transfer, setView }) {
               ['Reference', transfer.transactionId || '—'],
               [
                 'Date',
-                result?.createdAt
-                  ? new Date(result.createdAt).toLocaleString()
-                  : '—',
+                localTime(result?.createdAt),
               ],
             ].map(([label, value]) => (
               <div key={label} className="flex justify-between gap-3 py-3 text-xs">

@@ -73,6 +73,7 @@ import {
 } from './store/api';
 import { DemoBanner } from './components/demo/DemoBanner';
 import { DEMO } from './utils/demo';
+import { localTime } from './utils/time';
 import { buildHistory } from './utils/activity';
 import { hasPermission, isStaffUser, isSuperAdmin } from './utils/permissions';
 import { homeView, roleOfHome, STAFF_HOMES, staffRole } from './utils/staffHomes';
@@ -309,7 +310,7 @@ function Session({ restore, onEnd }) {
         bank: `${payout.bankCode} · ${payout.destinationAccountNumber?.slice(-4) || ''}`,
         amount: Number(payout.amount),
         risk: payout.state || payout.status || 'PENDING_APPROVAL',
-        requested: payout.createdAt ? new Date(payout.createdAt).toLocaleString() : payout.state || 'Pending approval',
+        requested: payout.createdAt ? localTime(payout.createdAt) : payout.state || 'Pending approval',
       }))
     );
   }, [payoutRows]);

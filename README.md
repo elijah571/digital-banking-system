@@ -35,7 +35,7 @@ Pick any login below. The password is the same for all of them: **`Demo-Bank-202
 
 The customer's transfer PIN is `1234`. The [demo guide](docs/DEMO.md) has a 3-minute tour.
 
-Everybody shares these logins, so passwords cannot be changed. The people and the money are made up. The super admin login is private.
+Everybody shares these logins, so sign-up and password changes are turned off. The people and the money are made up. The super admin login is private.
 
 ### Run the demo yourself
 

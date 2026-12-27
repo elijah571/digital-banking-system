@@ -21,6 +21,7 @@ import {
   useUsersQuery,
 } from '../../store/api';
 import { hasPermission, isSuperAdmin, roleLabel } from '../../utils/permissions';
+import { localTime } from '../../utils/time';
 
 const STATUSES = [
   ['PENDING', 'Waiting'],
@@ -31,7 +32,7 @@ const STATUSES = [
 const TONES = { PENDING: 'amber', APPROVED: 'green', REJECTED: 'red', EXPIRED: 'slate' };
 const POLL_MS = 30000;
 
-const when = (value) => (value ? new Date(value).toLocaleString() : '—');
+const when = localTime;
 const same = (a, b) => Boolean(a && b) && String(a).toLowerCase() === String(b).toLowerCase();
 const errorText = (failure) =>
   failure?.data?.detail || failure?.data?.message || 'The decision could not be saved. Refresh the page and check the request.';

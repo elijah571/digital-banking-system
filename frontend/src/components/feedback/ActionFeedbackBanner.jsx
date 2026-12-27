@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { Loader2, CheckCircle2, AlertTriangle, X } from 'lucide-react';
 
 export function ActionFeedbackBanner({
@@ -8,15 +8,18 @@ export function ActionFeedbackBanner({
   className = '',
 }) {
   const { status, title, message } = actionStatus || {};
+  // The page makes a new onDismiss each time it draws. A new one must not start the timer again.
+  const dismiss = useRef(onDismiss);
+  dismiss.current = onDismiss;
 
   useEffect(() => {
     if (status === 'success' && autoDismissSuccessMs > 0) {
       const timer = setTimeout(() => {
-        onDismiss?.();
+        dismiss.current?.();
       }, autoDismissSuccessMs);
       return () => clearTimeout(timer);
     }
-  }, [status, autoDismissSuccessMs, onDismiss]);
+  }, [status, title, message, autoDismissSuccessMs]);
 
   if (!status || status === 'idle') return null;
 
