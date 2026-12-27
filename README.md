@@ -25,7 +25,9 @@ Pick any login below. The password is the same for all of them: **`Demo-Bank-202
 
 | Sign in as | Email | What to try |
 |---|---|---|
-| Customer | `ada@demo.elipay.example` | Send money, pay a bank, freeze the account |
+| Customer (Ada) | `ada@demo.elipay.example` | Send money, pay a bank, freeze the account |
+| Customer (Bola) | `bola@demo.elipay.example` | See the money that Ada sent |
+| Customer (Chidi) | `chidi@demo.elipay.example` | See a blocked account, stopped by the fraud check |
 | Risk analyst | `risk@demo.elipay.example` | Review a stopped transfer |
 | Compliance officer | `compliance@demo.elipay.example` | Approve an unblock request |
 | Treasury officer | `treasury@demo.elipay.example` | Approve a large payout |
@@ -33,7 +35,7 @@ Pick any login below. The password is the same for all of them: **`Demo-Bank-202
 | Support agent | `support@demo.elipay.example` | Look up a customer |
 | Auditor | `auditor@demo.elipay.example` | See everything, change nothing |
 
-The customer's transfer PIN is `1234`. The [demo guide](docs/DEMO.md) has a 3-minute tour.
+The transfer PIN of the three customers is `1234`. Only Ada's email codes are shown, so use her for large transfers. The [demo guide](docs/DEMO.md) has a 3-minute tour.
 
 Everybody shares these logins, so sign-up and password changes are turned off. The people and the money are made up. The super admin login is private.
 

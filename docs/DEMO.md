@@ -4,11 +4,13 @@ A complete copy of ELI-PAY with made-up people and **no real money**. It is live
 
 ## Logins
 
-The password for every login is **`Demo-Bank-2026`**. The customer's transfer PIN is `1234`.
+The password for every login is **`Demo-Bank-2026`**. The transfer PIN of the three customers is `1234`. Only Ada's email codes are shown, so use her for large transfers.
 
 | Sign in as | Email | What to try |
 |---|---|---|
-| Customer | `ada@demo.elipay.example` | Send money, pay a bank, freeze the account |
+| Customer (Ada) | `ada@demo.elipay.example` | Send money, pay a bank, freeze the account |
+| Customer (Bola) | `bola@demo.elipay.example` | See the money that Ada sent |
+| Customer (Chidi) | `chidi@demo.elipay.example` | See a blocked account, stopped by the fraud check |
 | Risk analyst | `risk@demo.elipay.example` | Review a stopped transfer |
 | Compliance officer | `compliance@demo.elipay.example` | Approve an unblock request |
 | Treasury officer | `treasury@demo.elipay.example` | Approve a large payout |
