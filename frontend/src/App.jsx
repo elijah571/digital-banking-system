@@ -155,6 +155,8 @@ function Session({ restore, onEnd }) {
   const [view, setView] = useState(() =>
     restore && typeof window !== 'undefined' && window.location.pathname === '/reset-password'
       ? 'reset-password'
+      : restore && typeof window !== 'undefined' && window.location.pathname === '/register'
+      ? 'register'
       : 'login'
   );
 
@@ -813,7 +815,6 @@ function Session({ restore, onEnd }) {
           setLanding(true);
           moveTo('overview');
         }}
-        showToast={notify}
       />
     );
   }

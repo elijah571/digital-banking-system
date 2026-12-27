@@ -34,7 +34,7 @@ Copy `.env.example` to `.env` to change them, then start again with `npx expo st
 | `EXPO_PUBLIC_API_URL` | The bank to use. For a bank on your computer, use the computer's network address, such as `http://192.168.1.20:18080` |
 | `EXPO_PUBLIC_DEMO` | `true` for the shared demo: the emails of the shared customer appear in the app. `false` turns on "Forgot password?" |
 | `EXPO_PUBLIC_WEBSITE_URL` | The website of your own bank, for the steps that are finished there |
-| `EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY` | A Stripe **test** key (`pk_test_…`) for card deposits. Without it, deposits are off |
+| `EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY` | Leave it empty for the demo: the app asks the demo server. For your own bank, a Stripe **test** key (`pk_test_…`); without it, deposits are off |
 
 These values are built into the app, so anybody can read them. Never put a secret key here.
 

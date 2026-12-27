@@ -9,7 +9,7 @@ import org.hibernate.annotations.CreationTimestamp;
 import java.time.Instant;
 
 /**
- * One-time / long-lived opaque tokens (email verification, password reset, refresh).
+ * One-time / long-lived opaque tokens (password reset, refresh).
  * Only the SHA-256 hash of the token is stored, so a database leak does not leak usable tokens.
  */
 @Entity

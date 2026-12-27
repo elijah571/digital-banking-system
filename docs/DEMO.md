@@ -72,7 +72,7 @@ Visitors change things, so a fresh start every night is a good idea (`crontab -e
 
 - **One public door.** Caddy serves the website and passes `/api` to the gateway. Databases, Kafka and the services have no open port.
 - **Nobody can lock others out.** The shared logins can't change their password or PIN. Password reset and sending identity papers are turned off for everybody.
-- **Visitors can create their own account.** They use a real email and confirm it with a link. Anybody can sign in as demo staff, so the gateway hides the emails of visitors from every shared login (`p***@gmail.com`). A reset deletes these accounts.
+- **Visitors can create their own account.** They use a real email and confirm it with a 6-digit code. A code lasts 10 minutes and has 5 tries; a new one can be asked for after 30 seconds, at most 5 times an hour. Anybody can sign in as demo staff, so the gateway hides the emails of visitors from every shared login (`p***@gmail.com`). A reset deletes these accounts.
 - **Nobody is flooded with emails.** One address gets at most 10 emails an hour, and the demo sends at most 200 a day. The emails of the demo logins are never sent; the page shows those of Ada. The services refuse to start with this inbox in production.
 - **The super admins are private.** Their passwords are random and are only in `demo.env` on the server.
 - **It repairs itself.** `demo-keeper` checks every 5 minutes. It adds demo money, opens blocked accounts after 20 minutes, and keeps a payout and a risk alert for staff to look at.

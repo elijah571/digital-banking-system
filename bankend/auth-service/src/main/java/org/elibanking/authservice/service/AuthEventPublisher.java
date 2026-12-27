@@ -25,8 +25,8 @@ public class AuthEventPublisher {
 
     private final KafkaTemplate<String, Object> kafkaTemplate;
 
-    public void verificationRequested(User user, String link, Duration ttl) {
-        send(VERIFICATION_TOPIC, user, Map.of("link", link, "expiresInMinutes", ttl.toMinutes()));
+    public void verificationRequested(User user, String code, Duration ttl) {
+        send(VERIFICATION_TOPIC, user, Map.of("code", code, "expiresInMinutes", ttl.toMinutes()));
     }
 
     public void passwordResetRequested(User user, String token, String link, Duration ttl) {
@@ -42,8 +42,8 @@ public class AuthEventPublisher {
         event.put("userId", user.getId());
         event.put("email", user.getEmail());
         event.put("fullName", user.getFullName());
-        // Publish only after the business transaction commits. A verification link is emailed as soon as the event is consumed,
-        // and the link works only once its token is committed. Sending earlier let a fast click arrive first and get 400.
+        // Publish only after the business transaction commits. A code is emailed as soon as the event is consumed, and it
+        // works only once it is committed. Sending earlier let a fast person arrive first and get 400.
         Runnable publish = () -> {
             kafkaTemplate.send(KafkaEventEnvelope.record(topic, user.getId(), event));
             log.info("Published {} for user {}", topic, user.getId());

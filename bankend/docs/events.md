@@ -31,7 +31,7 @@ New and migrated events should use this JSON shape. Legacy event payloads remain
 | `transaction.otp.generated` | legacy | notification-service | Compatibility consumer for one release; do not publish new codes here. |
 | `transaction.completed` | transaction-service | notification-service | Notify about a completed internal transfer. |
 | `transaction.refunded` | transaction-service | notification-service | Notify about a refunded transfer. |
-| `auth.email-verification.requested` | auth-service | notification-service | Send an email verification link. |
+| `auth.email-verification.requested` | auth-service | notification-service | Send the 6-digit code that confirms an email. |
 | `auth.password-reset.requested` | auth-service | notification-service | Send a password reset link and token. |
 | `auth.password.changed` | auth-service | notification-service | Notify about a password change. |
 | `wallet.pin.changed` | wallet-service | notification-service | Notify about a PIN change. |

@@ -37,13 +37,13 @@ once() { echo "demo-$1-$(date +%s)-$RANDOM"; }
 
 # person NAME LOGIN -> registers and verifies the person if they cannot sign in yet
 person() {
-  local email="$2@$DOMAIN" token
+  local email="$2@$DOMAIN" code
   [[ -n "$(login "$email" "$DEMO_PASSWORD")" ]] && return 0
   api POST /auth/register "" "$(jq -nc --arg n "$1" --arg e "$email" --arg p "$DEMO_PASSWORD" '{fullName:$n,email:$e,password:$p}')" >/dev/null \
     || api POST /auth/resend-verification "" "$(jq -nc --arg e "$email" '{email:$e}')" >/dev/null
   for _ in $(seq 30); do
-    token=$(inbox "$email" | jq -r '.[].text' | grep -oE 'verify-email\?token=[A-Za-z0-9_-]+' | head -1 | cut -d= -f2)
-    [[ -n "$token" ]] && api GET "/auth/verify-email?token=$token" "" >/dev/null && { log "made $email"; return 0; }
+    code=$(inbox "$email" | jq -r '.[].text' | grep -oE 'confirmation code is [0-9]{6}' | head -1 | grep -oE '[0-9]{6}' || true)
+    [[ -n "$code" ]] && api POST /auth/verify-email "" "$(jq -nc --arg e "$email" --arg c "$code" '{email:$e,code:$c}')" >/dev/null && { log "made $email"; return 0; }
     sleep 2
   done
   log "could not verify $email"; return 1

@@ -51,9 +51,8 @@ auth:
   jwt-issuer: elibanking-auth
   access-token-ttl: ${JWT_ACCESS_TTL:15m}
   refresh-token-ttl: ${JWT_REFRESH_TTL:7d}
-  verification-token-ttl: 24h
+  verification-code-ttl: 10m
   password-reset-token-ttl: 30m
-  public-base-url: ${APP_PUBLIC_URL:http://localhost:8080}
   password-reset-url: ${PASSWORD_RESET_URL:http://localhost:3000/reset-password}
   admin-email: ${ADMIN_EMAIL:}
   admin-password: ${ADMIN_PASSWORD:}

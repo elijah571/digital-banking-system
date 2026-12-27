@@ -20,9 +20,8 @@ public class AuthEmailListener {
     @KafkaListener(topics = "auth.email-verification.requested", groupId = "notification-service-group")
     public void onVerificationRequested(@Payload Map<String, Object> event) {
         Map<String, Object> payload = KafkaEventEnvelope.payload(event);
-        String link = str(payload, "link");
         CustomerEmailTemplates.Email email = CustomerEmailTemplates.emailVerification(
-                str(payload, "fullName"), link, hours(str(payload, "expiresInMinutes")));
+                str(payload, "fullName"), str(payload, "code"), hours(str(payload, "expiresInMinutes")));
         delivery.send(event, str(payload, "email"), email);
     }
 

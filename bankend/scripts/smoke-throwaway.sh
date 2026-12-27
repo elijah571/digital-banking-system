@@ -112,8 +112,7 @@ printf '%s\n' 'services:' '  mysql:' '    container_name: smoke-mysql' '    port
   '  transaction-service:' '    ports: !reset []' '  fraud-detection-service:' '    ports: !reset []' \
   '  payment-service:' '    ports: !reset []' '    environment:' '      PAYOUT_PROVIDER: "simulator"' \
   '      PAYOUT_SIM_DEFAULT_OUTCOME: "success"' '      PAYOUT_SIM_DELAY_MS: "0"' \
-  '  auth-service:' '    ports: !reset []' '    environment:' \
-  '      APP_PUBLIC_URL: "http://127.0.0.1:${GATEWAY_PORT}"' \
+  '  auth-service:' '    ports: !reset []' \
   '  notification-service:' '    ports: !reset []' '    environment:' \
   '      SMTP_MAIL: ""' '      SMTP_PASSWORD: ""' '      MAIL_LOG_ONLY: "true"' '      MAIL_LOG_CONTENT: "true"' \
   '  api-gateway:' '    ports: !override' \

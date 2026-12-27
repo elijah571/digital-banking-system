@@ -17,7 +17,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
 /**
- * A verification email must not go out before the transaction that issued its token commits (wallet-plan 8.27). The commit
+ * A verification email must not go out before the transaction that made its code commits (wallet-plan 8.27). The commit
  * is simulated here by running the registered synchronizations.
  */
 class AuthEventPublisherTest {
@@ -35,7 +35,7 @@ class AuthEventPublisherTest {
     @Test
     void theVerificationEventWaitsForTheCommit() {
         TransactionSynchronizationManager.initSynchronization();
-        publisher.verificationRequested(user(), "http://localhost/verify?token=t", Duration.ofMinutes(15));
+        publisher.verificationRequested(user(), "123456", Duration.ofMinutes(15));
 
         verifyNoInteractions(kafka);
         for (TransactionSynchronization synchronization : TransactionSynchronizationManager.getSynchronizations()) {

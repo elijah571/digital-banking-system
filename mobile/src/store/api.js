@@ -61,6 +61,7 @@ export const api = createApi({
   endpoints: (build) => ({
     currentUser: build.query({ query: () => '/api/v1/auth/me', providesTags: ['User'] }),
     register: build.mutation({ query: (body) => ({ url: '/api/v1/auth/register', method: 'POST', body }) }),
+    verifyEmail: build.mutation({ query: (body) => ({ url: '/api/v1/auth/verify-email', method: 'POST', body }) }),
     resendVerification: build.mutation({ query: (body) => ({ url: '/api/v1/auth/resend-verification', method: 'POST', body }) }),
     forgotPassword: build.mutation({ query: (body) => ({ url: '/api/v1/auth/forgot-password', method: 'POST', body }) }),
     changePassword: build.mutation({ query: (body) => ({ url: '/api/v1/auth/change-password', method: 'POST', body }) }),
@@ -111,8 +112,9 @@ export const api = createApi({
     requestPinCode: build.mutation({ query: () => ({ url: '/api/v1/wallet/pin/otp', method: 'POST' }) }),
     changePin: build.mutation({ query: (body) => ({ url: '/api/v1/wallet/pin', method: 'PUT', body }) }),
 
-    // Only the demo has these: the emails of the shared customer, and whom a new visitor can pay.
+    // Only the demo has these: the emails of the shared customer, the public Stripe key, and whom a new visitor can pay.
     demoInbox: build.query({ query: () => '/demo/inbox' }),
+    demoSettings: build.query({ query: () => '/demo/settings' }),
     demoPeople: build.query({ query: () => '/demo/people' }),
   }),
 });
@@ -123,7 +125,7 @@ export const {
   useFreezeMyAccountsMutation, useBanksQuery, useNameEnquiryMutation, useTransferMutation, useVerifyTransferMutation,
   useTransactionQuery, useTransactionHistoryQuery, useCreateDepositMutation, useDepositQuery, useCreateWithdrawalMutation,
   useWithdrawalQuery, usePayoutQuery, useCancelWithdrawalMutation, useTransferLimitsQuery, useRequestPinCodeMutation,
-  useChangePinMutation, useDemoInboxQuery, useDemoPeopleQuery,
+  useChangePinMutation, useDemoInboxQuery, useDemoPeopleQuery, useDemoSettingsQuery, useVerifyEmailMutation,
 } = api;
 
 export const errorText = (failure, fallback) => failure?.data?.detail || failure?.data?.message || failure?.message || fallback;

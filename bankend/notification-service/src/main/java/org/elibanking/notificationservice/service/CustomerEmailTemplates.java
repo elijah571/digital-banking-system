@@ -15,13 +15,14 @@ public final class CustomerEmailTemplates {
     public record Email(String subject, String html, String plainText) {
     }
 
-    public static Email emailVerification(String name, String link, String expiresIn) {
-        return message("Verify your email", "Verify your Eli Digital Bank email",
-                greeting(name) + paragraph("Welcome to Eli Digital Bank. Confirm your email address to activate your account.")
-                        + button(link, "Verify email")
-                        + note("This link expires in " + safe(expiresIn) + ". If you did not create an account, you can ignore this email."),
-                "Welcome to Eli Digital Bank. Verify your email: " + link + "\nThis link expires in " + expiresIn
-                        + ". If you did not create an account, ignore this email.");
+    public static Email emailVerification(String name, String code, String expiresIn) {
+        return message("Confirm your email", "Confirm your Eli Digital Bank email",
+                greeting(name) + paragraph("Welcome to Eli Digital Bank. Enter this code to confirm your email address:")
+                        + code(code)
+                        + note("This code expires in " + safe(expiresIn)
+                                + ". Never share it. If you did not create an account, you can ignore this email."),
+                "Welcome to Eli Digital Bank. Your confirmation code is " + code + "\nIt expires in " + expiresIn
+                        + ". Never share it. If you did not create an account, ignore this email.");
     }
 
     public static Email passwordReset(String name, String link, String token, String expiresIn) {

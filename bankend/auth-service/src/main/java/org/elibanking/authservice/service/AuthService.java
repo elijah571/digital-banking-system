@@ -24,12 +24,14 @@ import java.util.Optional;
 public class AuthService {
 
     /** Generic answers so the API never reveals whether an email is registered. */
-    public static final String RESEND_MESSAGE = "If the email is registered and not yet verified, a new verification link has been sent.";
+    public static final String RESEND_MESSAGE = "If this email is waiting to be confirmed, a new code is on its way. You can get 5 codes an hour.";
+    private static final String WRONG_CODE = "This code is wrong or expired. Check it, or ask for a new one.";
     public static final String FORGOT_MESSAGE = "If the email is registered, a password reset link has been sent.";
 
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final OpaqueTokenService tokenService;
+    private final EmailCodeService emailCodes;
     private final JwtService jwtService;
     private final AuthEventPublisher events;
     private final AuthProperties props;
@@ -55,9 +57,13 @@ public class AuthService {
         return UserResponse.from(user);
     }
 
-    @Transactional
-    public void verifyEmail(String token) {
-        User user = tokenService.consume(token, TokenType.EMAIL_VERIFICATION);
+    /** Every refusal has the same words, so it does not tell who is registered. A wrong try is saved, so it counts. */
+    @Transactional(noRollbackFor = AuthException.class)
+    public void verifyEmail(VerifyEmailRequest request) {
+        User user = userRepository.findByEmailIgnoreCase(normalize(request.email()))
+                .filter(u -> !u.isEmailVerified() && u.isEnabled())
+                .filter(u -> emailCodes.accept(u, request.code()))
+                .orElseThrow(() -> new AuthException(HttpStatus.BAD_REQUEST, WRONG_CODE));
         user.setEmailVerified(true);
         log.info("Email verified for user {}", user.getId());
     }
@@ -66,10 +72,7 @@ public class AuthService {
     public void resendVerification(String email) {
         userRepository.findByEmailIgnoreCase(normalize(email))
                 .filter(u -> !u.isEmailVerified() && u.isEnabled())
-                .ifPresent(user -> {
-                    tokenService.revokeAll(user, TokenType.EMAIL_VERIFICATION);
-                    sendVerification(user);
-                });
+                .ifPresent(this::sendVerification);
     }
 
     @Transactional
@@ -85,7 +88,7 @@ public class AuthService {
         }
         if (!user.isEmailVerified()) {
             throw new AuthException(HttpStatus.FORBIDDEN,
-                    "Email not verified. Open the link that we emailed you, then sign in.");
+                    "Email not verified. Enter the 6-digit code that we emailed you.");
         }
         log.info("User {} logged in", user.getId());
         return issueTokens(user);
@@ -171,9 +174,7 @@ public class AuthService {
     }
 
     private void sendVerification(User user) {
-        String token = tokenService.issue(user, TokenType.EMAIL_VERIFICATION, props.verificationTokenTtl());
-        String link = props.publicBaseUrl() + "/api/v1/auth/verify-email?token=" + token;
-        events.verificationRequested(user, link, props.verificationTokenTtl());
+        emailCodes.issue(user).ifPresent(code -> events.verificationRequested(user, code, props.verificationCodeTtl()));
     }
 
     private void requireAllowedDomain(String email) {
