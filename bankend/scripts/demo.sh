@@ -44,6 +44,23 @@ mail() {
   fi
 }
 
+# With Monnify sandbox keys in demo.env, a transfer to a real bank name goes to the sandbox. The simulated banks always work.
+payouts() {
+  local url
+  if [[ -z "$(value MONNIFY_API_KEY)" || -z "$(value MONNIFY_SECRET_KEY)" || -z "$(value MONNIFY_SOURCE_ACCOUNT_NUMBER)" ]]; then
+    put DEMO_PAYOUT_PROVIDER simulator
+    echo "bank transfers: simulated banks only"
+    return
+  fi
+  url=$(value MONNIFY_BASE_URL)
+  if [[ -n "$url" && "$url" != https://sandbox.monnify.com ]]; then
+    echo "The demo must use the Monnify sandbox: MONNIFY_BASE_URL=https://sandbox.monnify.com in $FILE."; exit 1
+  fi
+  put DEMO_PAYOUT_PROVIDER monnify
+  [[ -n "$(value DEMO_PAYOUT_TAG)" ]] || put DEMO_PAYOUT_TAG "$(openssl rand -hex 5)"
+  echo "bank transfers: simulated banks and the Monnify sandbox"
+}
+
 address() {
   local site=${1:-} url
   if [[ -n "$site" ]]; then
@@ -63,13 +80,15 @@ start() {
   # One image at a time: building all of them together needs more memory than a small server has.
   COMPOSE_PARALLEL_LIMIT=1 "${DC[@]}" build
   "${DC[@]}" up -d --wait --wait-timeout 1200
+  "${DC[@]}" exec -T redis redis-cli del banks:provider-list > /dev/null   # the keys may be new, so the bank list too
   echo
   echo "The demo is ready: $(value DEMO_URL)"
 }
 
 case "${1:-}" in
-  up) settings; mail; address "${2:-}"; start ;;
-  reset) settings; mail; address; "${DC[@]}" down --volumes=false; docker volume rm -f "${PROJECT}_mysql_data_lts97" > /dev/null; start ;;
+  up) settings; mail; payouts; address "${2:-}"; start ;;
+  # A fresh database counts its payouts from 1 again, but Monnify remembers the old ones: a new tag keeps them apart.
+  reset) settings; mail; put DEMO_PAYOUT_TAG "$(openssl rand -hex 5)"; payouts; address; "${DC[@]}" down --volumes=false; docker volume rm -f "${PROJECT}_mysql_data_lts97" > /dev/null; start ;;
   stop) "${DC[@]}" down ;;
   status) "${DC[@]}" ps --format 'table {{.Service}}\t{{.Status}}'; "${DC[@]}" logs --no-log-prefix --tail 15 demo-keeper ;;
   *) sed -n '2,6p' "$0"; exit 1 ;;

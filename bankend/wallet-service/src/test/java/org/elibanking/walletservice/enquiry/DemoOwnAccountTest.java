@@ -35,7 +35,8 @@ class DemoOwnAccountTest {
         prod.setActiveProfiles("prod");
 
         assertThrows(IllegalStateException.class, () -> new DemoOwnAccount(ACCOUNT, "flutterwave", new MockEnvironment()));
-        assertThrows(IllegalStateException.class, () -> new DemoOwnAccount(ACCOUNT, "monnify", new MockEnvironment()));
+        assertThrows(IllegalStateException.class, () -> new DemoOwnAccount(ACCOUNT, "monnify", prod));
+        assertDoesNotThrow(() -> new DemoOwnAccount(ACCOUNT, "monnify", new MockEnvironment()));   // the sandbox
         assertThrows(IllegalStateException.class, () -> new DemoOwnAccount(ACCOUNT, "simulator", prod));
         assertDoesNotThrow(() -> new DemoOwnAccount("", "flutterwave", prod));
     }

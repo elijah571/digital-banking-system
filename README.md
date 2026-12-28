@@ -222,7 +222,7 @@ stripe listen --forward-to localhost:8080/api/v1/payments/webhook
 
 Copy the `whsec_...` value to `STRIPE_WEBHOOK_SECRET` and restart payment-service. Then start the website with `VITE_STRIPE_PUBLISHABLE_KEY` set, and pay with card `4242 4242 4242 4242`.
 
-Bank payouts use the simulator, so they need no keys. For real provider sandboxes, see [deploy.md](bankend/docs/deploy.md).
+Bank payouts use the simulator, so they need no keys. The public demo also uses the Monnify sandbox ([docs/DEMO.md](docs/DEMO.md)). For real provider sandboxes, see [deploy.md](bankend/docs/deploy.md).
 
 ## Tests
 
