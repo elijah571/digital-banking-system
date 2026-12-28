@@ -100,7 +100,7 @@ export function TransfersPage({
             <div className="mb-5 rounded-xl border border-gold-200 bg-gold-50/70 p-3.5 text-xs leading-5 text-slate-700">
               <p>
                 <b>Demo:</b> pay another customer, Bola. An unusual amount, such as ₦700,000, asks for an email code. For another
-                bank, use any 10 digits that do not end in 0 or 9.
+                bank, choose Simulated Bank Alpha and any 10 digits that do not end in 0 or 9.
               </p>
               <button
                 type="button"

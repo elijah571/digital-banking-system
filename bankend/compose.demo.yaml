@@ -4,7 +4,7 @@
 #   ./scripts/demo.sh up bank.example.com    # a server, with HTTPS
 #
 # - Only the website is public. It passes /api on to the gateway. Every other port is closed.
-# - Payouts use the simulator. The emails of the demo logins are never sent; those of Ada are shown on the page.
+# - Payouts use the simulator, and also the Monnify sandbox when its keys are in demo.env. No real money moves. The emails of the demo logins are never sent; those of Ada are shown on the page.
 # - With a mailbox in demo.env (SMTP_MAIL, SMTP_PASSWORD) a visitor can sign up with a real email. `reset` deletes these accounts.
 # - demo-keeper makes the demo logins, and repairs them after a visitor.
 # It has its own project name, containers and database, so it never touches your development data.
@@ -51,7 +51,8 @@ services:
     ports: !reset []
     environment:
       <<: *demo-env
-      PAYOUT_PROVIDER: simulator
+      PAYOUT_PROVIDER: ${DEMO_PAYOUT_PROVIDER:-simulator}   # scripts/demo.sh sets monnify when its sandbox keys are there
+      BANK_LIST_CACHE_TTL: PT10M   # when the sandbox was down, its banks are back soon
       DEMO_OWN_ACCOUNT: "001:0123456785"   # at this simulated bank account, the name is always the customer's own
   transaction-service:
     <<: *demo
@@ -66,7 +67,9 @@ services:
     ports: !reset []
     environment:
       <<: *demo-env
-      PAYOUT_PROVIDER: simulator
+      PAYOUT_PROVIDER: ${DEMO_PAYOUT_PROVIDER:-simulator}
+      PAYOUT_DEMO_SIMULATED_BANKS: "true"   # these stay beside the Monnify sandbox
+      PAYOUT_REFERENCE_TAG: ${DEMO_PAYOUT_TAG:-}
   notification-service:
     <<: *demo
     ports: !reset []

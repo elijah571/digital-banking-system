@@ -23,14 +23,22 @@ public final class MonnifyPayoutProvider implements PayoutProvider {
     private final RestClient client;
     private final MonnifyTokenManager tokens;
     private final String sourceAccountNumber;
+    private final String referenceTag;
 
     public MonnifyPayoutProvider(RestClient client, MonnifyTokenManager tokens, String sourceAccountNumber) {
+        this(client, tokens, sourceAccountNumber, "");
+    }
+
+    /** @param referenceTag see {@link PayoutReference#fromPayoutKey(String, String)} */
+    public MonnifyPayoutProvider(RestClient client, MonnifyTokenManager tokens, String sourceAccountNumber, String referenceTag) {
         if (sourceAccountNumber == null || !sourceAccountNumber.matches("\\d{10}")) {
             throw new IllegalArgumentException("MONNIFY_SOURCE_ACCOUNT_NUMBER must be a 10-digit account number");
         }
         this.client = client;
         this.tokens = tokens;
         this.sourceAccountNumber = sourceAccountNumber;
+        this.referenceTag = referenceTag;
+        PayoutReference.fromPayoutKey("out-1", referenceTag);   // a wrong tag stops the start, not the first payout
     }
 
     @Override
@@ -84,7 +92,7 @@ public final class MonnifyPayoutProvider implements PayoutProvider {
         if (accountName == null || accountName.isBlank()) {
             throw new IllegalArgumentException("a validated destination account name is required");
         }
-        String reference = PayoutReference.fromPayoutKey(key);
+        String reference = PayoutReference.fromPayoutKey(key, referenceTag);
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("amount", amount);
         body.put("reference", reference);
@@ -126,7 +134,7 @@ public final class MonnifyPayoutProvider implements PayoutProvider {
 
     @Override
     public StatusResult getStatusDetails(String key) {
-        String reference = PayoutReference.fromPayoutKey(key);
+        String reference = PayoutReference.fromPayoutKey(key, referenceTag);
         try {
             JsonNode response = client.get()
                     .uri(uri -> uri.path("/api/v2/disbursements/single/summary").queryParam("reference", reference).build())

@@ -76,7 +76,7 @@ export default function Transfers() {
 
         {demoRecipient && (
           <Notice kind="gold">
-            <T color={c.slate[700]}><T w={700}>Demo:</T> pay another customer, Bola. An unusual amount, such as ₦700,000, asks for an email code. For another bank, use any 10 digits that do not end in 0 or 9.</T>
+            <T color={c.slate[700]}><T w={700}>Demo:</T> pay another customer, Bola. An unusual amount, such as ₦700,000, asks for an email code. For another bank, choose Simulated Bank Alpha and any 10 digits that do not end in 0 or 9.</T>
             <LinkText title="Use Bola’s account number" style={{ marginTop: 6 }} onPress={() => editRecipient({ type: 'Internal transfer', accountNumber: demoRecipient, bank: '', bankCode: '' })} />
           </Notice>
         )}

@@ -38,7 +38,7 @@ class MonnifyWebhookServiceTest {
     void setUp() {
         jdbc = mock(JdbcTemplate.class);
         payment_outbox = mock(OutboxWriter.class);
-        service = new MonnifyWebhookService(jdbc, new ObjectMapper(), payment_outbox, SECRET);
+        service = new MonnifyWebhookService(jdbc, new ObjectMapper(), payment_outbox, SECRET, "");
     }
 
     @Test

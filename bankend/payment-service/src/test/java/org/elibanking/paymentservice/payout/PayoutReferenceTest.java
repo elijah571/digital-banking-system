@@ -23,4 +23,14 @@ class PayoutReferenceTest {
         assertThrows(IllegalArgumentException.class, () -> PayoutReference.toPayoutKey("tx-000000000001"));
         assertThrows(IllegalArgumentException.class, () -> PayoutReference.toPayoutKey("out-000000000000"));
     }
+
+    @Test
+    void aTagKeepsThePayoutsOfTwoDatabasesApart() {
+        assertEquals("out-a1b2-000000000001", PayoutReference.fromPayoutKey("out-1", "a1b2"));
+        assertEquals("out-000000000001", PayoutReference.fromPayoutKey("out-1", ""));
+        assertEquals("out-1", PayoutReference.toPayoutKey("out-a1b2-000000000001", "a1b2"));
+        assertThrows(IllegalArgumentException.class, () -> PayoutReference.toPayoutKey("out-c3d4-000000000001", "a1b2"));
+        assertThrows(IllegalArgumentException.class, () -> PayoutReference.toPayoutKey("out-000000000001", "a1b2"));
+        assertThrows(IllegalArgumentException.class, () -> PayoutReference.fromPayoutKey("out-1", "Not valid"));
+    }
 }

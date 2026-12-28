@@ -33,11 +33,12 @@ public class PayoutProviderConfiguration {
             MonnifyTokenManager monnifyTokens,
             @Value("${payout.monnify.base-url:https://sandbox.monnify.com}") String monnifyBaseUrl,
             @Value("${payout.monnify.source-account-number:}") String monnifySourceAccountNumber,
+            @Value("${payout.reference-tag:}") String referenceTag,
             Environment environment) {
         validateFlutterwave(flutterwaveSecret, flutterwaveWebhookSecret, environment);
         validateMonnifyEnvironment(monnifyBaseUrl, environment);
         RestClient flutterwaveClient = flutterwaveClient(RestClient.builder(), flutterwaveSecret, flutterwaveBaseUrl);
-        MonnifyPayoutProvider monnify = monnifyProvider(monnifyBaseUrl, monnifySourceAccountNumber, monnifyTokens);
+        MonnifyPayoutProvider monnify = monnifyProvider(monnifyBaseUrl, monnifySourceAccountNumber, monnifyTokens, referenceTag);
         return new ResilientPayoutRouter(new FlutterwavePayoutProvider(flutterwaveClient), monnify);
     }
 
@@ -47,10 +48,17 @@ public class PayoutProviderConfiguration {
     PayoutProvider monnifyPayoutProvider(
             @Value("${payout.monnify.base-url:https://sandbox.monnify.com}") String baseUrl,
             @Value("${payout.monnify.source-account-number:}") String sourceAccountNumber,
+            @Value("${payout.reference-tag:}") String referenceTag,
+            @Value("${payout.demo-simulated-banks:false}") boolean demo,
             MonnifyTokenManager tokens,
             Environment environment) {
         validateMonnifyEnvironment(baseUrl, environment);
-        return monnifyProvider(baseUrl, sourceAccountNumber, tokens);
+        MonnifyPayoutProvider monnify = monnifyProvider(baseUrl, sourceAccountNumber, tokens, referenceTag);
+        if (!demo) return monnify;
+        if (environment.acceptsProfiles(Profiles.of("prod"))) {
+            throw new IllegalStateException("PAYOUT_DEMO_SIMULATED_BANKS is only for a demo, never for production");
+        }
+        return new DemoPayoutProvider(monnify, new SimulatedPayoutProvider(SimulatedPayoutProvider.DefaultOutcome.SUCCESS, 0));
     }
 
     @Bean
@@ -86,10 +94,10 @@ public class PayoutProviderConfiguration {
     }
 
     private static MonnifyPayoutProvider monnifyProvider(String baseUrl, String sourceAccountNumber,
-                                                          MonnifyTokenManager tokens) {
+                                                          MonnifyTokenManager tokens, String referenceTag) {
         RestClient client = RestClient.builder().baseUrl(baseUrl).defaultHeader("Accept", "application/json")
                 .defaultHeader("User-Agent", "EliBanking-Payment-Service/1.0").build();
-        return new MonnifyPayoutProvider(client, tokens, sourceAccountNumber);
+        return new MonnifyPayoutProvider(client, tokens, sourceAccountNumber, referenceTag);
     }
 
     private static void validateFlutterwave(String secret, String webhookSecret, Environment environment) {

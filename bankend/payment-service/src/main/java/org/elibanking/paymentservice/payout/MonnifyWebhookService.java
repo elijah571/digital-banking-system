@@ -27,13 +27,16 @@ public class MonnifyWebhookService {
     private final ObjectMapper mapper;
     private final OutboxWriter payment_outbox;
     private final String secret;
+    private final String referenceTag;
 
     public MonnifyWebhookService(JdbcTemplate jdbc, ObjectMapper mapper, OutboxWriter payment_outbox,
-                                 @Value("${payout.monnify.webhook-secret:}") String secret) {
+                                 @Value("${payout.monnify.webhook-secret:}") String secret,
+                                 @Value("${payout.reference-tag:}") String referenceTag) {
         this.jdbc = jdbc;
         this.mapper = mapper;
         this.payment_outbox = payment_outbox;
         this.secret = secret;
+        this.referenceTag = referenceTag;
     }
 
     @Transactional
@@ -43,7 +46,7 @@ public class MonnifyWebhookService {
         JsonNode data = root.path("eventData").isMissingNode() ? root.path("data") : root.path("eventData");
         String reference = firstText(data, "reference", "transactionReference", "paymentReference");
         String key;
-        try { key = PayoutReference.toPayoutKey(reference); }
+        try { key = PayoutReference.toPayoutKey(reference, referenceTag); }
         catch (RuntimeException invalid) { throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Monnify event has an invalid payout reference"); }
         Integer found = jdbc.queryForObject("SELECT COUNT(*) FROM payout_dispatch WHERE payout_key=?", Integer.class, key);
         if (found == null || found == 0) {

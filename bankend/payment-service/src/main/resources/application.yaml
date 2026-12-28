@@ -83,6 +83,8 @@ account:
 
 payout:
   provider: ${PAYOUT_PROVIDER:simulator}
+  reference-tag: ${PAYOUT_REFERENCE_TAG:}                       # PayoutReference: a new one for each fresh database
+  demo-simulated-banks: ${PAYOUT_DEMO_SIMULATED_BANKS:false}   # the public demo only (DemoPayoutProvider)
   sim:
     default-outcome: ${PAYOUT_SIM_DEFAULT_OUTCOME:success}
     delay-ms: ${PAYOUT_SIM_DELAY_MS:0}

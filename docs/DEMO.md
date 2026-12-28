@@ -76,7 +76,8 @@ Visitors change things, so a fresh start every night is a good idea (`crontab -e
 - **Nobody is flooded with emails.** One address gets at most 30 emails an hour, and the demo sends at most 400 a day. The emails of the demo logins are never sent; the page shows those of Ada. The services refuse to start with this inbox in production.
 - **The super admins are private.** Their passwords are random and are only in `demo.env` on the server.
 - **It repairs itself.** `demo-keeper` checks every 5 minutes. It adds demo money, opens blocked accounts after 20 minutes, and keeps a payout and a risk alert for staff to look at.
-- **No live keys.** The script refuses a live Stripe key.
+- **No live keys.** The script refuses a live Stripe key, and any Monnify address that is not the sandbox.
+- **No names of real people.** The name check of the Monnify sandbox answers with real names, so the demo shows only a part: `ELIJAH P***`.
 
 ## Emails: let people create an account
 
@@ -89,3 +90,11 @@ Without a mailbox the demo works, but nobody can create an account. To turn it o
 ## Optional: card payments
 
 Put your Stripe **test** keys in `bankend/demo.env`. In the Stripe dashboard (test mode), add a webhook for `https://<your domain>/api/v1/payments/webhook` with the events `payment_intent.succeeded` and `payment_intent.payment_failed`, and put its secret in `STRIPE_WEBHOOK_SECRET`. Then run `./scripts/demo.sh up` again, and pay with card `4242 4242 4242 4242`.
+
+## Optional: bank transfers with the Monnify sandbox
+
+Without keys, bank transfers go to two simulated banks. With the keys of a Monnify **sandbox** account, the bank list also has the real bank names, and those transfers go through the sandbox. No real money moves.
+
+1. Ask integration-support@monnify.com to turn off the OTP for API payouts on the sandbox account. With the OTP on, every transfer waits for a code.
+2. Put `MONNIFY_API_KEY`, `MONNIFY_SECRET_KEY` and `MONNIFY_SOURCE_ACCOUNT_NUMBER` in `bankend/demo.env`.
+3. Run `./scripts/demo.sh up` again. It says `bank transfers: simulated banks and the Monnify sandbox`.
