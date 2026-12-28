@@ -50,6 +50,7 @@ public class TransactionalService {
     static final String TRANSACTION_INITIATED_TOPIC = "transaction.initiated";
     private static final String TRANSACTION_COMPLETED_TOPIC = "transaction.completed";
     private static final String TRANSACTION_REFUNDED_TOPIC = "transaction.refunded";
+    private static final String TRANSACTION_FAILED_TOPIC = "transaction.failed";
     private static final String FRAUD_DETECTED_TOPIC = "fraud.detected";
     /** Where a transfer's money waits between the hold and the settle or release (wallet-plan 3.4). */
     private static final String IN_FLIGHT = "TRANSFER_IN_FLIGHT:NGN";
@@ -105,6 +106,7 @@ public class TransactionalService {
         transaction.setSenderAccountNumber(request.getSenderAccountNumber());
         transaction.setSenderUserId(caller.userId());
         transaction.setReceiverAccountNumber(request.getReceiverAccountNumber());
+        transaction.setReceiverUserId(receiver.ownerId());
         transaction.setAmount(request.getAmount());
         transaction.setType(request.getType());
         transaction.setStatus(TransactionStatus.PROCESSING);
@@ -150,7 +152,7 @@ public class TransactionalService {
         } catch (FeignException e) {
             if (HOLD_REFUSED.contains(e.status())) {
                 transaction.setFailureReason("Hold refused by account-service (" + e.status() + ")");
-                updateStatus(transaction, TransactionStatus.FAILED);
+                fail(transaction);
             }
             throw e;
         }
@@ -190,7 +192,7 @@ public class TransactionalService {
             log.warn("Transaction {} was held before its sender became inactive, so it goes on", transaction.getId());
         } catch (FeignException.NotFound neverHeld) {
             transaction.setFailureReason(reason);
-            updateStatus(transaction, TransactionStatus.FAILED);
+            fail(transaction);
         } catch (RuntimeException e) {
             log.warn("Recovery of transaction {} failed, will retry: {}", transaction.getId(), Mask.accounts(e.getMessage()));
         }
@@ -521,7 +523,7 @@ public class TransactionalService {
             Transaction claimed = transaction;
             finalizeClaim(claimed, TransactionStatus.SETTLING, TransactionStatus.COMPLETED, () -> transaction_outbox.append(
                     TRANSACTION_COMPLETED_TOPIC, id, id,
-                    KafkaEventEnvelope.wrap(TRANSACTION_COMPLETED_TOPIC, completedPayload(claimed), RequestIdContext.current().orElse(null))));
+                    KafkaEventEnvelope.wrap(TRANSACTION_COMPLETED_TOPIC, eventPayload(claimed), RequestIdContext.current().orElse(null))));
         } else if (transaction.getStatus() == TransactionStatus.REFUNDING) {
             TransactionStatus end = transaction.getFinalStatus();
             if (end != TransactionStatus.FLAGGED && end != TransactionStatus.EXPIRED) {
@@ -547,12 +549,13 @@ public class TransactionalService {
                 account(transaction.getSenderAccountNumber(), "CREDIT", transaction.getAmount())));
     }
 
-    private Map<String, Object> completedPayload(Transaction transaction) {
+    private Map<String, Object> eventPayload(Transaction transaction) {
         Map<String, Object> payload = new HashMap<>();
         payload.put("transactionId", transaction.getId());
         payload.put("userId", transaction.getSenderUserId());
         payload.put("senderAccountNumber", transaction.getSenderAccountNumber());
         payload.put("receiverAccountNumber", transaction.getReceiverAccountNumber());
+        payload.put("receiverUserId", transaction.getReceiverUserId());
         payload.put("amount", transaction.getAmount());
         payload.put("description", transaction.getDescription());
         return payload;
@@ -572,6 +575,7 @@ public class TransactionalService {
             fraud.put("transactionId", transaction.getId());
             fraud.put("userId", transaction.getSenderUserId());
             fraud.put("accountNumber", transaction.getSenderAccountNumber());
+            fraud.put("amount", transaction.getAmount());
             fraud.put("reason", reason);
             transaction_outbox.append(FRAUD_DETECTED_TOPIC, transaction.getId(), transaction.getId(),
                     KafkaEventEnvelope.wrap(FRAUD_DETECTED_TOPIC, fraud, RequestIdContext.current().orElse(null)));
@@ -632,8 +636,11 @@ public class TransactionalService {
         }));
     }
 
-    private void updateStatus(Transaction transaction, TransactionStatus next) {
-        updateStatus(transaction, next, () -> {});
+    /** The transfer ends before any money moved. */
+    private void fail(Transaction transaction) {
+        updateStatus(transaction, TransactionStatus.FAILED, () -> transaction_outbox.append(TRANSACTION_FAILED_TOPIC, transaction.getId(),
+                transaction.getId(), KafkaEventEnvelope.wrap(TRANSACTION_FAILED_TOPIC, eventPayload(transaction),
+                        RequestIdContext.current().orElse(null))));
     }
 
     private void updateStatus(Transaction transaction, TransactionStatus next, Runnable appendEvents) {

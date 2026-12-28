@@ -20,6 +20,7 @@ import java.util.Map;
 public class AuthEventPublisher {
 
     public static final String VERIFICATION_TOPIC = "auth.email-verification.requested";
+    public static final String EMAIL_VERIFIED_TOPIC = "auth.email.verified";
     public static final String PASSWORD_RESET_TOPIC = "auth.password-reset.requested";
     public static final String PASSWORD_CHANGED_TOPIC = "auth.password.changed";
 
@@ -27,6 +28,10 @@ public class AuthEventPublisher {
 
     public void verificationRequested(User user, String code, Duration ttl) {
         send(VERIFICATION_TOPIC, user, Map.of("code", code, "expiresInMinutes", ttl.toMinutes()));
+    }
+
+    public void emailVerified(User user) {
+        send(EMAIL_VERIFIED_TOPIC, user, Map.of());
     }
 
     public void passwordResetRequested(User user, String token, String link, Duration ttl) {

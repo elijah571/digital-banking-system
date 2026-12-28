@@ -2,6 +2,7 @@ package org.elibanking.accountservice.ledger;
 
 import org.elibanking.accountservice.audit.AuditLogWriter;
 import org.elibanking.accountservice.outbox.JsonStrings;
+import org.elibanking.accountservice.outbox.AccountActivityEvents;
 import org.elibanking.common.money.Money;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DuplicateKeyException;
@@ -56,15 +57,18 @@ public class AdminAdjustments {
     private final LedgerPostingService ledger;
     private final LedgerReader reader;
     private final AuditLogWriter audit;
+    private final AccountActivityEvents activity;
     private final JdbcTemplate jdbc;
     private final TransactionTemplate tx;
     private final Duration expiresAfter;
 
-    public AdminAdjustments(LedgerPostingService ledger, LedgerReader reader, AuditLogWriter audit, JdbcTemplate jdbc,
+    public AdminAdjustments(LedgerPostingService ledger, LedgerReader reader, AuditLogWriter audit,
+                            AccountActivityEvents activity, JdbcTemplate jdbc,
                             TransactionTemplate tx, @Value("${admin.adjustments.expires-after:PT24H}") Duration expiresAfter) {
         this.ledger = ledger;
         this.reader = reader;
         this.audit = audit;
+        this.activity = activity;
         this.jdbc = jdbc;
         this.tx = tx;
         this.expiresAfter = expiresAfter;
@@ -131,6 +135,8 @@ public class AdminAdjustments {
             jdbc.update("UPDATE admin_adjustment_request SET status = 'APPROVED', decided_by = ?, decided_at = UTC_TIMESTAMP(6),"
                     + " entry_id = ? WHERE id = ?", adminId, entryId, id);
             record(adminId, row, "", entryId);
+            activity.record(request.direction() == Direction.CREDIT ? "CREDITED" : "DEBITED", account.ownerId(), request.accountNumber(),
+                    request.amount(), request.reason());
             return lock(id).view();
         });
     }

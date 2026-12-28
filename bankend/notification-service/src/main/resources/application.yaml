@@ -23,14 +23,8 @@ spring:
     password: ${MYSQL_PASSWORD:${NOTIFICATION_DB_PASSWORD:}}
     driver-class-name: com.mysql.cj.jdbc.Driver
 
-  jpa:
-    hibernate:
-      ddl-auto: validate   # no JPA entities yet; Flyway + validate arrive with notification_db in phase 7
-    show-sql: ${SHOW_SQL:false}
-    properties:
-      hibernate:
-        format_sql: true
-    database-platform: org.hibernate.dialect.MySQLDialect
+  flyway:
+    connect-retries: 5   # MySQL can be slow while everything starts
 
   data:
     redis:
@@ -81,6 +75,11 @@ notification:
   # Public demo only (compose.demo.yaml): the emails of these made-up addresses can be read at /demo/inbox. Refused in production.
   demo-inbox:
     addresses: ${DEMO_INBOX_ADDRESSES:}
+
+# Login tokens, for the notices of a person. Only auth-service has the private key that makes them.
+auth:
+  public-key: ${LOGIN_PUBLIC_KEY:}
+  jwt-issuer: elibanking-auth
 
 internal-auth:
   # This service signs its calls with its own private key. No other service has it.

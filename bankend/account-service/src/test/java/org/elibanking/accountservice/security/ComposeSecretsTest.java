@@ -62,12 +62,11 @@ class ComposeSecretsTest {
             }
         }
         assertTrue(environment(BASE, "auth-service").containsKey("LOGIN_PRIVATE_KEY"));
-        for (String service : List.of("auth-service", "account-service", "transaction-service", "wallet-service", "payment-service", "api-gateway")) {
+        for (String service : List.of("auth-service", "account-service", "transaction-service", "wallet-service", "payment-service",
+                "notification-service", "api-gateway")) {
             assertTrue(environment(BASE, service).containsKey("LOGIN_PUBLIC_KEY"), service + " checks logins");
         }
-        for (String service : List.of("fraud-detection-service", "notification-service")) {
-            assertFalse(environment(BASE, service).containsKey("LOGIN_PUBLIC_KEY"), service + " takes no logins");
-        }
+        assertFalse(environment(BASE, "fraud-detection-service").containsKey("LOGIN_PUBLIC_KEY"), "fraud-detection-service takes no logins");
     }
 
     /** Each service has its own database user, and none has the root password (DB-1). */

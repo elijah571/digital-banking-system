@@ -130,7 +130,7 @@ All 36 tables are explained in the **[ERD](docs/ERD.md)**.
 - Set a transfer PIN, and confirm risky transfers with an email code
 - Freeze their own account at once, for example after a stolen phone
 - Send KYC documents to raise account limits
-- See history, statements and notifications
+- See history and statements, and get a notice in the app and an email about every transaction and security alert
 
 **Staff**
 - Seven roles, each with its own home page: super admin, compliance, risk, treasury, finance, support and auditor

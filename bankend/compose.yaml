@@ -357,6 +357,7 @@ services:
       MAIL_FROM: ${MAIL_FROM:-}
       AUTH_SERVICE_URL: http://auth-service:8083
       INTERNAL_PRIVATE_KEY: ${NOTIFICATION_SERVICE_PRIVATE_KEY:?run scripts/generate-secrets.sh}
+      LOGIN_PUBLIC_KEY: ${LOGIN_PUBLIC_KEY:?run scripts/generate-secrets.sh}
       # Dev only: also log verification links / reset tokens so the smoke test can read them
       MAIL_LOG_CONTENT: ${MAIL_LOG_CONTENT:-true}
       MAIL_LOG_ONLY: ${MAIL_LOG_ONLY:-false}
@@ -375,7 +376,7 @@ services:
       - "8086:8086"
     restart: on-failure
     # Heap is 55% of this limit; Java needs the rest outside of the heap (MaxRAMPercentage in the Dockerfile). Same values as compose.prod.yaml.
-    mem_limit: 384m
+    mem_limit: 512m
     networks:
       - banking-network
 
@@ -392,6 +393,7 @@ services:
       TRANSACTION_SERVICE_URL: http://transaction-service:8082
       WALLET_SERVICE_URL: http://wallet-service:8087
       PAYMENT_SERVICE_URL: http://payment-service:8085
+      NOTIFICATION_SERVICE_URL: http://notification-service:8086
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:3000,http://localhost:5173}
     depends_on:
       redis:

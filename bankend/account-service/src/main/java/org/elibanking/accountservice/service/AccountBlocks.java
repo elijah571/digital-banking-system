@@ -1,6 +1,7 @@
 package org.elibanking.accountservice.service;
 
 import org.elibanking.accountservice.audit.AuditLogWriter;
+import org.elibanking.accountservice.outbox.AccountActivityEvents;
 import org.elibanking.accountservice.outbox.JsonStrings;
 import org.elibanking.accountservice.exception.AccountAccessDeniedException;
 import org.elibanking.accountservice.exception.AccountNotFoundException;
@@ -54,13 +55,15 @@ public class AccountBlocks {
     private final JdbcTemplate jdbc;
     private final TransactionTemplate tx;
     private final AuditLogWriter audit;
+    private final AccountActivityEvents activity;
     private final Duration expiresAfter;
 
-    public AccountBlocks(JdbcTemplate jdbc, TransactionTemplate tx, AuditLogWriter audit,
+    public AccountBlocks(JdbcTemplate jdbc, TransactionTemplate tx, AuditLogWriter audit, AccountActivityEvents activity,
                          @Value("${account.unblock.expires-after:PT24H}") Duration expiresAfter) {
         this.jdbc = jdbc;
         this.tx = tx;
         this.audit = audit;
+        this.activity = activity;
         this.expiresAfter = expiresAfter;
     }
 
@@ -90,6 +93,10 @@ public class AccountBlocks {
             }
             setStatus(accountNumber, "BLOCKED");
             audit.record(actor, action, "ACCOUNT", accountNumber, null, null);
+            // The fraud check has its own alert, with the transfer that it stopped (fraud.detected).
+            if (!FRAUD_CHECK.equals(actor)) {
+                activity.record(actor.equals(account.ownerId()) ? "FROZEN_BY_CUSTOMER" : "BLOCKED", account.ownerId(), accountNumber, null, null);
+            }
         });
     }
 
@@ -143,6 +150,7 @@ public class AccountBlocks {
             setStatus(request.accountNumber(), "ACTIVE");
             decide(id, "APPROVED", staff, null);
             record(staffId, "ACCOUNT_UNBLOCKED", request, request.reason());
+            activity.record("UNBLOCKED", request.ownerId(), request.accountNumber(), null, null);
             return lock(id);
         });
     }

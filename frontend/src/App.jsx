@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import {
   Sidebar,
@@ -48,6 +48,8 @@ import {
   useAccountStatementQuery,
   useAdminAuditQuery,
   useAdjustAccountMutation,
+  useNotificationsQuery,
+  useReadNotificationsMutation,
   useAllAccountsQuery,
   useAllTransactionsQuery,
   useApprovePayoutMutation,
@@ -163,7 +165,6 @@ function Session({ restore, onEnd }) {
   const [accounts, setAccounts] = useState([]);
   const [payouts, setPayouts] = useState([]);
   const [beneficiaries, setBeneficiaries] = useState([]);
-  const [notifications, setNotifications] = useState([]);
   const [adminMode, setAdminMode] = useState(false);
   // True from a sign-in or a reload until we know who the user is, and so which page is theirs.
   const [landing, setLanding] = useState(false);
@@ -403,6 +404,27 @@ function Session({ restore, onEnd }) {
 
   const notify = (message, type = 'info') => {
     setToast({ message, type });
+  };
+
+  // The bell. New messages also show for a moment on the page, and then the balances load again.
+  const { data: notices, isError: noticesFailed } = useNotificationsQuery(undefined, {
+    skip: !hasSession,
+    pollingInterval: 10000,
+    skipPollingIfUnfocused: true,
+  });
+  const [markRead] = useReadNotificationsMutation();
+  const newestNotice = useRef(null);
+  useEffect(() => {
+    if (!notices) return;
+    const top = notices.items[0];
+    if (newestNotice.current !== null && top && top.id > newestNotice.current) {
+      notify(`${top.title}. ${top.message}`, top.kind === 'SECURITY' ? 'error' : 'success');
+      dispatch(baseApi.util.invalidateTags(['Account', 'Transaction', 'Payout', 'Deposit', 'Withdrawal']));
+    }
+    newestNotice.current = top?.id || 0;
+  }, [notices, dispatch]);
+  const readNotices = () => {
+    if (notices?.unread && notices.items.length) markRead(notices.items[0].id);
   };
 
   const moveTo = (nextView) => {
@@ -973,7 +995,7 @@ function Session({ restore, onEnd }) {
           />
         );
       case 'notifications':
-        return <NotificationsPage setView={moveTo} currentUser={currentUser} />;
+        return <NotificationsPage notices={notices} failed={noticesFailed} onRead={readNotices} currentUser={currentUser} />;
       case 'verify':
         return (
           <VerifyTransferPage
@@ -1091,7 +1113,7 @@ function Session({ restore, onEnd }) {
     }
   })();
 
-  const unreadCount = notifications.filter((notification) => !notification.read).length;
+  const unreadCount = notices?.unread || 0;
 
   return (
     <div className="min-h-screen bg-canvas xl:flex">
@@ -1114,6 +1136,8 @@ function Session({ restore, onEnd }) {
           onMenu={() => setMobileNavOpen(true)}
           adminMode={adminMode}
           unreadCount={unreadCount}
+          notices={notices?.items}
+          onReadNotices={readNotices}
           currentUser={currentUser}
         />
 

@@ -34,6 +34,10 @@ public class Transaction {
     @Column(nullable = false)
     private String receiverAccountNumber;
 
+    /** Who owns the receiving account, to tell them about the money. Null for older transfers. */
+    @Column(name = "receiver_user_id")
+    private String receiverUserId;
+
     private String description;
 
     private String failureReason;

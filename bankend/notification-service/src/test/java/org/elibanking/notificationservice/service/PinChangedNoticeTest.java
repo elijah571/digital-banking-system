@@ -17,7 +17,8 @@ class PinChangedNoticeTest {
         CustomerEmailDelivery delivery = mock(CustomerEmailDelivery.class);
         Map<String, Object> event = Map.of("eventId", "evt-1", "payload", Map.of("userId", "alice", "email", "alice@example.test"));
 
-        new PinChangedNotice(delivery).consume(event);
+        new PinChangedNotice(new CustomerMessages(mock(org.elibanking.notificationservice.notice.NoticeStore.class), delivery,
+                mock(org.elibanking.notificationservice.client.AuthRecipientClient.class))).consume(event);
 
         verify(delivery).send(eq(event), eq("alice@example.test"), any());
     }

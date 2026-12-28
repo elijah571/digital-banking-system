@@ -12,7 +12,7 @@ FULL=850000.00
 LOW=300000
 OPEN_AGAIN_AFTER=$((20 * 60))   # a visitor has this long to try the unblock pages
 declare -A BLOCKED_SINCE
-PIN_SET_AT=0
+declare -A PIN_SET_AT
 
 log() { echo "$(date -u +%H:%M:%S) $*"; }
 
@@ -94,6 +94,18 @@ pin() {
   log "could not set the PIN of $1"; return 1
 }
 
+# unlock_pin LOGIN -> sets the PIN once at the start, and again only after wrong PINs of a visitor locked it. Each time the owner gets a
+# message, so it must not happen without a reason.
+unlock_pin() {
+  local since=${PIN_SET_AT[$1]:-0} owner
+  if ((since > 0)); then
+    owner=$(account_of "$(login "$1@$DOMAIN" "$DEMO_PASSWORD")" | jq -r .ownerId)
+    api GET "/admin/audit?limit=200" "$ADMIN_1" | jq -e --arg o "$owner" --argjson t "$since" '.entries | any(.action == "PIN_LOCKED"
+      and .entityId == $o and (.occurredAt | sub("\\.[0-9]+"; "") | fromdateiso8601) >= $t)' >/dev/null || return 0
+  fi
+  pin "$1" && PIN_SET_AT[$1]=$(date +%s)
+}
+
 # transfer TOKEN FROM TO AMOUNT NOTE -> the id
 transfer() {
   api POST /transactions "$1" "$(jq -nc --arg f "$2" --arg t "$3" --arg a "$4" --arg d "$5" --arg p "$PIN" \
@@ -168,9 +180,7 @@ round() {
   customer "Ada Obi" ada 08011110001 && customer "Bola Ade" bola 08011110002 && customer "Chidi Eze" chidi 08011110003 || return 1
   BOLA=$(number_of bola)
   jq -nc --arg n "$BOLA" '{bola:$n}' > /tmp/www/people.json
-  if (($(date +%s) - PIN_SET_AT > 1800)); then
-    pin ada && pin bola && pin chidi && PIN_SET_AT=$(date +%s)
-  fi
+  unlock_pin ada; unlock_pin bola; unlock_pin chidi
   first_transfers; risk_alert; waiting_payout
 }
 

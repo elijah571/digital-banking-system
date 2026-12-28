@@ -65,6 +65,7 @@ public class AuthService {
                 .filter(u -> emailCodes.accept(u, request.code()))
                 .orElseThrow(() -> new AuthException(HttpStatus.BAD_REQUEST, WRONG_CODE));
         user.setEmailVerified(true);
+        events.emailVerified(user);
         log.info("Email verified for user {}", user.getId());
     }
 
