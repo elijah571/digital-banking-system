@@ -17,7 +17,8 @@ class PinCodeEmailTest {
 
     private final CustomerEmailDelivery delivery = mock(CustomerEmailDelivery.class);
     private final AuthRecipientClient recipients = mock(AuthRecipientClient.class);
-    private final NotificationService notifications = new NotificationService(delivery, recipients);
+    private final NotificationService notifications = new NotificationService(
+            new CustomerMessages(mock(org.elibanking.notificationservice.notice.NoticeStore.class), delivery, recipients), delivery, recipients);
 
     @Test
     void aPinCodeIsEmailedToTheAddressInThePinRequest() {

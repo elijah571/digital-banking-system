@@ -1,5 +1,6 @@
 package org.elibanking.notificationservice.service;
 
+import org.elibanking.notificationservice.notice.Notice;
 import org.springframework.web.util.HtmlUtils;
 
 import java.util.List;
@@ -63,6 +64,32 @@ public final class CustomerEmailTemplates {
                         + ". Never share it with anyone. If you did not request it, ignore this email.");
     }
 
+    /** The fraud check stopped a transfer until the owner proves who they are. The code comes first in the text, because people copy it from there. */
+    public static Email unusualTransfer(String name, String code, String amount, String expiresIn) {
+        String transfer = amount.isBlank() ? "a transfer" : "a transfer of " + amount;
+        return message("Is this you?", "Security alert: confirm your transfer",
+                greeting(name) + paragraph("We stopped " + safe(transfer) + " from your account, because it is unusual for you. If it is you, enter this code:")
+                        + code(code)
+                        + warning("This code expires in " + expiresIn + ". Without it the money comes back to you. If this was not you, do not share the code:"
+                                + " freeze your account in Settings and contact support."),
+                "Use this one-time code to verify your transfer: " + code + ". It expires in " + expiresIn + ".\nWe stopped " + transfer
+                        + " from your account, because it is unusual for you. If this was not you, never share the code: freeze your account in"
+                        + " Settings and contact support.");
+    }
+
+    public static Email moneyReceived(String amount, String currency, String accountNumber, String from, String reference, String description) {
+        return moneyMovement("You received money", "Money received at Eli Digital Bank", "Your account has been credited.", amount, currency,
+                List.of(row("Account", maskedAccount(accountNumber)), row("From account", maskedAccount(from)), row("Reference", reference),
+                        row("Details", description)),
+                "If you do not recognize this money, contact support.");
+    }
+
+    /** The same words as the notice in the app. */
+    public static Email notice(String title, String text, boolean security) {
+        String help = security ? "If this was not you, contact support immediately." : "Questions? Contact support in the app.";
+        return message(title, title, paragraph(safe(text)) + note(help), text + "\n" + help);
+    }
+
     public static Email payment(String status, String amount, String currency, String reference, String reason) {
         boolean successful = "successful".equalsIgnoreCase(status);
         String title = successful ? "Payment successful" : "Payment not completed";
@@ -119,7 +146,7 @@ public final class CustomerEmailTemplates {
 
     private static Email moneyMovement(String heading, String subject, String intro, String amount, String currency,
                                        List<String[]> rows, String footer) {
-        String displayAmount = safe(amount) + " " + safe(currency);
+        String displayAmount = safe(Notice.money(amount, currency));
         return message(heading, subject,
                 paragraph(intro) + "<div style=\"margin:20px 0;padding:18px;background:#f8f7f4;border-radius:10px;text-align:center\">"
                         + "<div style=\"font-size:12px;color:#77746c\">AMOUNT</div>"
@@ -219,7 +246,8 @@ public final class CustomerEmailTemplates {
             return "updated";
         }
         return switch (status.toLowerCase(java.util.Locale.ROOT)) {
-            case "successful", "failed", "pending", "processing", "rejected", "reversed", "refunded", "received" ->
+            case "successful", "failed", "pending", "processing", "rejected", "reversed", "refunded", "received",
+                 "completed", "cancelled", "expired", "pending approval" ->
                     status.toLowerCase(java.util.Locale.ROOT);
             default -> "updated";
         };

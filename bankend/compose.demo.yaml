@@ -73,8 +73,8 @@ services:
     environment:
       <<: *demo-env
       MAIL_LOG_ONLY: ${DEMO_MAIL_LOG_ONLY:-true}   # scripts/demo.sh sets false when there is a mailbox
-      MAIL_MAX_PER_ADDRESS_PER_HOUR: 10   # anybody can type the email of somebody else
-      MAIL_MAX_PER_DAY: 200
+      MAIL_MAX_PER_ADDRESS_PER_HOUR: 30   # anybody can type the email of somebody else
+      MAIL_MAX_PER_DAY: 400   # Gmail allows 500
       MAIL_LOG_CONTENT: "false"
       DEMO_INBOX_ADDRESSES: "@demo.elipay.example"   # made-up people: nothing to send
   api-gateway:

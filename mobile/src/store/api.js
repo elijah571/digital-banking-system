@@ -57,7 +57,7 @@ export const api = createApi({
   baseQuery,
   refetchOnFocus: true,
   refetchOnReconnect: true,
-  tagTypes: ['User', 'Account', 'Transaction', 'Deposit', 'Payout', 'Banks'],
+  tagTypes: ['User', 'Account', 'Transaction', 'Deposit', 'Payout', 'Banks', 'Notification'],
   endpoints: (build) => ({
     currentUser: build.query({ query: () => '/api/v1/auth/me', providesTags: ['User'] }),
     register: build.mutation({ query: (body) => ({ url: '/api/v1/auth/register', method: 'POST', body }) }),
@@ -112,6 +112,20 @@ export const api = createApi({
     requestPinCode: build.mutation({ query: () => ({ url: '/api/v1/wallet/pin/otp', method: 'POST' }) }),
     changePin: build.mutation({ query: (body) => ({ url: '/api/v1/wallet/pin', method: 'PUT', body }) }),
 
+    // { unread, items: [{ id, kind, title, message, createdAt, read }] }, the newest first
+    notifications: build.query({ query: () => '/api/v1/notifications', providesTags: ['Notification'] }),
+    readNotifications: build.mutation({
+      query: (upTo) => ({ url: '/api/v1/notifications/read', method: 'POST', params: { upTo } }),
+      // The app shows it at once. The next load brings what the server says.
+      async onQueryStarted(upTo, { dispatch, queryFulfilled }) {
+        const change = dispatch(api.util.updateQueryData('notifications', undefined, (list) => {
+          list.items.forEach((item) => { if (item.id <= upTo) item.read = true; });
+          list.unread = list.items.filter((item) => !item.read).length;
+        }));
+        queryFulfilled.catch(() => change.undo());
+      },
+    }),
+
     // Only the demo has these: the emails of the shared customer, the public Stripe key, and whom a new visitor can pay.
     demoInbox: build.query({ query: () => '/demo/inbox' }),
     demoSettings: build.query({ query: () => '/demo/settings' }),
@@ -126,6 +140,7 @@ export const {
   useTransactionQuery, useTransactionHistoryQuery, useCreateDepositMutation, useDepositQuery, useCreateWithdrawalMutation,
   useWithdrawalQuery, usePayoutQuery, useCancelWithdrawalMutation, useTransferLimitsQuery, useRequestPinCodeMutation,
   useChangePinMutation, useDemoInboxQuery, useDemoPeopleQuery, useDemoSettingsQuery, useVerifyEmailMutation,
+  useNotificationsQuery, useReadNotificationsMutation,
 } = api;
 
 export const errorText = (failure, fallback) => failure?.data?.detail || failure?.data?.message || failure?.message || fallback;

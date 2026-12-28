@@ -121,7 +121,8 @@ erDiagram
 | `transaction_db` | transaction-service | `transactions`, `transaction_risk_review` |
 | `wallet_db` | wallet-service | `pin_credential`, `deposit`, `outbound_payout`, `outbound_daily_usage`, `name_enquiry` |
 | `payment_db` | payment-service | `payout_dispatch`, `payments` |
-| `fraud_detection_db`, `notification_db` | fraud-detection-service, notification-service | No tables. Their short-lived state is in Redis. |
+| `notification_db` | notification-service | `notification`: one row for each person and event, what the bell shows. |
+| `fraud_detection_db` | fraud-detection-service | No tables. Its short-lived state is in Redis. |
 
 ---
 

@@ -3,6 +3,8 @@ package org.elibanking.notificationservice.service;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.elibanking.common.events.KafkaEventEnvelope;
+import org.elibanking.notificationservice.notice.Notice;
+import org.elibanking.notificationservice.notice.Notice.Kind;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.messaging.handler.annotation.Payload;
 import org.springframework.stereotype.Service;
@@ -16,6 +18,7 @@ import java.util.Map;
 public class AuthEmailListener {
 
     private final CustomerEmailDelivery delivery;
+    private final CustomerMessages messages;
 
     @KafkaListener(topics = "auth.email-verification.requested", groupId = "notification-service-group")
     public void onVerificationRequested(@Payload Map<String, Object> event) {
@@ -39,7 +42,16 @@ public class AuthEmailListener {
     public void onPasswordChanged(@Payload Map<String, Object> event) {
         Map<String, Object> payload = KafkaEventEnvelope.payload(event);
         CustomerEmailTemplates.Email email = CustomerEmailTemplates.passwordChanged(str(payload, "fullName"));
-        delivery.send(event, str(payload, "email"), email);
+        messages.tell(event, str(payload, "userId"), str(payload, "email"), new Notice(Kind.SECURITY, "Your password was changed",
+                "All your devices were signed out. If this was not you, contact support now."), email);
+    }
+
+    /** Only a notice: the person was in the email a moment ago. */
+    @KafkaListener(topics = "auth.email.verified", groupId = "notification-service-group")
+    public void onEmailVerified(@Payload Map<String, Object> event) {
+        Map<String, Object> payload = KafkaEventEnvelope.payload(event);
+        messages.tell(event, str(payload, "userId"), null, new Notice(Kind.ACCOUNT, "Welcome to Eli-Pay",
+                "Your email is confirmed. Open an account, then set your transfer PIN in Settings."), null);
     }
 
     private static String hours(String minutes) {

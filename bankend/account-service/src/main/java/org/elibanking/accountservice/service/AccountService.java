@@ -13,6 +13,7 @@ import org.elibanking.accountservice.exception.AccountOperationException;
 import org.elibanking.accountservice.exception.InvalidOpeningDepositException;
 import org.elibanking.accountservice.ledger.LedgerPostingService;
 import org.elibanking.accountservice.entity.AccountStatus;
+import org.elibanking.accountservice.outbox.AccountActivityEvents;
 import org.elibanking.accountservice.entity.AccountType;
 import org.elibanking.accountservice.repository.AccountRepository;
 import org.elibanking.accountservice.security.Caller;
@@ -37,6 +38,7 @@ public class AccountService {
     private final AccountRepository accountRepository;
     private final AccountBlocks blocks;
     private final LedgerPostingService ledger;
+    private final AccountActivityEvents activity;
     private static final SecureRandom secureRandom = new SecureRandom();
 
     /** Opening deposits (wallet-plan 3.4, D4): on in dev, off in prod, where accounts open at 0 and are funded by a deposit. */
@@ -84,6 +86,7 @@ public class AccountService {
         Account savedAccount = accountRepository.saveAndFlush(account);
         ledger.openAccount(savedAccount.getId(), "NGN", deposit);
         savedAccount.setBalance(deposit.setScale(2, RoundingMode.UNNECESSARY));
+        activity.record("OPENED", savedAccount.getOwnerId(), savedAccount.getAccountNumber(), savedAccount.getBalance().toPlainString(), null);
         log.info("Account created: {}", Mask.account(savedAccount.getAccountNumber()));
         return mapToResponse(savedAccount);
     }

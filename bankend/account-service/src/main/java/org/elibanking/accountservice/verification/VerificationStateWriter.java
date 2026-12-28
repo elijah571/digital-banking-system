@@ -2,6 +2,7 @@ package org.elibanking.accountservice.verification;
 
 import lombok.RequiredArgsConstructor;
 import org.elibanking.accountservice.exception.AccountNotFoundException;
+import org.elibanking.accountservice.outbox.AccountActivityEvents;
 import org.elibanking.accountservice.repository.AccountRepository;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -17,6 +18,7 @@ public class VerificationStateWriter {
 
     private final JdbcTemplate jdbc;
     private final AccountRepository accounts;
+    private final AccountActivityEvents activity;
 
     @Transactional
     public void submitManualIdentity(String ownerId, String documentType, String documentImage, String faceVideo) {
@@ -29,6 +31,7 @@ public class VerificationStateWriter {
                     identity_consent_at=CURRENT_TIMESTAMP(6), identity_verified_at=NULL, review_reason=NULL,
                     reviewed_by=NULL, reviewed_at=NULL
                 """, ownerId, documentType, documentImage, faceVideo);
+        activity.record("IDENTITY_PENDING_REVIEW", ownerId, null, null, null);
     }
 
     @Transactional
@@ -48,6 +51,7 @@ public class VerificationStateWriter {
                     reviewed_by=NULL, reviewed_at=NULL
                 """, ownerId, bvnLastFour, addressDocumentType, addressDocument, faceVideo, firstName, lastName,
                 residentialAddress);
+        activity.record("UPGRADE_PENDING_REVIEW", ownerId, null, null, null);
     }
 
     @Transactional
@@ -60,6 +64,7 @@ public class VerificationStateWriter {
                 + " WHERE owner_id=?";
         jdbc.update(update, "UPGRADE".equals(type) ? new Object[]{status, reason, reviewer, status, ownerId}
                 : new Object[]{status, reason, reviewer, ownerId});
+        activity.record(("UPGRADE".equals(type) ? "UPGRADE_" : "IDENTITY_") + status, ownerId, null, null, reason);
     }
 
     @Transactional
@@ -83,6 +88,7 @@ public class VerificationStateWriter {
                     identity_verified_at = VALUES(identity_verified_at)
                 """, ownerId, status, documentType, faceMatchScore, livenessScore, consentGranted ? now : null,
                 "VERIFIED".equals(status) ? now : null);
+        activity.record("IDENTITY_" + status, ownerId, null, null, null);
     }
 
     @Transactional
@@ -118,5 +124,6 @@ public class VerificationStateWriter {
                 """, ownerId, status, bvnLastFour, addressDocumentType, addressStatus, faceMatchScore, livenessScore,
                 consentGranted ? now : null, "VERIFIED".equals(addressStatus) ? now : null,
                 "VERIFIED".equals(status) ? now : null);
+        activity.record("UPGRADE_" + status, ownerId, null, null, null);
     }
 }

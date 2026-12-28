@@ -79,6 +79,8 @@ for spec in \
   'POST|/api/v1/auth/change-password|{"oldPassword":"Invalid1!","newPassword":"Invalid2!"}' \
   'POST|/api/v1/auth/verify-email|{"email":"route-sweep@example.com","code":"000000"}' \
   'GET|/api/v1/auth/me|' \
+  'GET|/api/v1/notifications|' \
+  'POST|/api/v1/notifications/read?upTo=1|' \
   'GET|/api/v1/users|' \
   'GET|/api/v1/users/SWEEP-NOT-FOUND|' \
   'PATCH|/api/v1/users/SWEEP-NOT-FOUND|{}' \

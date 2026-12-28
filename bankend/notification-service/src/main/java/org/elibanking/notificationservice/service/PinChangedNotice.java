@@ -3,6 +3,7 @@ package org.elibanking.notificationservice.service;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.elibanking.common.events.KafkaEventEnvelope;
+import org.elibanking.notificationservice.notice.Notice;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.messaging.handler.annotation.Payload;
 import org.springframework.stereotype.Service;
@@ -15,13 +16,14 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class PinChangedNotice {
 
-    private final CustomerEmailDelivery delivery;
+    private final CustomerMessages messages;
 
     @KafkaListener(topics = "wallet.pin.changed", groupId = "notification-service-group")
     public void consume(@Payload Map<String, Object> event) {
         Map<String, Object> payload = KafkaEventEnvelope.payload(event);
         CustomerEmailTemplates.Email email = CustomerEmailTemplates.pinChanged(
                 payload.getOrDefault("fullName", "there").toString());
-        delivery.send(event, String.valueOf(payload.getOrDefault("email", "")), email);
+        messages.tell(event, String.valueOf(payload.getOrDefault("userId", "")), String.valueOf(payload.getOrDefault("email", "")),
+                new Notice(Notice.Kind.SECURITY, "Your transfer PIN was changed", "If this was not you, contact support now."), email);
     }
 }

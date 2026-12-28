@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Linking, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { router, usePathname } from 'expo-router';
 import { useDispatch } from 'react-redux';
@@ -10,7 +10,7 @@ import {
 import { CODE_URL, DEMO } from '../config';
 import { signOut } from '../session';
 import { signedOut } from '../store/auth';
-import { api, useCurrentUserQuery } from '../store/api';
+import { api, useCurrentUserQuery, useNotificationsQuery } from '../store/api';
 import { c } from '../theme';
 import { greeting } from '../utils/time';
 import { Brand, T } from './kit';
@@ -71,11 +71,30 @@ export function DemoBanner() {
   );
 }
 
+/** Asks for news while the app is open. A new message also shows for a moment, and then the balances load again. Returns how many are unread. */
+function useNews() {
+  const dispatch = useDispatch();
+  const { notify } = useShell();
+  const { data } = useNotificationsQuery(undefined, { pollingInterval: 10000, skipPollingIfUnfocused: true });
+  const newest = useRef(null);
+  useEffect(() => {
+    if (!data) return;
+    const top = data.items[0];
+    if (newest.current !== null && top && top.id > newest.current) {
+      notify(`${top.title}. ${top.message}`, top.kind === 'SECURITY' ? 'error' : 'success');
+      dispatch(api.util.invalidateTags(['Account', 'Transaction', 'Payout', 'Deposit']));
+    }
+    newest.current = top?.id || 0;
+  }, [data, dispatch, notify]);
+  return data?.unread || 0;
+}
+
 const initials = (name) => (name || 'U').split(/\s+/).map((part) => part[0]).join('').slice(0, 2).toUpperCase();
 
 export function TopBar() {
   const { openMenu } = useShell();
   const { data: user } = useCurrentUserQuery();
+  const unread = useNews();
   return (
     <View style={s.topbar}>
       <Pressable accessibilityRole="button" accessibilityLabel="Open the menu" onPress={openMenu} style={s.square}><Menu size={19} color={c.ink} /></Pressable>
@@ -84,7 +103,10 @@ export function TopBar() {
         <T size={11} color={c.slate[500]}>{greeting()},</T>
         <T size={13} w={600}>{user?.fullName?.split(' ')[0] || 'Customer'}</T>
       </View>
-      <Pressable accessibilityRole="button" accessibilityLabel="Notifications" onPress={() => go('/notifications')} style={s.square}><Bell size={18} color={c.slate[500]} /></Pressable>
+      <Pressable accessibilityRole="button" accessibilityLabel={unread ? `Notifications, ${unread} new` : 'Notifications'} onPress={() => go('/notifications')} style={s.square}>
+        <Bell size={18} color={c.slate[500]} />
+        {unread > 0 && <View style={s.count}><T size={10} w={700} color={c.white}>{unread > 99 ? '99+' : unread}</T></View>}
+      </Pressable>
     </View>
   );
 }
@@ -169,7 +191,7 @@ export function Screen({ children, scroll = true }) {
   const [pulling, setPulling] = useState(false);
   const refresh = () => {
     setPulling(true);
-    dispatch(api.util.invalidateTags(['User', 'Account', 'Transaction', 'Payout', 'Deposit']));
+    dispatch(api.util.invalidateTags(['User', 'Account', 'Transaction', 'Payout', 'Deposit', 'Notification']));
     setTimeout(() => setPulling(false), 900);
   };
   const padding = { padding: 18, paddingBottom: insets.bottom + 32 };
@@ -188,6 +210,7 @@ export function Screen({ children, scroll = true }) {
 const s = StyleSheet.create({
   toast: { position: 'absolute', left: 18, right: 18, flexDirection: 'row', alignItems: 'center', gap: 11, backgroundColor: c.ink, borderRadius: 16, paddingHorizontal: 16, paddingVertical: 13, boxShadow: '0 12px 28px rgba(23,23,23,0.3)' },
   topbar: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 18, paddingVertical: 10, backgroundColor: c.canvas, borderBottomWidth: 1, borderColor: c.slate[200] },
+  count: { position: 'absolute', top: -6, right: -6, minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 4, backgroundColor: c.rose[600], alignItems: 'center', justifyContent: 'center' },
   square: { width: 42, height: 42, borderRadius: 12, borderWidth: 1, borderColor: c.slate[200], backgroundColor: c.white, alignItems: 'center', justifyContent: 'center' },
   drawer: { width: '82%', maxWidth: 320, flex: 1, backgroundColor: c.ink, paddingHorizontal: 16 },
   drawerHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 8, marginBottom: 6 },
