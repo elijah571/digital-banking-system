@@ -4,7 +4,9 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.elibanking.authservice.config.AuthProperties;
 import org.elibanking.authservice.dto.AccessRequestView;
+import org.elibanking.authservice.dto.NewStaffRequest;
 import org.elibanking.authservice.dto.UpdateUserRequest;
 import org.elibanking.authservice.dto.UserResponse;
 import org.elibanking.authservice.entity.Role;
@@ -15,21 +17,31 @@ import org.elibanking.authservice.repository.UserRepository;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Duration;
 import java.util.List;
+import java.util.Locale;
+import java.util.UUID;
 
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class UserAdminService {
 
+    /** Longer than for a forgotten password, because the person does not wait for this email. */
+    private static final Duration INVITATION_TTL = Duration.ofHours(48);
+
     private final UserRepository userRepository;
     private final OpaqueTokenService tokenService;
     private final JdbcTemplate jdbc;
     private final EntityManager entityManager;
     private final StaffAccessRequests requests;
+    private final AuthEventPublisher events;
+    private final PasswordEncoder passwordEncoder;
+    private final AuthProperties props;
 
     @Transactional(readOnly = true)
     public List<UserResponse> listUsers(boolean includeStaff) {
@@ -78,6 +90,35 @@ public class UserAdminService {
         return new UpdateResult(UserResponse.from(user), null);
     }
 
+    /** A login for a new member of staff. It cannot sign in until another super admin approves it and the person opens the invitation. */
+    @Transactional
+    public AccessRequestView createStaff(String adminId, NewStaffRequest request) {
+        requireActiveSuperAdmin(adminId, "You are not an active super admin");
+        if (!request.role().isStaff()) throw new AuthException(HttpStatus.BAD_REQUEST, "Choose a staff role");
+        String email = request.email().trim().toLowerCase(Locale.ROOT);
+        String shared = props.sharedLoginsDomain();
+        if (shared != null && !shared.isBlank() && email.endsWith("@" + shared.trim().toLowerCase(Locale.ROOT))) {
+            throw new AuthException(HttpStatus.BAD_REQUEST, "Use a real email. This one gets no emails, and everybody can use the logins of its domain");
+        }
+        if (userRepository.findByEmailIgnoreCase(email).isPresent()) {
+            throw new AuthException(HttpStatus.CONFLICT, "Somebody already has a login with this email. Change their role instead");
+        }
+        User user = new User();
+        user.setFullName(request.fullName().trim());
+        user.setEmail(email);
+        user.setPasswordHash(passwordEncoder.encode(UUID.randomUUID().toString()));   // nobody knows it
+        userRepository.saveAndFlush(user);
+        return updateUser(adminId, user.getId(), new UpdateUserRequest(request.role(), null)).request();
+    }
+
+    /** Who never confirmed the email gets a link to choose a password. Opening it proves that the mailbox is theirs. */
+    private void invite(User user) {
+        if (user.isEmailVerified() || !user.isEnabled()) return;
+        tokenService.revokeAll(user, TokenType.PASSWORD_RESET);
+        String token = tokenService.issue(user, TokenType.PASSWORD_RESET, INVITATION_TTL);
+        events.staffInvited(user, token, props.passwordResetUrl() + "?token=" + token, INVITATION_TTL);
+    }
+
     @Transactional(readOnly = true)
     public List<AccessRequestView> accessRequests(String status) {
         return requests.list(status);
@@ -103,6 +144,7 @@ public class UserAdminService {
             throw new AuthException(HttpStatus.CONFLICT, "The user has changed since this request. Reject it and ask again");
         }
         apply(adminId, user, request.requestedRole(), request.requestedEnabled());
+        invite(user);
         AccessRequestView approved = requests.decide(requestId, "APPROVED", adminId);
         audit(adminId, "STAFF_ACCESS_APPROVED", approved);
         return approved;

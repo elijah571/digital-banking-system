@@ -33,8 +33,10 @@ public class AuthEmailListener {
         Map<String, Object> payload = KafkaEventEnvelope.payload(event);
         String token = str(payload, "token");
         String link = str(payload, "link");
-        CustomerEmailTemplates.Email email = CustomerEmailTemplates.passwordReset(
-                str(payload, "fullName"), link, token, hours(str(payload, "expiresInMinutes")));
+        String expiresIn = hours(str(payload, "expiresInMinutes"));
+        CustomerEmailTemplates.Email email = Boolean.TRUE.equals(payload.get("invitation"))
+                ? CustomerEmailTemplates.staffInvitation(str(payload, "fullName"), link, token, expiresIn)
+                : CustomerEmailTemplates.passwordReset(str(payload, "fullName"), link, token, expiresIn);
         delivery.send(event, str(payload, "email"), email);
     }
 

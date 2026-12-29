@@ -18,6 +18,10 @@ export const adminApi = baseApi.injectEndpoints({
       }),
       invalidatesTags: ['User', 'AccessRequest', 'Audit'],
     }),
+    createStaff: build.mutation({
+      query: (body) => ({ url: '/api/v1/users/staff', method: 'POST', body }),
+      invalidatesTags: ['User', 'AccessRequest', 'Audit'],
+    }),
     accessRequests: build.query({
       query: (status = 'PENDING') => ({ url: '/api/v1/users/access-requests', params: { status } }),
       providesTags: ['AccessRequest'],
@@ -148,6 +152,7 @@ export const {
   useAdjustmentsQuery,
   useApproveAdjustmentMutation,
   useRejectAdjustmentMutation,
+  useCreateStaffMutation,
   useAccessRequestsQuery,
   useApproveAccessRequestMutation,
   useRejectAccessRequestMutation,
