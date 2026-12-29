@@ -62,20 +62,24 @@ cd digital-banking-system/bankend
 
 The certificate for HTTPS is made by itself. After an update, run `git pull` and `./scripts/demo.sh up` again.
 
-Visitors change things, so a fresh start every night is a good idea (`crontab -e`):
+### The people who sign up stay
+
+`up` and `stop` keep all data. Only `reset` deletes it, and it asks you to type `DELETE` first. Save a copy every night (`crontab -e`):
 
 ```cron
-0 3 * * * cd $HOME/digital-banking-system/bankend && ./scripts/demo.sh reset >> $HOME/demo-reset.log 2>&1
+0 3 * * * cd $HOME/digital-banking-system/bankend && ./scripts/demo.sh backup >> $HOME/demo-backup.log 2>&1
 ```
+
+The last 7 copies are in `~/elipay-backups`. To put one back, run `./scripts/demo.sh restore ~/elipay-backups/<file>`. They are on the same server, so download one sometimes, together with `demo.env`. Both are private.
 
 ## How it stays safe
 
 - **One public door.** Caddy serves the website and passes `/api` to the gateway. Databases, Kafka and the services have no open port.
-- **Nobody can lock others out.** The shared logins can't change their password or PIN. Password reset and sending identity papers are turned off for everybody.
-- **Visitors can create their own account.** They use a real email and confirm it with a 6-digit code. A code lasts 10 minutes and has 5 tries; a new one can be asked for after 30 seconds, at most 5 times an hour. Anybody can sign in as demo staff, so the gateway hides the emails of visitors from every shared login (`p***@gmail.com`). A reset deletes these accounts.
+- **Nobody can lock others out.** The shared logins can't change their password or PIN. There is no password reset for them, because everybody can read the emails of Ada. Sending identity papers is turned off for everybody, because everybody can sign in as demo staff.
+- **Visitors can create their own account.** They use a real email and confirm it with a 6-digit code. A code lasts 10 minutes and has 5 tries; a new one can be asked for after 30 seconds, at most 5 times an hour. Anybody can sign in as demo staff, so the gateway hides the emails of visitors from every shared login (`p***@gmail.com`). They can reset their password by email.
 - **Nobody is flooded with emails.** One address gets at most 30 emails an hour, and the demo sends at most 400 a day. The emails of the demo logins are never sent; the page shows those of Ada. The services refuse to start with this inbox in production.
 - **The super admins are private.** Their passwords are random and are only in `demo.env` on the server.
-- **It repairs itself.** `demo-keeper` checks every 5 minutes. It adds demo money, opens blocked accounts after 20 minutes, and keeps a payout and a risk alert for staff to look at.
+- **It repairs itself.** `demo-keeper` checks every 5 minutes. It adds demo money, opens the blocked accounts of the demo logins after 20 minutes, and keeps a payout and a risk alert for staff to look at.
 - **No live keys.** The script refuses a live Stripe key, and any Monnify address that is not the sandbox.
 - **No names of real people.** The name check of the Monnify sandbox answers with real names, so the demo shows only a part: `ELIJAH P***`.
 

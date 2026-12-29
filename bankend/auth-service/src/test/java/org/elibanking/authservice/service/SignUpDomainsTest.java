@@ -51,7 +51,7 @@ class SignUpDomainsTest {
 
     private AuthService service(List<String> domains) {
         AuthProperties props = new AuthProperties(null, "test", null, null, Duration.ofMinutes(10), null, null,
-                null, null, null, null, null, false, domains);
+                null, null, null, null, null, false, domains, null);
         return new AuthService(users, mock(PasswordEncoder.class), mock(OpaqueTokenService.class),
                 mock(EmailCodeService.class), mock(JwtService.class),
                 mock(AuthEventPublisher.class), props);

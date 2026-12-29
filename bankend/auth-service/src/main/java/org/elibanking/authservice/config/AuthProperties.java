@@ -20,6 +20,7 @@ import java.util.List;
  * @param accessRequestTtl        how long a staff access request waits for the second admin
  * @param cookieSecure            whether auth cookies carry the {@code Secure} attribute (true in prod/https, false for local http dev)
  * @param signUpDomains           when it is not empty, only emails of these domains can sign up (a demo that cannot send emails)
+ * @param sharedLoginsDomain      the public demo only: nobody can reset the passwords of this email domain, because its inbox is public
  */
 @ConfigurationProperties(prefix = "auth")
 public record AuthProperties(
@@ -36,6 +37,7 @@ public record AuthProperties(
         String secondAdminPassword,
         Duration accessRequestTtl,
         boolean cookieSecure,
-        List<String> signUpDomains
+        List<String> signUpDomains,
+        String sharedLoginsDomain
 ) {
 }

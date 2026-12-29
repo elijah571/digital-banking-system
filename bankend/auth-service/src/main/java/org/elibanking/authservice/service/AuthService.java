@@ -124,12 +124,19 @@ public class AuthService {
     public void forgotPassword(String email) {
         userRepository.findByEmailIgnoreCase(normalize(email))
                 .filter(User::isEnabled)
+                .filter(user -> !isSharedLogin(user))
                 .ifPresent(user -> {
                     tokenService.revokeAll(user, TokenType.PASSWORD_RESET);
                     String token = tokenService.issue(user, TokenType.PASSWORD_RESET, props.passwordResetTokenTtl());
                     String link = props.passwordResetUrl() + "?token=" + token;
                     events.passwordResetRequested(user, token, link, props.passwordResetTokenTtl());
                 });
+    }
+
+    /** The demo logins that everybody uses. Anybody can read their emails, so a reset link would give the login away. */
+    private boolean isSharedLogin(User user) {
+        String domain = props.sharedLoginsDomain();
+        return domain != null && !domain.isBlank() && normalize(user.getEmail()).endsWith("@" + normalize(domain));
     }
 
     @Transactional
