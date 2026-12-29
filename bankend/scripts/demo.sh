@@ -86,6 +86,8 @@ start() {
   "${DC[@]}" up -d --wait --wait-timeout 1200
   "${DC[@]}" exec -T redis redis-cli del banks:provider-list > /dev/null   # the keys may be new, so the bank list too
   docker image prune -f --filter "label=com.docker.compose.project=$PROJECT" > /dev/null || true   # old images fill the disk
+  # Each build leaves some GB. The newest 5 GB stay, so the next build is still fast. An older Docker knows only the second name.
+  { docker builder prune -f --max-used-space 5GB || docker builder prune -f --keep-storage 5GB; } > /dev/null 2>&1 || true
   echo
   echo "The demo is ready: $(value DEMO_URL)"
 }
