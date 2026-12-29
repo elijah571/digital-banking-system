@@ -6,7 +6,13 @@ The customer side of the bank, for Android and iPhone. It is built with React Na
 Customers can sign in, see balances and history, send money to another customer or another bank, confirm an unusual transfer
 with an email code, withdraw, add money by card, save beneficiaries, change their PIN or password, and freeze their account.
 
-## Run it on your phone
+## Install it on Android
+
+Download the [APK](https://github.com/elijah571/digital-banking-system/releases/latest/download/elipay.apk) and open it on the phone. It uses the public demo, so there is nothing to set up.
+
+To build a new one: `npx eas-cli build --platform android --profile apk`. Then add the file to a GitHub release with the name `elipay.apk`.
+
+## Run the code on your phone
 
 You need Node.js 22.13 or newer, and an Android phone with the **Expo Go** app from the Play Store. If Expo Go says that this project
 needs another version, install the one for SDK 58 from [expo.dev/go](https://expo.dev/go).
