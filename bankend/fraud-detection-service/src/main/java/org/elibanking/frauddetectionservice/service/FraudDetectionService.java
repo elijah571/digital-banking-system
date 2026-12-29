@@ -60,7 +60,9 @@ public class FraudDetectionService {
     }
 
     private FraudCheckResult decide(String transactionId, String accountNumber, BigDecimal amount) {
-        BigDecimal balance = accountServiceClient.getBalance(accountNumber);
+        // The amount of a transfer is held before this event is sent, so it is already out of the balance. The rule is about the balance
+        // before the transfer. Without this, half of the money looked like all of it, and all of it (balance 0) was never checked.
+        BigDecimal balance = accountServiceClient.getBalance(accountNumber).add(amount);
         log.info("Checking transaction: {} account: {}", transactionId, Mask.account(accountNumber));
 
         boolean velocityExceeded = isOverVelocity(accountNumber, countOnce(transactionId, accountNumber));

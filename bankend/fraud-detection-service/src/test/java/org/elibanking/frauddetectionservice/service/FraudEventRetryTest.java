@@ -108,7 +108,7 @@ class FraudEventRetryTest {
         ReflectionTestUtils.setField(checker, "maxBalancePercentage", new BigDecimal("0.90"));
         String account = account();
         String id = UUID.randomUUID().toString();
-        when(accounts.getBalance(account)).thenReturn(new BigDecimal("1000"));
+        when(accounts.getBalance(account)).thenReturn(new BigDecimal("50"));   // 1000 before the hold of 950
 
         assertThatThrownBy(() -> checker.checkTransaction(payload(id, account, "950"))).hasRootCauseMessage("broker down");
         checker.checkTransaction(payload(id, account, "950"));

@@ -5,6 +5,8 @@ import org.elibanking.frauddetectionservice.client.AccountServiceClient;
 import org.elibanking.frauddetectionservice.model.FraudCheckResult;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
@@ -273,6 +275,22 @@ class FraudDetectionServiceTest {
         service.checkTransaction(payload);
 
         verify(accountServiceClient).getBalance(ACCOUNT);
+    }
+
+    /** The amount is held before the check, so the balance that the check reads is what is left. */
+    @ParameterizedTest
+    @CsvSource({
+            "5000, 5200, false",   // about half of 10,200
+            "900,  100,  false",   // exactly 90%
+            "901,  99,   true",
+            "1000, 0,    true"})   // all of the money
+    void theBalanceRuleLooksAtTheBalanceBeforeTheTransfer(String amount, String leftAfterTheHold, boolean suspicious) {
+        redisState(1, null);
+        when(accountServiceClient.getBalance(ACCOUNT)).thenReturn(new BigDecimal(leftAfterTheHold));
+
+        service.checkTransaction(txPayload("tx-balance", ACCOUNT, amount));
+
+        assertThat(captureSentRecord().topic().equals(VERIFICATION_TOPIC)).isEqualTo(suspicious);
     }
 
     // ---- helpers for the event path ---------------------------------------
