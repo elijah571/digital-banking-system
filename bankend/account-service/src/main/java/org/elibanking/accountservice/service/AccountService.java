@@ -19,6 +19,7 @@ import org.elibanking.accountservice.repository.AccountRepository;
 import org.elibanking.accountservice.security.Caller;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -41,6 +42,8 @@ public class AccountService {
     private final AccountActivityEvents activity;
     private static final SecureRandom secureRandom = new SecureRandom();
 
+    private static final String PHONE_TAKEN = "An account with this phone number already exists. Use another number.";
+
     /** Opening deposits (wallet-plan 3.4, D4): on in dev, off in prod, where accounts open at 0 and are funded by a deposit. */
     @Value("${account.opening-deposit.enabled:false}")
     private boolean openingDepositEnabled;
@@ -57,6 +60,11 @@ public class AccountService {
             throw new AccountAlreadyExistsException("Account already exists for this email: " + email);
         }
 
+        String phone = localPhone(request.getPhone());
+        if (accountRepository.existsByPhone(phone)) {
+            throw new AccountAlreadyExistsException(PHONE_TAKEN);
+        }
+
         BigDecimal deposit = request.getInitialDeposit() == null ? BigDecimal.ZERO : request.getInitialDeposit();
         if (deposit.signum() < 0 || deposit.stripTrailingZeros().scale() > 2) {
             throw new InvalidOpeningDepositException("The opening deposit must be zero or positive, with at most 2 decimals");
@@ -71,7 +79,7 @@ public class AccountService {
         account.setAccountNumber(generateAccountNumber());
         account.setEmail(email);
         account.setOwnerId(caller.userId());
-        account.setPhone(request.getPhone());
+        account.setPhone(phone);
         account.setAccountType(request.getAccountType());
         account.setAccountStatus(AccountStatus.ACTIVE);
         account.setBalance(BigDecimal.ZERO);
@@ -83,12 +91,26 @@ public class AccountService {
 
         // Flushed first, so the wallet can link to the row. The ledger sets the balance: the opening entry, if there is a
         // deposit, moves it into the wallet, and accounts.balance mirrors the wallet in the same transaction.
-        Account savedAccount = accountRepository.saveAndFlush(account);
+        Account savedAccount;
+        try {
+            savedAccount = accountRepository.saveAndFlush(account);
+        } catch (DataIntegrityViolationException sameMoment) {   // two requests with one phone or email, at the same moment
+            throw new AccountAlreadyExistsException("An account with this phone number or email already exists");
+        }
         ledger.openAccount(savedAccount.getId(), "NGN", deposit);
         savedAccount.setBalance(deposit.setScale(2, RoundingMode.UNNECESSARY));
         activity.record("OPENED", savedAccount.getOwnerId(), savedAccount.getAccountNumber(), savedAccount.getBalance().toPlainString(), null);
         log.info("Account created: {}", Mask.account(savedAccount.getAccountNumber()));
         return mapToResponse(savedAccount);
+    }
+
+    /** One way to write a Nigerian number, so +234 803 456 7890 and 08034567890 are the same person. */
+    private static String localPhone(String typed) {
+        String phone = typed == null ? "" : typed.replaceAll("[\\s()-]", "").replaceFirst("^\\+?234(?=[789])", "0");
+        if (!phone.matches("0[789]\\d{9}")) {
+            throw new IllegalArgumentException("Enter a Nigerian phone number, such as 08012345678");
+        }
+        return phone;
     }
 
     public AccountResponse getAccount(String accountNumber, Caller caller) {

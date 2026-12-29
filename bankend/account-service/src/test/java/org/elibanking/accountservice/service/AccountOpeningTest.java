@@ -4,9 +4,12 @@ import org.elibanking.accountservice.TestcontainersConfiguration;
 import org.elibanking.accountservice.dto.AccountResponse;
 import org.elibanking.accountservice.dto.CreateAccountRequest;
 import org.elibanking.accountservice.entity.AccountType;
+import org.elibanking.accountservice.exception.AccountAlreadyExistsException;
 import org.elibanking.accountservice.ledger.ReconciliationService;
 import org.elibanking.accountservice.security.Caller;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
@@ -18,6 +21,7 @@ import java.util.concurrent.ThreadLocalRandom;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
  * Opening deposits on, as in dev: the wallet is created with the account, and the deposit is posted through the ledger
@@ -61,6 +65,25 @@ class AccountOpeningTest {
         assertEquals(0, BigDecimal.ZERO.compareTo(walletBalance(id)), "the wallet starts at zero");
         assertEquals(0L, jdbc.queryForObject("SELECT COUNT(*) FROM journal_entry WHERE idempotency_key = ?",
                 Long.class, "acct-" + id + "-opening"), "no opening entry without a deposit");
+    }
+
+    @Test
+    void aPhoneNumberOpensOnlyOneAccountHoweverItIsWritten() {
+        CreateAccountRequest first = request("0");
+        accounts.createAccount(first, Caller.internal());
+
+        CreateAccountRequest second = request("0");
+        String local = first.getPhone().substring(1);
+        second.setPhone("+234 " + local.substring(0, 3) + " " + local.substring(3));
+        assertThrows(AccountAlreadyExistsException.class, () -> accounts.createAccount(second, Caller.internal()));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"12345", "0123456789", "080123456789", "hello", " "})
+    void aWrongPhoneNumberIsRefused(String phone) {
+        CreateAccountRequest request = request("0");
+        request.setPhone(phone);
+        assertThrows(IllegalArgumentException.class, () -> accounts.createAccount(request, Caller.internal()));
     }
 
     private String idOf(AccountResponse opened) {
