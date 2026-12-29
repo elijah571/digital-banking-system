@@ -5,7 +5,7 @@ import { Panel } from '../../components/common/Panel';
 import { Button } from '../../components/buttons/Button';
 import { Field } from '../../components/common/Field';
 import { StatusBadge } from '../../components/feedback/StatusBadge';
-import { LiveFaceSimulation, readImageBase64 } from '../../components/verification';
+import { LiveFaceSimulation, PapersNote, readImageBase64 } from '../../components/verification';
 import { useVerifyIdentityMutation } from '../../store/api';
 
 export function IdentityVerificationPage({ status, setStatus, showToast }) {
@@ -95,15 +95,16 @@ export function IdentityVerificationPage({ status, setStatus, showToast }) {
               Identity check {status === 'VERIFIED' ? 'complete' : 'submitted'}
             </h2>
             <p className="mx-auto mt-2 max-w-lg text-sm leading-6 text-slate-500">
-              Your application is waiting for an administrator to review your document and face recording.
+              {status === 'VERIFIED' ? 'Your identity is verified. There is nothing more to do.' : 'Our staff will check your document and face recording. We will tell you the result here and by email.'}
             </p>
           </div>
           <div className="mt-6 rounded-xl border border-gold-100 bg-gold-50/70 p-4 text-xs leading-5 text-slate-600">
-            <b className="text-ink">Privacy note:</b> Your identity document and face recording are stored for authorized administrator review.
+            <b className="text-ink">Privacy note:</b> {status === 'VERIFIED' ? 'We deleted the picture and the video after the decision.' : 'Your picture and video are encrypted, and we delete them after the decision.'}
           </div>
         </Panel>
       ) : (
         <>
+          <PapersNote rejected={status === 'REJECTED'} />
           <Panel className="mb-5 overflow-hidden bg-ink p-5 text-white sm:p-6">
             <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex items-start gap-3">
@@ -209,7 +210,7 @@ export function IdentityVerificationPage({ status, setStatus, showToast }) {
                     required
                   />
                   <span>
-                    I confirm this identity document belongs to me and consent to identity verification checks.
+                    I may use this document, and I agree that your staff check it and my face recording.
                   </span>
                 </label>
 

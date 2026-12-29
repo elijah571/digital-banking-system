@@ -97,7 +97,7 @@ export function TransactionTable({ rows = [], onSelect, compact = false }) {
           {displayRows.length === 0 && (
             <tr>
               <td colSpan="6" className="px-5 py-12 text-center text-sm text-slate-400">
-                No transactions match these filters.
+                Nothing to show here yet.
               </td>
             </tr>
           )}

@@ -90,6 +90,15 @@ public final class CustomerEmailTemplates {
         return message(title, title, paragraph(safe(text)) + note(help), text + "\n" + help);
     }
 
+    public static Email support(String title, String text) {
+        return staff(title, text, "To answer, open Help in the app or on the website. Please do not reply to this email.");
+    }
+
+    /** @param help what to do now, in small letters */
+    public static Email staff(String title, String text, String help) {
+        return message(title, title, paragraph(safe(text).replace("\n", "<br>")) + note(help), text + "\n\n" + help);
+    }
+
     public static Email payment(String status, String amount, String currency, String reference, String reason) {
         boolean successful = "successful".equalsIgnoreCase(status);
         String title = successful ? "Payment successful" : "Payment not completed";

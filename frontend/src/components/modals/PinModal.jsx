@@ -8,6 +8,7 @@ export function PinModal({
   isOpen = true,
   onClose,
   onConfirm,
+  onSetPin,
   title = 'Enter your transaction PIN',
   subtitle = 'Authorize this transfer securely.',
   isLoading = false,
@@ -50,6 +51,11 @@ export function PinModal({
             {error}
           </p>
         )}
+        {error.startsWith('You have no PIN') && (
+          <Button type="button" variant="secondary" className="w-full" onClick={onSetPin}>
+            Set my PIN
+          </Button>
+        )}
 
         <Button
           type="submit"
@@ -79,6 +85,7 @@ PinModal.propTypes = {
   isOpen: PropTypes.bool,
   onClose: PropTypes.func.isRequired,
   onConfirm: PropTypes.func.isRequired,
+  onSetPin: PropTypes.func,
   title: PropTypes.string,
   subtitle: PropTypes.string,
   isLoading: PropTypes.bool,

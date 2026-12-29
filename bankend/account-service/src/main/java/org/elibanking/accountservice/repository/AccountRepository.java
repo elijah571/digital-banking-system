@@ -47,6 +47,10 @@ public interface AccountRepository extends JpaRepository<Account, String> {
                                 @Param("cursorId") String cursorId,
                                 Pageable pageable);
 
+    @Modifying(clearAutomatically = true)
+    @Query("UPDATE Account a SET a.accountHolderName = :name WHERE a.ownerId = :ownerId")
+    int renameHolder(@Param("ownerId") String ownerId, @Param("name") String name);
+
     @Modifying
     @Query(value = """
             UPDATE accounts

@@ -9,7 +9,6 @@ import { DEMO } from '../../utils/demo';
 export function OpenAccountPage({ onCancel, onCreate, isLoading = false, error = '' }) {
   const [accountType, setAccountType] = useState('Savings');
   const [openingDeposit, setOpeningDeposit] = useState(DEMO ? '500000' : '1000');
-  const [accountHolderName, setAccountHolderName] = useState('My savings');
   // Nobody types a real number in the demo.
   const [phone, setPhone] = useState(() => (DEMO ? `080${Math.floor(1e7 + Math.random() * 9e7)}` : ''));
 
@@ -18,7 +17,6 @@ export function OpenAccountPage({ onCancel, onCreate, isLoading = false, error =
     onCreate(
       accountType,
       Number(openingDeposit),
-      accountHolderName.trim(),
       phone.trim()
     );
   };
@@ -42,10 +40,7 @@ export function OpenAccountPage({ onCancel, onCreate, isLoading = false, error =
                 <button
                   type="button"
                   key={type}
-                  onClick={() => {
-                    setAccountType(type);
-                    setAccountHolderName(type === 'Savings' ? 'My savings' : 'Everyday account');
-                  }}
+                  onClick={() => setAccountType(type)}
                   className={`rounded-2xl border p-4 text-left transition ${
                     accountType === type
                       ? 'border-brand bg-gold-50/70 ring-2 ring-gold-100'
@@ -64,21 +59,13 @@ export function OpenAccountPage({ onCancel, onCreate, isLoading = false, error =
                   <span className="block text-sm font-bold text-ink">{type} account</span>
                   <span className="mt-1 block text-[11px] leading-5 text-slate-500">
                     {type === 'Savings'
-                      ? 'Save towards your goals and earn interest.'
+                      ? 'Save towards your goals.'
                       : 'Flexible everyday banking and business payments.'}
                   </span>
                 </button>
               ))}
             </div>
 
-            <Field
-              name="accountHolderName"
-              label="Account name"
-              value={accountHolderName}
-              onChange={(e) => setAccountHolderName(e.target.value)}
-              disabled={isLoading}
-              required
-            />
             <Field
               name="phone"
               label="Phone number"
@@ -93,7 +80,7 @@ export function OpenAccountPage({ onCancel, onCreate, isLoading = false, error =
               label="Opening deposit (NGN)"
               type="number"
               min="1000"
-              step="500"
+              step="0.01"
               value={openingDeposit}
               onChange={(e) => setOpeningDeposit(e.target.value)}
               disabled={isLoading}

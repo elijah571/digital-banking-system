@@ -68,6 +68,20 @@ class AccountOpeningTest {
     }
 
     @Test
+    void theAccountHasTheNameOfThePersonAndAnOldNicknameIsReplaced() {
+        CreateAccountRequest request = request("0");
+        request.setAccountHolderName("My savings");
+        String owner = UUID.randomUUID().toString();
+        Caller person = new Caller(owner, request.getEmail(), "USER", java.util.Set.of(), "Tolu Tester");
+        AccountResponse opened = accounts.createAccount(request, person);
+        assertEquals("Tolu Tester", opened.getAccountHolderName());
+
+        jdbc.update("UPDATE accounts SET account_holder_name = 'My savings' WHERE owner_id = ?", owner);
+        assertEquals("Tolu Tester", accounts.getMyAccounts(person).getFirst().getAccountHolderName());
+        assertEquals("Tolu Tester", jdbc.queryForObject("SELECT account_holder_name FROM accounts WHERE owner_id = ?", String.class, owner));
+    }
+
+    @Test
     void aPhoneNumberOpensOnlyOneAccountHoweverItIsWritten() {
         CreateAccountRequest first = request("0");
         accounts.createAccount(first, Caller.internal());

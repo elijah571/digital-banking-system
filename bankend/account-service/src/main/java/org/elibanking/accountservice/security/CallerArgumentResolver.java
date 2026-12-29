@@ -1,5 +1,6 @@
 package org.elibanking.accountservice.security;
 
+import org.elibanking.common.security.AdminRbac;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.MethodParameter;
 import org.springframework.security.access.AccessDeniedException;
@@ -12,7 +13,9 @@ import org.springframework.web.method.support.HandlerMethodArgumentResolver;
 import org.springframework.web.method.support.ModelAndViewContainer;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Lets controllers declare a {@link Caller} parameter. The caller comes from the verified token, so a client cannot forge
@@ -35,13 +38,15 @@ public class CallerArgumentResolver implements HandlerMethodArgumentResolver, We
             if ("SERVICE".equals(role)) {
                 return Caller.internal();
             }
-            java.util.List<String> values = jwt.getToken().getClaimAsStringList("authorities");
-            java.util.List<String> roles = jwt.getToken().getClaimAsStringList("roles");
-            if ((values == null || values.isEmpty()) && "ADMIN".equals(role) && (roles == null || roles.isEmpty())) {
-                values = java.util.List.copyOf(org.elibanking.common.security.AdminRbac.allPermissions());
-            }
+            List<String> roles = jwt.getToken().getClaimAsStringList("roles");
+            List<String> rights = jwt.getToken().getClaimAsStringList("authorities");
+            Set<String> all = new HashSet<>();
+            if (roles != null) all.addAll(roles);   // Caller.hasPermission knows ROLE_SUPER_ADMIN
+            if (rights != null) all.addAll(rights);
+            if (all.isEmpty() && "ADMIN".equals(role)) all.addAll(AdminRbac.allPermissions());
             return new Caller(jwt.getToken().getSubject(), jwt.getToken().getClaimAsString("email"), role,
-                    values == null ? java.util.Set.of() : java.util.Set.copyOf(values));
+                    Set.copyOf(all),
+                    jwt.getToken().getClaimAsString("name"));
         }
         // Fail closed. Headers are not identity, and no other authentication reaches a controller.
         throw new AccessDeniedException("no verified token");

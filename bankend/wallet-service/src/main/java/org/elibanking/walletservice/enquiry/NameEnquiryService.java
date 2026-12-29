@@ -103,7 +103,7 @@ public class NameEnquiryService {
     private String ownBankName(String accountNumber) {
         AccountHolder holder = accounts.holder(accountNumber);
         if (!"ACTIVE".equals(holder.status())) {
-            throw invalidEnquiry();
+            throw noSuchAccount();
         }
         return holder.name();
     }
@@ -112,10 +112,16 @@ public class NameEnquiryService {
         PaymentServiceClient.Resolution resolution = payments.resolveAccount(bankCode, accountNumber);
         return switch (resolution.status()) {
             case "FOUND" -> resolution.accountName();
-            case "NOT_FOUND" -> throw invalidEnquiry();
+            case "NOT_FOUND" -> throw noSuchAccount();
             default -> throw new RequestRefusedException(HttpStatus.SERVICE_UNAVAILABLE,
                     "Name enquiries are unavailable for that bank right now. Try again shortly.");
         };
+    }
+
+    /** The same words for a number that does not exist and for a blocked account, so this does not tell which. */
+    private static RequestRefusedException noSuchAccount() {
+        return new RequestRefusedException(HttpStatus.UNPROCESSABLE_ENTITY,
+                "We could not find an open account with this number. Check the bank and the account number.");
     }
 
     private static RequestRefusedException invalidEnquiry() {

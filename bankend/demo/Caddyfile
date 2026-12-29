@@ -9,15 +9,10 @@
 		-Server
 	}
 
-	# Nobody sends identity papers, because everybody can sign in as demo staff and see them. The gateway also refuses a new password
-	# or PIN for the shared logins (SharedLoginsFilter), and hides the real emails of visitors from them (HiddenEmailsFilter).
-	@off {
-		method POST PUT PATCH
-		path /api/v1/accounts/verification/identity* /api/v1/accounts/verification/upgrade*
-	}
-	handle @off {
-		header Content-Type application/problem+json
-		respond `{"title":"Forbidden","status":403,"detail":"This is turned off in the public demo, because it is shared by everybody."}` 403
+	# The gateway protects the logins that everybody shares: no new password or PIN and no identity papers (SharedLoginsFilter), and it
+	# hides the real emails of visitors from them (HiddenEmailsFilter). An application with papers is up to 19 MB.
+	request_body {
+		max_size 20MB
 	}
 
 	# Only the inbox of Ada, the shared customer, is public. Nobody can read the emails of the staff or of the super admins.

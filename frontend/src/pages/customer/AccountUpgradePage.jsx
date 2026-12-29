@@ -5,8 +5,9 @@ import { Panel } from '../../components/common/Panel';
 import { Button } from '../../components/buttons/Button';
 import { Field } from '../../components/common/Field';
 import { StatusBadge } from '../../components/feedback/StatusBadge';
-import { LiveFaceSimulation, readImageBase64 } from '../../components/verification';
+import { LiveFaceSimulation, PapersNote, readImageBase64 } from '../../components/verification';
 import { useUpgradeAccountMutation } from '../../store/api';
+import { DEMO } from '../../utils/demo';
 
 export function AccountUpgradePage({ status, setStatus, showToast }) {
   const [addressDocumentType, setAddressDocumentType] = useState('UTILITY_BILL');
@@ -100,11 +101,13 @@ export function AccountUpgradePage({ status, setStatus, showToast }) {
               Account upgrade {status === 'VERIFIED' ? 'active' : 'submitted'}
             </h2>
             <p className="mx-auto mt-2 max-w-lg text-sm leading-6 text-slate-500">
-              Your documents are waiting for an administrator to review them. Your account tier changes only after approval.
+              {status === 'VERIFIED' ? 'Your account has the higher limits now.' : 'Our staff will check your papers. Your limits change only after they approve. We will tell you the result here and by email.'}
             </p>
           </div>
         </Panel>
       ) : (
+        <>
+        <PapersNote rejected={status === 'REJECTED'} bvn />
         <div className="grid gap-5 lg:grid-cols-[minmax(0,1.3fr)_minmax(260px,0.7fr)]">
           <Panel className="p-5 sm:p-7">
             <div className="mb-6 flex items-start gap-3 rounded-xl bg-slate-50 p-4 border border-slate-100">
@@ -129,7 +132,7 @@ export function AccountUpgradePage({ status, setStatus, showToast }) {
                 minLength={11}
                 pattern="[0-9]{11}"
                 placeholder="Enter your 11-digit BVN"
-                hint="Your 11-digit BVN registered with the Central Bank of Nigeria."
+                hint={DEMO ? 'Any 11 digits. Please use a made-up number. We keep only the last 4.' : 'We keep only the last 4 digits.'}
                 disabled={upgradeResult.isLoading}
                 required
               />
@@ -140,7 +143,7 @@ export function AccountUpgradePage({ status, setStatus, showToast }) {
                   name="firstName"
                   autoComplete="given-name"
                   maxLength="80"
-                  placeholder="As registered on your BVN"
+                  placeholder="The same as on your account"
                   disabled={upgradeResult.isLoading}
                   required
                 />
@@ -149,7 +152,7 @@ export function AccountUpgradePage({ status, setStatus, showToast }) {
                   name="lastName"
                   autoComplete="family-name"
                   maxLength="120"
-                  placeholder="As registered on your BVN"
+                  placeholder="The same as on your account"
                   disabled={upgradeResult.isLoading}
                   required
                 />
@@ -228,7 +231,7 @@ export function AccountUpgradePage({ status, setStatus, showToast }) {
                   required
                 />
                 <span>
-                  I consent to BVN and document verification. I confirm that all submitted details belong to me.
+                  I may use these details, and I agree that your staff check them and my face recording.
                 </span>
               </label>
 
@@ -273,6 +276,7 @@ export function AccountUpgradePage({ status, setStatus, showToast }) {
             </Panel>
           </div>
         </div>
+        </>
       )}
     </div>
   );

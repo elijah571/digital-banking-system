@@ -32,7 +32,7 @@ fi
 
 missing() { case "$1" in ""|change-me*|replace-with*) return 0 ;; *) return 1 ;; esac; }
 
-for name in OTP_HMAC_KEY PIN_PEPPER PIN_OTP_HMAC_KEY \
+for name in OTP_HMAC_KEY PIN_PEPPER PIN_OTP_HMAC_KEY KYC_ENCRYPTION_KEY \
   AUTH_DB_PASSWORD ACCOUNT_DB_PASSWORD WALLET_DB_PASSWORD TRANSACTION_DB_PASSWORD PAYMENT_DB_PASSWORD FRAUD_DB_PASSWORD NOTIFICATION_DB_PASSWORD; do
   if missing "$(value "$name")"; then
     put "$name" "$(openssl rand -hex 48)"

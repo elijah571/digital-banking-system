@@ -1,9 +1,13 @@
 import { useState } from 'react';
+import { useLocalSearchParams } from 'expo-router';
 import { Pressable, View } from 'react-native';
-import { ArrowRight, ChevronDown, CircleHelp, ShieldCheck } from 'lucide-react-native';
+import { ArrowRight, ChevronDown, CircleHelp, Plus, ShieldCheck } from 'lucide-react-native';
 import { c } from '../../theme';
-import { Button, PageHeader, Panel, T, Tile } from '../../ui/kit';
+import { useTicketsQuery } from '../../store/api';
+import { Badge, Button, PageHeader, Panel, T, Tile } from '../../ui/kit';
 import { go, Screen } from '../../ui/shell';
+import { NewTicket, TicketTalk, ticketState } from '../../ui/tickets';
+import { localTime } from '../../utils/time';
 
 const SHORTCUTS = [
   [CircleHelp, 'Transfer status', 'See your transaction history and share a receipt.', 'Open transactions', '/transactions'],
@@ -18,9 +22,32 @@ const QUESTIONS = [
 
 export default function Support() {
   const [open, setOpen] = useState(null);
+  const { ticket: wanted } = useLocalSearchParams();   // from a notification
+  const [ticket, setTicket] = useState(Number(wanted) || null);
+  const { data: tickets = [], isLoading, isError } = useTicketsQuery(undefined, { pollingInterval: 10000, skipPollingIfUnfocused: true });
+  if (ticket === 'new') return <NewTicket onBack={() => setTicket(null)} onOpened={setTicket} />;
+  if (ticket) return <TicketTalk number={ticket} onBack={() => setTicket(null)} />;
   return (
     <Screen>
-      <PageHeader title="Help centre" description="Quick answers and shortcuts for common questions." />
+      <PageHeader title="Help centre" description="Write to our support team, report a problem, or find a quick answer." />
+      <Button icon={Plus} title="New ticket" onPress={() => setTicket('new')} style={{ marginBottom: 14 }} />
+      <Panel style={{ paddingHorizontal: 18, paddingVertical: 6, marginBottom: 14 }}>
+        <T size={15} w={700} style={{ paddingVertical: 10 }}>Your tickets</T>
+        {!tickets.length && (
+          <T color={c.slate[500]} style={{ paddingBottom: 12 }}>{isLoading ? 'Loading…' : isError ? 'Your tickets could not be loaded.' : 'You have no tickets yet.'}</T>
+        )}
+        {tickets.map((item) => (
+          <Pressable key={item.id} accessibilityRole="button" onPress={() => setTicket(item.id)}
+            style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 13, borderTopWidth: 1, borderColor: c.slate[100], opacity: pressed ? 0.6 : 1 })}>
+            <View style={{ flex: 1 }}>
+              <T size={14} w={item.unread ? 700 : 500}>{item.subject}</T>
+              <T size={11} color={c.slate[500]}>Ticket {item.id}, {localTime(item.updatedAt)}</T>
+            </View>
+            {item.unread && <View accessible accessibilityLabel="New answer" style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: c.rose[600] }} />}
+            <Badge text={ticketState(item.status)[0]} tone={ticketState(item.status)[1]} />
+          </Pressable>
+        ))}
+      </Panel>
       {SHORTCUTS.map(([icon, title, text, action, path]) => (
         <Panel key={path} style={{ padding: 18, marginBottom: 14 }}>
           <Tile icon={icon} />

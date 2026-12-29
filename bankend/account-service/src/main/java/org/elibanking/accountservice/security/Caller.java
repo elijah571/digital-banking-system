@@ -5,7 +5,11 @@ package org.elibanking.accountservice.security;
  * {@link #internal()}, where every field is null. Headers are never identity: the legacy X-User-* path was removed in
  * phase 3 (wallet-plan 8.18).
  */
-public record Caller(String userId, String email, String role, java.util.Set<String> authorities) {
+public record Caller(String userId, String email, String role, java.util.Set<String> authorities, String fullName) {
+
+    public Caller(String userId, String email, String role, java.util.Set<String> authorities) {
+        this(userId, email, role, authorities, null);
+    }
 
     public Caller(String userId, String email, String role) {
         this(userId, email, role, "ADMIN".equals(role)

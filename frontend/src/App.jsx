@@ -35,6 +35,7 @@ import {
   CustomersPage,
   ReconciliationPage,
   KycReviewsPage,
+  SupportTicketsPage,
   ApprovalsPage,
   StaffHomePage,
   AccountsAdminPage,
@@ -45,11 +46,13 @@ import {
 import {
   baseApi,
   refreshSession,
-  useAccountStatementQuery,
   useAdminAuditQuery,
   useAdjustAccountMutation,
   useNotificationsQuery,
   useReadNotificationsMutation,
+  useReadNotificationMutation,
+  useDeleteNotificationMutation,
+  useDeleteNotificationsMutation,
   useAllAccountsQuery,
   useAllTransactionsQuery,
   useApprovePayoutMutation,
@@ -74,7 +77,9 @@ import {
   useVerifyTransferMutation,
 } from './store/api';
 import { DemoBanner } from './components/demo/DemoBanner';
-import { DEMO } from './utils/demo';
+import { DEMO, isSharedLogin } from './utils/demo';
+import { NoticeModal } from './components/notifications/NoticeModal';
+import { BlockedAccountPage, NoAccountPage, SharedLoginPapersPage } from './pages/customer/BlockedPages';
 import { localTime } from './utils/time';
 import { buildHistory } from './utils/activity';
 import { hasPermission, isStaffUser, isSuperAdmin } from './utils/permissions';
@@ -91,6 +96,7 @@ const ADMIN_VIEWS = new Set([
   'customers',
   'reconciliation',
   'kyc-reviews',
+  'support-tickets',
   'approvals',
   'admin-accounts',
   'admin-transactions',
@@ -99,6 +105,18 @@ const ADMIN_VIEWS = new Set([
 ]);
 
 const AUTH_VIEWS = new Set(['login', 'register', 'forgot-password', 'reset-password', 'verify-email']);
+
+const EMPTY_TRANSFER = {
+  type: 'Bank transfer', bank: '', bankCode: '', nameEnquiryRef: '', accountNumber: '', accountId: '', amount: '', recipientName: '', note: '',
+};
+const EMPTY_WITHDRAWAL = {
+  accountId: '', bank: '', bankCode: '', accountNumber: '', amount: '', verified: false, recipient: '', nameEnquiryRef: '',
+};
+
+const NEEDS_ACCOUNT = new Set(['transfers', 'transfer-review', 'add-money', 'withdraw', 'kyc', 'account-upgrade']);
+const MOVES_MONEY = new Set(['transfers', 'transfer-review', 'add-money', 'withdraw']);
+// These pages show something that was just typed or sent, so they make no sense after a reload or with the Back button.
+const NOT_LATER = new Set(['transfer-review', 'transfer-status', 'verify']);
 
 const viewTitles = {
   overview: 'Overview',
@@ -125,6 +143,7 @@ const viewTitles = {
   customers: 'Customers',
   reconciliation: 'Reconciliation',
   'kyc-reviews': 'KYC review',
+  'support-tickets': 'Support tickets',
   approvals: 'Approvals',
   'admin-accounts': 'Accounts',
   'admin-transactions': 'Transactions',
@@ -164,10 +183,11 @@ function Session({ restore, onEnd }) {
 
   const [accounts, setAccounts] = useState([]);
   const [payouts, setPayouts] = useState([]);
-  const [beneficiaries, setBeneficiaries] = useState([]);
   const [adminMode, setAdminMode] = useState(false);
   // True from a sign-in or a reload until we know who the user is, and so which page is theirs.
   const [landing, setLanding] = useState(false);
+  // The page of the address (/#transactions), to open it again after a reload.
+  const wantedView = useRef(restore && typeof window !== 'undefined' ? window.location.hash.slice(1) : '');
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [toast, setToast] = useState(null);
 
@@ -178,33 +198,13 @@ function Session({ restore, onEnd }) {
     message: '',
   });
 
-  const [transfer, setTransfer] = useState({
-    type: 'Bank transfer',
-    bank: '',
-    bankCode: '',
-    nameEnquiryRef: '',
-    accountNumber: '',
-    accountId: '',
-    amount: '',
-    recipientName: '',
-    note: '',
-    transactionId: '',
-  });
+  const [transfer, setTransfer] = useState(EMPTY_TRANSFER);
 
   // What was just sent, for the status page. The form keeps its own state, so a withdrawal never shows an older transfer.
   const [sent, setSent] = useState(null);
 
   const [deposit, setDeposit] = useState({ accountId: '', amount: '' });
-  const [withdrawal, setWithdrawal] = useState({
-    accountId: '',
-    bank: '',
-    bankCode: '',
-    accountNumber: '',
-    amount: '',
-    verified: false,
-    recipient: '',
-    nameEnquiryRef: '',
-  });
+  const [withdrawal, setWithdrawal] = useState(EMPTY_WITHDRAWAL);
 
   const [openAccount, setOpenAccount] = useState(false);
   const [modal, setModal] = useState(null);
@@ -226,7 +226,6 @@ function Session({ restore, onEnd }) {
     skip: !hasSession,
   });
 
-  const primaryAccountNumber = accounts[0]?.number;
   const accountNumbers = useMemo(() => accountRows.map((account) => account.accountNumber), [accountRows]);
   const { data: transactionRows } = useTransactionHistoryQuery(accountNumbers, {
     skip: !hasSession || !accountNumbers.length,
@@ -243,16 +242,11 @@ function Session({ restore, onEnd }) {
     [transactionRows, activity, accountNumbers]
   );
 
-  const { data: statementData } = useAccountStatementQuery(
-    { accountNumber: primaryAccountNumber, size: 200 },
-    { skip: !hasSession || !primaryAccountNumber }
-  );
-
   const { data: bankRows = [] } = useBanksQuery(undefined, { skip: !hasSession });
   const { data: verificationStatus } = useVerificationStatusQuery(undefined, {
     // KYC status belongs to customer accounts; admins review the queue instead.
     // Wait for the profile query so an admin session never triggers this customer-only request.
-    skip: !hasSession || !currentUser || isAdmin,
+    skip: !hasSession || !currentUser || isAdmin || !accountNumbers.length,
   });
 
   // Admin RTK Query connections
@@ -316,14 +310,17 @@ function Session({ restore, onEnd }) {
       payoutRows.map((payout) => ({
         id: String(payout.payoutId),
         payoutId: payout.payoutId,
-        name: payout.destinationAccountName || 'Bank customer',
-        bank: `${payout.bankCode} · ${payout.destinationAccountNumber?.slice(-4) || ''}`,
+        // The customer who pays, and then where the money goes.
+        name: adminAccounts.find((account) => account.accountNumber === payout.accountNumber)?.accountHolderName || `Account ${payout.accountNumber}`,
+        bank: `${payout.destinationAccountName || 'Bank customer'} · ${
+          bankRows.find((bank) => bank.code === payout.bankCode)?.name || payout.bankCode
+        } · •••• ${payout.destinationAccountNumber?.slice(-4) || ''}`,
         amount: Number(payout.amount),
         risk: payout.state || payout.status || 'PENDING_APPROVAL',
-        requested: payout.createdAt ? localTime(payout.createdAt) : payout.state || 'Pending approval',
+        requested: localTime(payout.createdAt),
       }))
     );
-  }, [payoutRows]);
+  }, [payoutRows, adminAccounts, bankRows]);
 
   // On app load, attempt a silent /auth/refresh to restore the session from the
   // HttpOnly refresh_token cookie. No localStorage involved. On the
@@ -373,8 +370,14 @@ function Session({ restore, onEnd }) {
   // Staff start on their own page, customers on the overview. The role comes from the backend.
   useEffect(() => {
     if (!landing || !currentUser) return;
-    setAdminMode(isAdmin);
-    setView(homeView(currentUser));
+    const wanted = wantedView.current;
+    wantedView.current = '';
+    const staffPage = ADMIN_VIEWS.has(wanted);
+    const again = viewTitles[wanted] && !NOT_LATER.has(wanted) && (!staffPage || isSuperAdmin(currentUser));
+    const first = again ? wanted : homeView(currentUser);
+    setAdminMode(isAdmin && (staffPage || !again));
+    setView(first);
+    window.history.replaceState({ view: first }, '', `/#${first}`);
     setLanding(false);
   }, [landing, currentUser, isAdmin]);
 
@@ -416,27 +419,81 @@ function Session({ restore, onEnd }) {
     skipPollingIfUnfocused: true,
   });
   const [markRead] = useReadNotificationsMutation();
+  const [markOneRead] = useReadNotificationMutation();
+  const [deleteNotice] = useDeleteNotificationMutation();
+  const [deleteNotices] = useDeleteNotificationsMutation();
+  const [shownNotice, setShownNotice] = useState(null);
+  const [ticketId, setTicketId] = useState(null);
   const newestNotice = useRef(null);
   useEffect(() => {
     if (!notices) return;
     const top = notices.items[0];
     if (newestNotice.current !== null && top && top.id > newestNotice.current) {
-      notify(`${top.title}. ${top.message}`, top.kind === 'SECURITY' ? 'error' : 'success');
-      dispatch(baseApi.util.invalidateTags(['Account', 'Transaction', 'Payout', 'Deposit', 'Withdrawal']));
+      const text = top.message.length > 140 ? `${top.message.slice(0, 140)}…` : top.message;
+      notify(`${top.title}. ${text}`, top.kind === 'SECURITY' ? 'error' : 'success');
+      dispatch(baseApi.util.invalidateTags(['Account', 'Transaction', 'Payout', 'Deposit', 'Withdrawal', 'Ticket']));
     }
-    newestNotice.current = top?.id || 0;
+    // Deleting the newest one must not make an older one look new.
+    newestNotice.current = Math.max(newestNotice.current || 0, top?.id || 0);
   }, [notices, dispatch]);
   const readNotices = () => {
     if (notices?.unread && notices.items.length) markRead(notices.items[0].id);
   };
+  const noticeFailed = () => notify('This did not work. Please try again.', 'error');
+  const openNotice = (notice) => {
+    setShownNotice(notice);
+    if (!notice.read) markOneRead(notice.id);
+  };
+  const dropNotice = (notice) => {
+    setShownNotice(null);
+    deleteNotice(notice.id).unwrap().catch(noticeFailed);
+  };
+  // A link such as support/12 is a page and what to show on it.
+  const followNotice = ({ link }) => {
+    setShownNotice(null);
+    setTicketId(Number(link.split('/')[1]) || null);
+    if (isAdmin) setAdminMode(false);
+    navigate('support');
+  };
 
   const moveTo = (nextView) => {
+    if (nextView !== view) {
+      // A page such as "Review transfer" is replaced, so the Back button never opens it again.
+      const change = NOT_LATER.has(view) ? 'replaceState' : 'pushState';
+      window.history[change]({ view: nextView }, '', `/#${nextView}`);
+    }
     setView(nextView);
     setMobileNavOpen(false);
     setOpenAccount(false);
   };
 
+  // A page that the person opens. The message of the last action belongs to the old page.
+  const navigate = (nextView) => {
+    setActionStatus({ status: 'idle', title: '', message: '' });
+    moveTo(nextView);
+  };
+
+  // The Back and Forward buttons of the browser.
+  useEffect(() => {
+    if (!hasSession) return undefined;
+    const onBack = (event) => {
+      const previous = event.state?.view;
+      if (!previous) return;
+      const next = NOT_LATER.has(previous) ? 'transactions' : previous;
+      if (next !== previous) window.history.replaceState({ view: next }, '', `/#${next}`);
+      setModal(null);
+      setOpenAccount(false);
+      setMobileNavOpen(false);
+      setActionStatus({ status: 'idle', title: '', message: '' });
+      if (isAdmin) setAdminMode(ADMIN_VIEWS.has(next));
+      setView(next);
+    };
+    window.addEventListener('popstate', onBack);
+    return () => window.removeEventListener('popstate', onBack);
+  }, [hasSession, isAdmin]);
+
   const signOut = async () => {
+    window.history.replaceState(null, '', '/');
     try {
       // No body: backend reads the HttpOnly refresh cookie and clears it.
       // CSRF header + credentials are attached by baseApi.
@@ -449,41 +506,18 @@ function Session({ restore, onEnd }) {
     onEnd();
   };
 
-  const addBeneficiary = (beneficiary) => {
-    const duplicate = beneficiaries.some(
-      (saved) =>
-        saved.bank === beneficiary.bank && saved.accountNumber === beneficiary.accountNumber
-    );
-    if (duplicate) {
-      notify('This bank account is already saved as a beneficiary.', 'error');
-      return false;
-    }
-    setBeneficiaries((old) => [
-      ...old,
-      { ...beneficiary, name: beneficiary.name.trim(), id: `ben-${Date.now()}` },
-    ]);
-    notify('Beneficiary saved successfully.', 'success');
-    return true;
-  };
-
-  const removeBeneficiary = (beneficiary) => {
-    setBeneficiaries((old) => old.filter((saved) => saved.id !== beneficiary.id));
-    notify(`${beneficiary.name} removed from your beneficiaries.`, 'info');
-  };
-
   const sendToBeneficiary = (beneficiary) => {
-    const bank = bankRows.find((row) => row.name === beneficiary.bank);
     setTransfer((old) => ({
       ...old,
-      type: bank?.own ? 'Internal transfer' : 'Bank transfer',
-      bank: bank && !bank.own ? bank.name : '',
-      bankCode: bank && !bank.own ? bank.code : '',
+      type: beneficiary.own ? 'Internal transfer' : 'Bank transfer',
+      bank: beneficiary.own ? '' : beneficiary.bankName,
+      bankCode: beneficiary.own ? '' : beneficiary.bankCode,
       accountNumber: beneficiary.accountNumber,
       recipientName: '',
       nameEnquiryRef: '',
       note: '',
     }));
-    moveTo('transfers');
+    navigate('transfers');
   };
 
   const submitTransfer = (event) => {
@@ -508,7 +542,7 @@ function Session({ restore, onEnd }) {
   // The PIN box covers the page, so the reason must also be inside the box.
   const showPinError = (reason) => setModal((old) => old && {
     ...old,
-    error: reason === 'Set a PIN first' ? 'You have no PIN yet. Set one in Settings, Security & PIN.' : reason,
+    error: reason === 'Set a PIN first' ? 'You have no PIN yet. Set one first. We email you a code for it.' : reason,
   });
 
   const completeTransfer = async (pin = pinValue) => {
@@ -539,13 +573,6 @@ function Session({ restore, onEnd }) {
       }).unwrap();
 
       const id = result.transactionId || result.id || result.payoutId;
-      setTransfer((old) => ({
-        ...old,
-        transactionId: String(id || ''),
-        status: result.status || 'PROCESSING',
-        isWithdrawal: false,
-        isPayout: Boolean(result.payoutId),
-      }));
       setSent({
         transactionId: String(id || ''),
         status: result.status || 'PROCESSING',
@@ -558,6 +585,7 @@ function Session({ restore, onEnd }) {
         note: transfer.note,
         sentAt: new Date().toISOString(),
       });
+      setTransfer(EMPTY_TRANSFER);
       setModal(null);
 
       setActionStatus({
@@ -675,6 +703,7 @@ function Session({ restore, onEnd }) {
         note: 'Customer withdrawal',
         sentAt: new Date().toISOString(),
       });
+      setWithdrawal(EMPTY_WITHDRAWAL);
       setModal(null);
 
       setActionStatus({
@@ -799,7 +828,7 @@ function Session({ restore, onEnd }) {
     }
   };
 
-  const createAccount = async (type, openingBalance, accountHolderName, phone) => {
+  const createAccount = async (type, openingBalance, phone) => {
     setActionStatus({
       status: 'loading',
       title: 'Opening new account',
@@ -808,7 +837,7 @@ function Session({ restore, onEnd }) {
 
     try {
       await openAccountRequest({
-        accountHolderName,
+        accountHolderName: currentUser?.fullName,   // the bank uses the name of the login
         phone,
         accountType: type.toUpperCase(),
         initialDeposit: openingBalance,
@@ -899,18 +928,21 @@ function Session({ restore, onEnd }) {
 
   // Active Screen Rendering
   const screen = (() => {
+    if (accountsReady && !accountRows.length && NEEDS_ACCOUNT.has(view)) return <NoAccountPage setView={navigate} />;
+    if (accounts.length && accounts.every((account) => account.status !== 'ACTIVE') && MOVES_MONEY.has(view)) return <BlockedAccountPage />;
+    if (isSharedLogin(currentUser?.email) && (view === 'kyc' || view === 'account-upgrade')) return <SharedLoginPapersPage />;
     const homeRole = roleOfHome(view);
     if (homeRole && homeRole !== 'ROLE_SUPER_ADMIN') {
       // A super admin may open every team page. Others see their own.
       const role = isSuperAdmin(currentUser) ? homeRole : staffRole(currentUser);
-      return <StaffHomePage key={role} role={role} currentUser={currentUser} setView={moveTo} />;
+      return <StaffHomePage key={role} role={role} currentUser={currentUser} setView={navigate} />;
     }
     switch (view) {
       case 'accounts':
         return (
           <AccountsPage
             accounts={accounts}
-            setView={moveTo}
+            setView={navigate}
             setOpenAccount={setOpenAccount}
             currentUser={currentUser}
           />
@@ -945,7 +977,7 @@ function Session({ restore, onEnd }) {
             transfer={transfer}
             accounts={accounts}
             onConfirm={() => setModal({ kind: 'pin' })}
-            onBack={() => moveTo('transfers')}
+            onBack={() => navigate('transfers')}
             isLoading={actionBusy}
           />
         );
@@ -968,7 +1000,7 @@ function Session({ restore, onEnd }) {
             withdrawal={withdrawal}
             setWithdrawal={setWithdrawal}
             onSubmit={submitWithdrawal}
-            bankOptions={bankRows}
+            bankOptions={bankRows.filter((bank) => !bank.own)}
             onEnquiry={async () => {
               const result = await nameEnquiryRequest({
                 bankCode: withdrawal.bankCode,
@@ -1003,32 +1035,31 @@ function Session({ restore, onEnd }) {
         return (
           <TransactionsPage
             transactions={transactions}
-            setView={moveTo}
-            statement={statementData}
+            accounts={accounts}
             onSelect={(tx) => setModal({ kind: 'transaction', transaction: tx })}
           />
         );
       case 'beneficiaries':
         return (
           <BeneficiariesPage
-            beneficiaries={beneficiaries}
-            onAdd={addBeneficiary}
-            onRemove={removeBeneficiary}
+            banks={bankRows}
+            showToast={notify}
             onSend={sendToBeneficiary}
           />
         );
       case 'notifications':
-        return <NotificationsPage notices={notices} failed={noticesFailed} onRead={readNotices} currentUser={currentUser} />;
+        return <NotificationsPage notices={notices} failed={noticesFailed} onReadAll={readNotices} onOpen={openNotice} onDelete={dropNotice}
+          onDeleteAll={() => deleteNotices(notices.items[0].id).unwrap().catch(noticeFailed)} currentUser={currentUser} />;
       case 'verify':
         return (
           <VerifyTransferPage
             email={currentUser?.email}
-            transfer={sent || transfer}
+            transfer={sent || {}}
             isLoading={verifyState.isLoading}
             onComplete={async (code) => {
               try {
                 await verifyTransferRequest({
-                  transactionId: (sent || transfer).transactionId,
+                  transactionId: sent?.transactionId,
                   otp: code,
                 }).unwrap();
                 moveTo('transfer-status');
@@ -1039,29 +1070,29 @@ function Session({ restore, onEnd }) {
                 );
               }
             }}
-            onBack={() => moveTo('transfer-status')}
+            onBack={() => navigate('transfer-status')}
           />
         );
       case 'transfer-status':
-        return <TransferStatusPage transfer={sent || transfer} setView={moveTo} />;
+        return <TransferStatusPage transfer={sent || {}} setView={navigate} />;
       case 'settings':
-        return <SettingsPage setView={moveTo} currentUser={currentUser} />;
+        return <SettingsPage setView={navigate} currentUser={currentUser} />;
       case 'security':
         return <SecurityPage showToast={notify} currentUser={currentUser} accounts={accounts} />;
       case 'account-open':
         return (
           <OpenAccountPage
-            onCancel={() => moveTo('accounts')}
+            onCancel={() => navigate('accounts')}
             onCreate={createAccount}
             isLoading={openAccountState.isLoading}
           />
         );
       case 'support':
-        return <SupportPage setView={moveTo} />;
+        return <SupportPage setView={navigate} showToast={notify} ticketId={ticketId} setTicketId={setTicketId} />;
       case 'ops-dashboard':
         return (
           <OpsDashboardPage
-            setView={moveTo}
+            setView={navigate}
             currentUser={currentUser}
             payouts={payouts}
             users={adminUsers}
@@ -1115,6 +1146,8 @@ function Session({ restore, onEnd }) {
         return <ReconciliationPage data={reconciliationData} />;
       case 'kyc-reviews':
         return <KycReviewsPage showToast={notify} currentUser={currentUser} />;
+      case 'support-tickets':
+        return <SupportTicketsPage showToast={notify} currentUser={currentUser} />;
       case 'approvals':
         return <ApprovalsPage showToast={notify} currentUser={currentUser} />;
       case 'admin-accounts':
@@ -1122,7 +1155,7 @@ function Session({ restore, onEnd }) {
       case 'admin-transactions':
         return <TransactionsAdminPage currentUser={currentUser} />;
       case 'staff':
-        return <StaffPage showToast={notify} currentUser={currentUser} setView={moveTo} />;
+        return <StaffPage showToast={notify} currentUser={currentUser} setView={navigate} />;
       default:
         return (
           <OverviewPage
@@ -1130,7 +1163,7 @@ function Session({ restore, onEnd }) {
             accounts={accounts}
             transactions={transactions}
             activity={activity}
-            setView={moveTo}
+            setView={navigate}
           />
         );
     }
@@ -1142,7 +1175,7 @@ function Session({ restore, onEnd }) {
     <div className="min-h-screen bg-canvas xl:flex">
       <Sidebar
         view={view}
-        setView={moveTo}
+        setView={navigate}
         adminMode={adminMode}
         setAdminMode={setAdminMode}
         open={mobileNavOpen}
@@ -1155,12 +1188,13 @@ function Session({ restore, onEnd }) {
 
       <div className="min-w-0 flex-1">
         <TopBar
-          setView={moveTo}
+          setView={navigate}
           onMenu={() => setMobileNavOpen(true)}
           adminMode={adminMode}
           unreadCount={unreadCount}
           notices={notices?.items}
           onReadNotices={readNotices}
+          onOpenNotice={openNotice}
           currentUser={currentUser}
         />
 
@@ -1196,10 +1230,15 @@ function Session({ restore, onEnd }) {
       {/* Floating Toast Notification */}
       <Toast toast={toast} onClose={() => setToast(null)} />
 
+      {shownNotice && (
+        <NoticeModal notice={shownNotice} onClose={() => setShownNotice(null)} onDelete={dropNotice} onFollow={followNotice} />
+      )}
+
       {/* PIN Confirmation Modal */}
       {modal?.kind === 'pin' && (
         <PinModal
           isOpen={true}
+          onSetPin={() => { setModal(null); navigate('security'); }}
           onClose={() => setModal(null)}
           onConfirm={(pin) => completeTransfer(pin)}
           error={modal.error}
@@ -1211,6 +1250,7 @@ function Session({ restore, onEnd }) {
       {modal?.kind === 'withdrawal' && (
         <WithdrawalModal
           isOpen={true}
+          onSetPin={() => { setModal(null); navigate('security'); }}
           onClose={() => setModal(null)}
           withdrawal={withdrawal}
           amount={modal.amount}

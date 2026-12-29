@@ -96,6 +96,7 @@ function ChangePin() {
         notify('We sent a code to your email.', 'success');
       } catch (failure) {
         setError(errorText(failure, 'Could not send a PIN verification code.'));
+        if (failure?.status === 429) setSent(true);   // a code was sent a moment ago, so let the person type it
       }
       return;
     }

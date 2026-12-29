@@ -12,6 +12,7 @@ import {
   Fingerprint,
   Grid2X2,
   LogOut,
+  MessageSquare,
   ArrowLeftRight,
   Plus,
   ReceiptText,
@@ -38,10 +39,12 @@ const customerLinks = [
   { label: 'Transactions', view: 'transactions', icon: ReceiptText },
   { label: 'Beneficiaries', view: 'beneficiaries', icon: Users },
   { label: 'Notifications', view: 'notifications', icon: Bell },
+  { label: 'Help and tickets', view: 'support', icon: CircleHelp },
 ];
 
 const adminLinks = [
   { label: 'Approvals', view: 'approvals', icon: CheckCheck, permission: 'accounts.freeze' },
+  { label: 'Support tickets', view: 'support-tickets', icon: MessageSquare, permission: 'support.read' },
   { label: 'KYC review', view: 'kyc-reviews', icon: FileCheck2, permission: 'kyc.read' },
   { label: 'Payout queue', view: 'payouts', icon: FileClock, badge: 'Queue', permission: 'payouts.read' },
   { label: 'Risk alerts', view: 'risk-alerts', icon: ShieldAlert, permission: 'risk.alerts.read' },

@@ -42,6 +42,7 @@ The following variables are read by the Compose files. Required values have no p
 | `<NAME>_SERVICE_PRIVATE_KEY`, `<NAME>_SERVICE_PUBLIC_KEY` for `TRANSACTION`, `WALLET`, `PAYMENT`, `FRAUD` and `NOTIFICATION` | One key pair for each service that calls another one. The private key signs its service tokens and goes only to that service. The services it calls get the public key. Make missing ones with `./scripts/generate-secrets.sh prod.env`. |
 | `PIN_PEPPER` | Secret pepper for wallet PIN hashing. |
 | `PIN_OTP_HMAC_KEY` | HMAC key for wallet PIN verification codes. |
+| `KYC_ENCRYPTION_KEY` | Locks the identity papers of customers in the database (AES-256-GCM). Goes only to account-service. Keep a safe copy: with another key the saved papers cannot be opened. |
 | `OTP_HMAC_KEY` | HMAC key for transaction OTPs. |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | Initial administrator credentials. Replace the password after provisioning. |
 | `SECOND_ADMIN_EMAIL`, `SECOND_ADMIN_PASSWORD` | A second super admin, a different person with a different password. The email must not be registered yet. |

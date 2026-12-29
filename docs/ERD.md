@@ -119,9 +119,9 @@ erDiagram
 | `auth_db` | auth-service | `users`, `auth_tokens`, `staff_access_request` |
 | `account_db` | account-service | `accounts`, `ledger_account`, `journal_entry`, `journal_line`, reviews and approvals |
 | `transaction_db` | transaction-service | `transactions`, `transaction_risk_review` |
-| `wallet_db` | wallet-service | `pin_credential`, `deposit`, `outbound_payout`, `outbound_daily_usage`, `name_enquiry` |
+| `wallet_db` | wallet-service | `pin_credential`, `deposit`, `outbound_payout`, `outbound_daily_usage`, `name_enquiry`, `beneficiary` |
 | `payment_db` | payment-service | `payout_dispatch`, `payments` |
-| `notification_db` | notification-service | `notification`: one row for each person and event, what the bell shows. |
+| `notification_db` | notification-service | `notification`: one row for each person and event, what the bell shows. `support_ticket` and its `support_message` rows: the talks with the support team. |
 | `fraud_detection_db` | fraud-detection-service | No tables. Its short-lived state is in Redis. |
 
 ---
@@ -317,7 +317,7 @@ erDiagram
     }
 ```
 
-- `account_verification` is shortened here. The table also has the customer's name, address, document images, face video, scores and consent times.
+- `account_verification` is shortened here. The table also has the customer's name, address, document images, face video, scores and consent times. The images, the video and the address are encrypted, and deleted with the decision.
 - `account_unblock_request.waiting_account` is a generated column with a unique key. It allows only **one waiting request** for each account.
 - `admin_adjustment_request` is a request to credit or debit an account. No money moves until a second person approves it. `entry_id` is then the journal entry it made.
 - `receipt_review` keeps card receipts that could not be credited safely, so that a person can look at them.
@@ -419,6 +419,15 @@ erDiagram
         date usage_day PK
         decimal total
         bigint version
+    }
+    beneficiary {
+        bigint id PK
+        varchar user_id "with bank_code and account_number: UK"
+        varchar name
+        varchar bank_code
+        varchar bank_name
+        varchar account_number
+        datetime created_at
     }
     name_enquiry {
         varchar ref PK

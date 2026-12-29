@@ -1,16 +1,72 @@
-import React from 'react';
-import { ArrowRight, ChevronDown, CircleHelp, ShieldCheck } from 'lucide-react';
+import React, { useState } from 'react';
+import { ArrowRight, ChevronDown, CircleHelp, MessageSquare, Plus, ShieldCheck } from 'lucide-react';
 import { PageHeader } from '../../components/layout/PageHeader';
+import { ListPanel } from '../../components/common/ListPanel';
 import { Panel } from '../../components/common/Panel';
+import { Field } from '../../components/common/Field';
 import { Button } from '../../components/buttons/Button';
+import { TicketRows } from '../../components/support/TicketRows';
+import { TicketTalk } from '../../components/support/TicketTalk';
+import { useCloseTicketMutation, useOpenTicketMutation, useTicketQuery, useTicketsQuery, useWriteTicketMutation } from '../../store/api';
+import { CATEGORIES } from '../../utils/tickets';
 
-export function SupportPage({ setView }) {
+const LIVE = { pollingInterval: 10000, skipPollingIfUnfocused: true, refetchOnMountOrArgChange: true };
+
+/** @param ticketId the open ticket, "new" for the form, or null for only the list */
+export function SupportPage({ setView, showToast, ticketId, setTicketId }) {
+  const tickets = useTicketsQuery(undefined, LIVE);
+  const [openTicket, opening] = useOpenTicketMutation();
+  const rows = tickets.data || [];
+  const send = async (event) => {
+    event.preventDefault();
+    const fields = new FormData(event.currentTarget);
+    try {
+      const talk = await openTicket({
+        category: fields.get('category'), subject: fields.get('subject').trim(), message: fields.get('message').trim(),
+      }).unwrap();
+      showToast('We got your message. We will answer you here.', 'success');
+      setTicketId(talk.ticket.id);
+    } catch (failure) {
+      showToast(failure?.data?.detail || 'Your message was not sent. Please try again.', 'error');
+    }
+  };
+
   return (
     <div className="fade-in">
       <PageHeader
         title="Help centre"
-        description="Quick answers and shortcuts to resolve common banking questions."
+        description="Write to our support team, report a problem, or find a quick answer."
+        actions={<Button onClick={() => setTicketId('new')}><Plus size={15} /> New ticket</Button>}
       />
+
+      <div className="mb-6 grid items-start gap-5 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]">
+        <div className={ticketId ? 'hidden lg:block' : ''}>
+          <ListPanel title="Your tickets" icon={MessageSquare} query={tickets} rows={rows} empty="You have no tickets yet" action="New ticket" onAction={() => setTicketId('new')}>
+            <TicketRows tickets={rows} selected={ticketId === 'new' ? undefined : ticketId} onSelect={setTicketId} />
+          </ListPanel>
+        </div>
+        {ticketId === 'new' ? (
+          <Panel className="p-5 sm:p-6">
+            <h2 className="text-base font-bold text-ink">What do you need help with?</h2>
+            <form onSubmit={send} className="mt-4 space-y-4">
+              <Field label="About" as="select" name="category" defaultValue="TRANSFER" disabled={opening.isLoading}>
+                {CATEGORIES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+              </Field>
+              <Field label="Subject" name="subject" maxLength={120} pattern=".*\S.*" placeholder="For example: my transfer did not arrive" disabled={opening.isLoading} required />
+              <Field label="Message" as="textarea" name="message" maxLength={4000} placeholder="Tell us what happened, when, and the amount." hint="Never write your PIN, password or a code here. Our staff never ask for them." disabled={opening.isLoading} required />
+              <div className="flex flex-wrap gap-2">
+                <Button type="submit" isLoading={opening.isLoading} loadingText="Sending…">Send ticket</Button>
+                <Button variant="secondary" onClick={() => setTicketId(null)} disabled={opening.isLoading}>Cancel</Button>
+              </div>
+            </form>
+          </Panel>
+        ) : ticketId ? (
+          <OwnTicket key={ticketId} id={ticketId} onBack={() => setTicketId(null)} showToast={showToast} />
+        ) : (
+          <Panel className="hidden p-8 text-center text-sm leading-6 text-slate-500 lg:block">Choose a ticket to read it, or open a new one.</Panel>
+        )}
+      </div>
+
       <div className="grid gap-4 md:grid-cols-2">
         <Panel className="p-5">
           <span className="grid h-10 w-10 place-items-center rounded-xl bg-gold-50 text-gold-800">
@@ -53,15 +109,15 @@ export function SupportPage({ setView }) {
           {[
             [
               'How long do transfers take to settle?',
-              'Internal transfers between Eli‑Pay accounts settle instantaneously. External bank transfers via NIP typically clear within seconds, but may occasionally take longer depending on the destination bank clearing switch.',
+              'Internal transfers between Eli‑Pay accounts arrive in a few seconds. External bank transfers via NIP typically clear within seconds, but may occasionally take longer depending on the destination bank clearing switch.',
             ],
             [
               'How do I change my transaction PIN?',
-              'Navigate to Preferences > Security & PIN, click "Email me a code", and submit the 6-digit OTP code along with your account password and new 4-digit PIN.',
+              'Open Settings, then Security & PIN, click "Email me a code", and submit the 6-digit OTP code along with your account password and new 4-digit PIN.',
             ],
             [
               'Where can I download my account statement?',
-              'Navigate to Transactions and click "Download statement". A structured CSV file containing ledger lines, entry types, running balances, and reference identifiers will be downloaded.',
+              'Navigate to Transactions and click "Download statement". You get a file with the date, description, amount and balance of every movement. It opens in Excel or Google Sheets.',
             ],
             [
               'How do I upgrade my account limits?',
@@ -84,6 +140,27 @@ export function SupportPage({ setView }) {
         </div>
       </Panel>
     </div>
+  );
+}
+
+function OwnTicket({ id, onBack, showToast }) {
+  const query = useTicketQuery(id, LIVE);
+  const [write, writing] = useWriteTicketMutation();
+  const [close, closing] = useCloseTicketMutation();
+  return (
+    <TicketTalk
+      query={query}
+      onBack={onBack}
+      onSend={(message) => write({ id, message }).unwrap()}
+      sending={writing.isLoading}
+      showToast={showToast}
+      actions={(ticket) => ticket.status !== 'CLOSED' && (
+        <Button variant="secondary" isLoading={closing.isLoading} loadingText="Closing…"
+          onClick={() => close(id).unwrap().catch((failure) => showToast(failure?.data?.detail || 'The ticket was not closed.', 'error'))}>
+          My problem is solved
+        </Button>
+      )}
+    />
   );
 }
 

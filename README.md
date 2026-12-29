@@ -32,7 +32,7 @@ Pick any login below. The password is the same for all of them: **`Demo-Bank-202
 | Compliance officer | `compliance@demo.elipay.example` | Approve an unblock request |
 | Treasury officer | `treasury@demo.elipay.example` | Approve a large payout |
 | Finance officer | `finance@demo.elipay.example` | Check that the ledger balances |
-| Support agent | `support@demo.elipay.example` | Look up a customer |
+| Support agent | `support@demo.elipay.example` | Answer a ticket, look up a customer |
 | Auditor | `auditor@demo.elipay.example` | See everything, change nothing |
 
 The transfer PIN of the three customers is `1234`. Only Ada's email codes are shown, so use her for large transfers. The [demo guide](docs/DEMO.md) has a 3-minute tour.
@@ -129,12 +129,14 @@ All 36 tables are explained in the **[ERD](docs/ERD.md)**.
 - Pay in by card (Stripe) and withdraw to a bank account
 - Set a transfer PIN, and confirm risky transfers with an email code
 - Freeze their own account at once, for example after a stolen phone
-- Send KYC documents to raise account limits
-- See history and statements, and get a notice in the app and an email about every transaction and security alert
+- Send identity papers and a face video to raise account limits (encrypted, and deleted after the decision)
+- Open a support ticket, and talk with the support team in the app
+- See history and statements, and get a notice in the app (open, read, delete) and an email about every transaction and security alert
 
 **Staff**
 - Seven roles, each with its own home page: super admin, compliance, risk, treasury, finance, support and auditor
 - Review fraud alerts, KYC documents and waiting payouts
+- Answer support tickets. The customer gets the answer in the app and by email
 - Ask for and approve sensitive actions with two people
 - See ledger reconciliation and an audit log that cannot be edited
 
@@ -267,6 +269,7 @@ digital-banking-system/
 ## Known limits
 
 - KYC documents are reviewed by a person. There is no automatic face match.
+- Support tickets have text only, no files.
 - The local setup has one Kafka broker and one MySQL server, so it is not highly available.
 - The web app has no automated tests yet.
 

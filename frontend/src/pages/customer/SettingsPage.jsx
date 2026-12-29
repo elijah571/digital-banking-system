@@ -40,7 +40,7 @@ export function SettingsPage({ setView, currentUser }) {
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label="Full name" value={currentUser?.fullName || ''} readOnly />
               <Field label="Email address" type="email" value={currentUser?.email || ''} readOnly />
-              <Field label="Account role" value={currentUser?.role || 'CUSTOMER'} readOnly />
+              <Field label="Account role" value={!currentUser?.role || currentUser.role === 'USER' ? 'Customer' : currentUser.role.replace(/^ROLE_/, '').replaceAll('_', ' ').toLowerCase()} readOnly />
             </div>
             <p className="mt-4 text-[11px] text-slate-500">
               To update your legal name or registered email address, please contact customer support.

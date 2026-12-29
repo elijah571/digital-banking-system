@@ -53,6 +53,6 @@ describe('pay', () => {
 });
 
 test('a statement cell cannot become a spreadsheet formula', () => {
-  const csv = statementCsv({ content: [{ lineId: 1, entryType: 'TRANSFER', reference: '=HYPERLINK("x")', direction: 'OUT', amount: '-5.00', runningBalance: '10.00' }] });
-  expect(csv.split('\n')[1]).toBe('"1","TRANSFER","\'=HYPERLINK(""x"")","OUT","-5.00","10.00"');
+  const csv = statementCsv([{ lineId: 1, entryType: 'TRANSFER_HOLD', reference: '=HYPERLINK("x")', direction: 'DEBIT', amount: '5.00', runningBalance: '10.00', createdAt: '2026-12-29T10:00:00Z' }]);
+  expect(csv.split('\n')[1]).toContain('"Transfer sent","\'=HYPERLINK(""x"")","","5.00","10.00"');
 });

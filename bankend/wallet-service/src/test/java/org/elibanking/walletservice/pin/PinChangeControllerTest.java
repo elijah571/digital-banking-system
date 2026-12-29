@@ -93,6 +93,13 @@ class PinChangeControllerTest {
     }
 
     @Test
+    void aPinOfOneDigitFourTimesIsRefusedAndTheCodeStillWorks() throws Exception {
+        mvc.perform(change(TestTokens.userToken("someone", "USER"),
+                "{\"code\":\"123456\",\"password\":\"x\",\"pin\":\"1111\"}")).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("This PIN is too easy to guess. Do not use the same digit four times."));
+    }
+
+    @Test
     void aMalformedPinIsABadRequest() throws Exception {
         mvc.perform(change(TestTokens.userToken("someone", "USER"),
                 "{\"code\":\"123456\",\"password\":\"x\",\"pin\":\"12\"}")).andExpect(status().isBadRequest());

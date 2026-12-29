@@ -81,10 +81,12 @@ function useNews() {
     if (!data) return;
     const top = data.items[0];
     if (newest.current !== null && top && top.id > newest.current) {
-      notify(`${top.title}. ${top.message}`, top.kind === 'SECURITY' ? 'error' : 'success');
-      dispatch(api.util.invalidateTags(['Account', 'Transaction', 'Payout', 'Deposit']));
+      const text = top.message.length > 120 ? `${top.message.slice(0, 120)}…` : top.message;
+      notify(`${top.title}. ${text}`, top.kind === 'SECURITY' ? 'error' : 'success');
+      dispatch(api.util.invalidateTags(['Account', 'Transaction', 'Payout', 'Deposit', 'Ticket']));
     }
-    newest.current = top?.id || 0;
+    // Deleting the newest one must not make an older one look new.
+    newest.current = Math.max(newest.current || 0, top?.id || 0);
   }, [data, dispatch, notify]);
   return data?.unread || 0;
 }
@@ -122,6 +124,7 @@ const LINKS = [
   ['Transactions', '/transactions', ReceiptText],
   ['Beneficiaries', '/beneficiaries', Users],
   ['Notifications', '/notifications', Bell],
+  ['Help and tickets', '/support', CircleHelp],
 ];
 const TRANSFER_STEPS = ['/transfer-review', '/verify', '/transfer-status'];
 
@@ -159,7 +162,7 @@ function Drawer({ onClose }) {
           {link(['Settings', '/settings', Settings])}
           <Pressable accessibilityRole="button" onPress={() => open('/support')} style={s.help}>
             <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}><CircleHelp size={16} color={c.green[300]} /><T size={13} w={600} color={c.white}>Need a hand?</T></View>
-            <T size={12} color="#A7A49B" style={{ marginTop: 5 }}>Quick answers and shortcuts.</T>
+            <T size={12} color="#A7A49B" style={{ marginTop: 5 }}>Write to our support team.</T>
             <View style={{ flexDirection: 'row', gap: 5, alignItems: 'center', marginTop: 7 }}><T size={12} w={600} color={c.green[300]}>Visit help centre</T><ArrowRight size={13} color={c.green[300]} /></View>
           </Pressable>
         </ScrollView>
@@ -191,7 +194,7 @@ export function Screen({ children, scroll = true }) {
   const [pulling, setPulling] = useState(false);
   const refresh = () => {
     setPulling(true);
-    dispatch(api.util.invalidateTags(['User', 'Account', 'Transaction', 'Payout', 'Deposit', 'Notification']));
+    dispatch(api.util.invalidateTags(['User', 'Account', 'Transaction', 'Payout', 'Deposit', 'Notification', 'Ticket']));
     setTimeout(() => setPulling(false), 900);
   };
   const padding = { padding: 18, paddingBottom: insets.bottom + 32 };

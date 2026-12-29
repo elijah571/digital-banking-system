@@ -25,7 +25,7 @@ export function AccountCard({ account, onTransfer, onSelect }) {
             </p>
           </div>
         </div>
-        <StatusBadge tone="green">{account.status}</StatusBadge>
+        <StatusBadge tone={account.status === 'ACTIVE' ? 'green' : 'red'}>{account.status}</StatusBadge>
       </div>
 
       <div className="border-t border-slate-100 px-5 py-4">

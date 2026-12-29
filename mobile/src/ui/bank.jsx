@@ -1,13 +1,13 @@
 import { useMemo, useState } from 'react';
 import { Pressable, Share, View } from 'react-native';
-import { ArrowDownLeft, ArrowRight, ArrowUpRight, Download, Fingerprint, Landmark, Mail, Send } from 'lucide-react-native';
+import { ArrowDownLeft, ArrowRight, ArrowUpRight, Download, Fingerprint, Landmark, Lock, Mail, Send } from 'lucide-react-native';
 import { DEMO } from '../config';
 import { useAccountActivityQuery, useDemoInboxQuery, useDemoPeopleQuery, useMyAccountsQuery, useTransactionHistoryQuery } from '../store/api';
 import { c } from '../theme';
 import { buildHistory } from '../utils/activity';
 import { money } from '../utils/money';
 import { localTime } from '../utils/time';
-import { go } from './shell';
+import { go, Screen } from './shell';
 import { Badge, Button, Dialog, Facts, Field, LinkText, Panel, T, Tile } from './kit';
 
 /** The customer's accounts and one list of everything that happened on them. */
@@ -37,6 +37,27 @@ export function useBank() {
     accounts, activity, transactions, demoRecipient,
     loading: accountsQuery.isLoading,
     failed: accountsQuery.isError || transfersFailed || activityFailed,
+  };
+}
+
+/** A page that moves money. Without an account, or with a blocked one, it says so instead of showing a form that cannot work. */
+export function moneyPage(Page) {
+  return function MoneyPage(props) {
+    const { data: accounts } = useMyAccountsQuery();
+    if (!accounts || accounts.some((account) => account.status === 'ACTIVE')) return <Page {...props} />;
+    const none = !accounts.length;
+    return (
+      <Screen>
+        <Panel style={{ padding: 28, alignItems: 'center' }}>
+          <Tile icon={none ? Landmark : Lock} size={48} />
+          <T accessibilityRole="header" size={18} w={700} style={{ marginTop: 14, textAlign: 'center' }}>{none ? 'Open an account first' : 'Your account is blocked'}</T>
+          <T color={c.slate[500]} style={{ marginTop: 6, marginBottom: 18, textAlign: 'center' }}>
+            {none ? 'You need an Eli‑Pay account before you can use this page. It takes less than a minute.' : 'No money can leave this account until our staff open it again. You can still see your balance and your transactions.'}
+          </T>
+          {none && <Button title="Open account" after={ArrowRight} onPress={() => go('/open-account')} />}
+        </Panel>
+      </Screen>
+    );
   };
 }
 

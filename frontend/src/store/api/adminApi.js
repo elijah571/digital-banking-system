@@ -71,6 +71,11 @@ export const adminApi = baseApi.injectEndpoints({
       providesTags: ['Reconciliation'],
     }),
     kycReviews: build.query({ query: () => '/api/v1/accounts/verification/admin/reviews', providesTags: ['KycReview'] }),
+    // Opened only when the reviewer asks, because each opening is in the audit log. Not kept after the page is closed.
+    kycPapers: build.query({
+      query: ({ ownerId, type }) => ({ url: `/api/v1/accounts/verification/admin/reviews/${encodeURIComponent(ownerId)}/papers`, params: { type } }),
+      keepUnusedDataFor: 0,
+    }),
     reviewKyc: build.mutation({
       query: ({ ownerId, type, approve, reason = '' }) => ({
         url: `/api/v1/accounts/verification/admin/reviews/${encodeURIComponent(ownerId)}`,
@@ -149,5 +154,6 @@ export const {
   useApprovePayoutMutation,
   useRejectPayoutMutation,
   useKycReviewsQuery,
+  useKycPapersQuery,
   useReviewKycMutation,
 } = adminApi;

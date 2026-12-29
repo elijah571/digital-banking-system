@@ -81,7 +81,7 @@ class NameEnquiryTest {
 
         mvc.perform(enquiry(user, OWN_CODE, account))
                 .andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.detail").value("Name enquiry is invalid or expired"));
+                .andExpect(jsonPath("$.detail").value("We could not find an open account with this number. Check the bank and the account number."));
     }
 
     @Test
@@ -103,7 +103,7 @@ class NameEnquiryTest {
 
         mvc.perform(enquiry(user, "001", account))
                 .andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.detail").value("Name enquiry is invalid or expired"));
+                .andExpect(jsonPath("$.detail").value("We could not find an open account with this number. Check the bank and the account number."));
     }
 
     @Test

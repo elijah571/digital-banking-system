@@ -14,7 +14,7 @@ export const transactionsApi = baseApi.injectEndpoints({
     verifyTransfer: build.mutation({
       query: ({ transactionId, otp }) => ({
         url: `/api/v1/transactions/${encodeURIComponent(transactionId)}/verify`,
-        params: { otp },
+        body: { otp },
         method: 'POST',
       }),
       invalidatesTags: ['Account', 'Transaction'],

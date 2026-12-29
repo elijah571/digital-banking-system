@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ArrowRight, Banknote, Ban, FileCheck2, FileClock, Fingerprint, LockOpen, RefreshCw, Scale, Search, ShieldAlert, Users, XCircle } from 'lucide-react';
+import { ArrowRight, MessageSquare, Banknote, Ban, FileCheck2, FileClock, Fingerprint, LockOpen, RefreshCw, Scale, Search, ShieldAlert, Users, XCircle } from 'lucide-react';
 import { PageHeader } from '../../components/layout/PageHeader';
 import { Button } from '../../components/buttons/Button';
 import { Field } from '../../components/common/Field';
@@ -16,12 +16,14 @@ import {
   usePendingPayoutsQuery,
   useReconciliationQuery,
   useRiskAlertsQuery,
+  useStaffTicketsQuery,
   useUnblockRequestsQuery,
   useUsersQuery,
 } from '../../store/api';
 import { money } from '../../data';
 import { hasPermission } from '../../utils/permissions';
 import { homeTitle } from '../../utils/staffHomes';
+import { categoryLabel } from '../../utils/tickets';
 import { localTime } from '../../utils/time';
 
 // What each role sees first: its numbers, its list of work, and the pages it uses most.
@@ -51,20 +53,21 @@ const HOMES = {
     links: ['risk-alerts', 'approvals', 'admin-transactions', 'admin-accounts', 'audit-log'],
   },
   ROLE_CUSTOMER_SUPPORT: {
-    description: 'Find a customer quickly, and see what happened to their money.',
-    metrics: ['customers', 'blocked', 'failed'],
-    lists: ['lookup', 'failed'],
-    links: ['customers', 'admin-accounts', 'admin-transactions', 'payouts'],
+    description: 'Answer customers, and see what happened to their money.',
+    metrics: ['tickets', 'blocked', 'failed'],
+    lists: ['tickets', 'lookup', 'failed'],
+    links: ['support-tickets', 'customers', 'admin-accounts', 'admin-transactions', 'payouts'],
   },
   ROLE_AUDITOR: {
     description: 'See everything and change nothing. Your role is read only.',
     metrics: ['ledger', 'kyc', 'payouts', 'flagged'],
     lists: ['audit', 'issues'],
-    links: ['audit-log', 'reconciliation', 'admin-transactions', 'kyc-reviews', 'payouts', 'customers'],
+    links: ['audit-log', 'reconciliation', 'admin-transactions', 'kyc-reviews', 'support-tickets', 'payouts', 'customers'],
   },
 };
 
 const LINKS = {
+  'support-tickets': ['Support tickets', MessageSquare, 'support.read'],
   approvals: ['Approvals', LockOpen, 'accounts.freeze'],
   'kyc-reviews': ['KYC review', Fingerprint, 'kyc.read'],
   'risk-alerts': ['Risk alerts', ShieldAlert, 'risk.alerts.read'],
@@ -95,7 +98,8 @@ export function StaffHomePage({ role, currentUser, setView }) {
   const users = useUsersQuery(undefined, fresh(uses('customers', 'lookup'), 'customers.read'));
   const ledger = useReconciliationQuery(undefined, fresh(uses('ledger', 'issues'), 'reconciliation.read'));
   const audit = useAdminAuditQuery({ limit: 20 }, fresh(uses('audit'), 'audit.logs.read'));
-  const queries = [kyc, payouts, stuck, transactions, alerts, unblocks, accounts, users, ledger, audit].filter((query) => !query.isUninitialized);
+  const tickets = useStaffTicketsQuery('WAITING', fresh(uses('tickets'), 'support.read'));
+  const queries = [tickets, kyc, payouts, stuck, transactions, alerts, unblocks, accounts, users, ledger, audit].filter((query) => !query.isUninitialized);
 
   const flagged = alerts.data || [];
   const failed = (transactions.data || []).filter((row) => row.status === 'FAILED');
@@ -105,6 +109,7 @@ export function StaffHomePage({ role, currentUser, setView }) {
   const show = (query, value) => (query.isUninitialized || query.isError ? '—' : query.isLoading ? '…' : String(value));
 
   const metrics = {
+    tickets: ['Tickets waiting for us', show(tickets, tickets.data?.length), MessageSquare, 'amber'],
     kyc: ['Waiting for KYC review', show(kyc, kycRows.length), Fingerprint, 'amber'],
     flagged: ['Alerts to review', show(alerts, flagged.length), ShieldAlert, 'amber'],
     flaggedValue: ['Value stopped', show(alerts, money(sum(flagged))), Banknote, 'gold'],
@@ -130,10 +135,17 @@ export function StaffHomePage({ role, currentUser, setView }) {
   const open = (view) => (may(LINKS[view][2]) ? { action: 'Open', onAction: () => setView(view) } : {});
 
   const lists = {
+    tickets: () => (
+      <ListPanel title="Customers waiting for an answer" icon={MessageSquare} query={tickets} rows={tickets.data || []} empty="No customer is waiting" {...open('support-tickets')}>
+        <Rows>{(tickets.data || []).slice(0, MAX_ROWS).map((row) => (
+          <Row key={row.id} title={row.subject} detail={`${row.customerName} · ${localTime(row.updatedAt)}`} badge={categoryLabel(row.category)} tone="slate" />
+        ))}</Rows>
+      </ListPanel>
+    ),
     kyc: () => (
       <ListPanel title="People waiting for a check" icon={Fingerprint} query={kyc} rows={kycRows} empty="Nobody is waiting" {...open('kyc-reviews')}>
         <Rows>{kycRows.slice(0, MAX_ROWS).map((row) => (
-          <Row key={row.ownerId} title={[row.firstName, row.lastName].filter(Boolean).join(' ') || `Customer ${row.ownerId.slice(0, 8)}`}
+          <Row key={row.ownerId} title={row.customerName || `Customer ${row.ownerId.slice(0, 8)}`}
             detail={`Sent ${localTime(row.submittedAt)}`} badge={row.identityStatus === 'PENDING_REVIEW' ? 'Identity' : 'Account upgrade'} tone="amber" />
         ))}</Rows>
       </ListPanel>

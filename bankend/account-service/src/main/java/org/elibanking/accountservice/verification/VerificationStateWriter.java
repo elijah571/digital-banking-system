@@ -1,9 +1,11 @@
 package org.elibanking.accountservice.verification;
 
 import lombok.RequiredArgsConstructor;
+import org.elibanking.accountservice.audit.AuditLogWriter;
 import org.elibanking.accountservice.exception.AccountNotFoundException;
 import org.elibanking.accountservice.outbox.AccountActivityEvents;
 import org.elibanking.accountservice.repository.AccountRepository;
+import org.elibanking.common.web.RequestIdContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -19,6 +21,8 @@ public class VerificationStateWriter {
     private final JdbcTemplate jdbc;
     private final AccountRepository accounts;
     private final AccountActivityEvents activity;
+    private final AuditLogWriter audit;
+    private final PaperBox box;
 
     @Transactional
     public void submitManualIdentity(String ownerId, String documentType, String documentImage, String faceVideo) {
@@ -30,7 +34,7 @@ public class VerificationStateWriter {
                     identity_document_image=VALUES(identity_document_image), identity_face_video=VALUES(identity_face_video),
                     identity_consent_at=CURRENT_TIMESTAMP(6), identity_verified_at=NULL, review_reason=NULL,
                     reviewed_by=NULL, reviewed_at=NULL
-                """, ownerId, documentType, documentImage, faceVideo);
+                """, ownerId, documentType, box.lock(documentImage, ownerId, "identity_document_image"), box.lock(faceVideo, ownerId, "identity_face_video"));
         activity.record("IDENTITY_PENDING_REVIEW", ownerId, null, null, null);
     }
 
@@ -49,22 +53,26 @@ public class VerificationStateWriter {
                     first_name=VALUES(first_name), last_name=VALUES(last_name), residential_address=VALUES(residential_address),
                     upgrade_consent_at=CURRENT_TIMESTAMP(6), account_upgraded_at=NULL, review_reason=NULL,
                     reviewed_by=NULL, reviewed_at=NULL
-                """, ownerId, bvnLastFour, addressDocumentType, addressDocument, faceVideo, firstName, lastName,
-                residentialAddress);
+                """, ownerId, bvnLastFour, addressDocumentType, box.lock(addressDocument, ownerId, "upgrade_document_image"),
+                box.lock(faceVideo, ownerId, "upgrade_face_video"), firstName, lastName, box.lock(residentialAddress, ownerId, "residential_address"));
         activity.record("UPGRADE_PENDING_REVIEW", ownerId, null, null, null);
     }
 
+    /** The decision also deletes the papers: nobody needs them after it. */
     @Transactional
     public void review(String ownerId, String type, String status, String reason, String reviewer) {
         String column = "IDENTITY".equals(type) ? "identity_status" : "upgrade_status";
         String approvalTime = "VERIFIED".equals(status) ? "CURRENT_TIMESTAMP(6)" : "NULL";
         String update = "UPDATE account_verification SET " + column + "=?, review_reason=?, reviewed_by=?, reviewed_at=CURRENT_TIMESTAMP(6)"
                 + ("UPGRADE".equals(type) ? ", address_status=?, address_verified_at=" + approvalTime + ", account_upgraded_at=" + approvalTime
-                : ", identity_verified_at=" + approvalTime)
+                + ", upgrade_document_image=NULL, upgrade_face_video=NULL, residential_address=NULL"
+                : ", identity_verified_at=" + approvalTime + ", identity_document_image=NULL, identity_face_video=NULL")
                 + " WHERE owner_id=?";
         jdbc.update(update, "UPGRADE".equals(type) ? new Object[]{status, reason, reviewer, status, ownerId}
                 : new Object[]{status, reason, reviewer, ownerId});
-        activity.record(("UPGRADE".equals(type) ? "UPGRADE_" : "IDENTITY_") + status, ownerId, null, null, reason);
+        String decision = ("UPGRADE".equals(type) ? "UPGRADE_" : "IDENTITY_") + status;
+        audit.record(reviewer, "KYC_" + decision, "VERIFICATION", ownerId, RequestIdContext.current().orElse(null), null);
+        activity.record(decision, ownerId, null, null, reason);
     }
 
     @Transactional

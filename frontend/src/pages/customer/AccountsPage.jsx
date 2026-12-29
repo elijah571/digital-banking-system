@@ -10,6 +10,8 @@ import { money } from '../../data';
 export function AccountsPage({ accounts = [], setView, setOpenAccount, currentUser }) {
   const total = accounts.reduce((sum, account) => sum + (Number(account.balance) || 0), 0);
 
+  const notActive = accounts.some((account) => account.status !== 'ACTIVE');
+
   return (
     <div className="fade-in">
       <PageHeader
@@ -20,9 +22,11 @@ export function AccountsPage({ accounts = [], setView, setOpenAccount, currentUs
             <Button variant="secondary" onClick={() => setView('account-upgrade')}>
               <ArrowUpRight size={15} /> Upgrade account
             </Button>
-            <Button onClick={() => setOpenAccount ? setOpenAccount(true) : setView('account-open')}>
-              <Plus size={16} /> Open account
-            </Button>
+            {!accounts.length && (
+              <Button onClick={() => setOpenAccount ? setOpenAccount(true) : setView('account-open')}>
+                <Plus size={16} /> Open account
+              </Button>
+            )}
           </>
         }
       />
@@ -34,7 +38,11 @@ export function AccountsPage({ accounts = [], setView, setOpenAccount, currentUs
         </div>
         <div className="text-right">
           <p className="text-[11px] text-slate-400">{accounts.length} account{accounts.length === 1 ? '' : 's'}</p>
-          <p className="mt-1 text-xs text-green-300">All accounts active</p>
+          {accounts.length > 0 && (
+            <p className={`mt-1 text-xs ${notActive ? 'text-rose-300' : 'text-green-300'}`}>
+              {notActive ? 'Not active: no money can leave' : 'Active'}
+            </p>
+          )}
         </div>
       </Panel>
 

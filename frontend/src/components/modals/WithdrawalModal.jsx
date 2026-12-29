@@ -10,6 +10,7 @@ export function WithdrawalModal({
   isOpen = true,
   onClose,
   onConfirm,
+  onSetPin,
   withdrawal,
   amount,
   isLoading = false,
@@ -54,6 +55,11 @@ export function WithdrawalModal({
           error={error}
           required
         />
+        {error.startsWith('You have no PIN') && (
+          <Button type="button" variant="secondary" className="w-full" onClick={onSetPin}>
+            Set my PIN
+          </Button>
+        )}
 
         <Button
           type="submit"
@@ -83,6 +89,7 @@ WithdrawalModal.propTypes = {
   isOpen: PropTypes.bool,
   onClose: PropTypes.func.isRequired,
   onConfirm: PropTypes.func.isRequired,
+  onSetPin: PropTypes.func,
   withdrawal: PropTypes.shape({
     bank: PropTypes.string,
     accountNumber: PropTypes.string,

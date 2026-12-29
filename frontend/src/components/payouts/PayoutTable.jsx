@@ -20,7 +20,7 @@ export function PayoutTable({
             <th className="px-5 py-3">Customer</th>
             <th className="px-4 py-3">Destination</th>
             <th className="px-4 py-3">Amount</th>
-            <th className="px-4 py-3">Risk</th>
+            <th className="px-4 py-3">Status</th>
             <th className="px-4 py-3">Requested</th>
             <th className="px-5 py-3 text-right">Action</th>
           </tr>
@@ -36,7 +36,7 @@ export function PayoutTable({
                 >
                   <td className="px-5 py-3.5">
                     <div className="text-xs font-semibold text-ink">{payout.name}</div>
-                    <div className="mt-0.5 text-[10px] font-mono text-slate-400">{payout.id}</div>
+                    <div className="mt-0.5 text-[10px] font-mono text-slate-400">Payout {payout.id}</div>
                   </td>
                   <td className="px-4 py-3.5 text-xs text-slate-600">{payout.bank}</td>
                   <td className="whitespace-nowrap px-4 py-3.5 text-xs font-bold text-ink">

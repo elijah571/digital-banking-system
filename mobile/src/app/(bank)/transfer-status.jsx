@@ -45,7 +45,7 @@ export default function TransferStatus() {
   if (!sent) {
     return <Screen><PageHeader title="Transfer status" description="There is no recent payment to show." /><Button title="Back to overview" onPress={() => go('/')} /></Screen>;
   }
-  const rows = [['Recipient', sent.recipientName], ['Bank', sent.bank], ['Reference', sent.id], ['Date', localTime(now?.createdAt)]];
+  const rows = [['Recipient', sent.recipientName], ['Bank', sent.bank], ['Reference', sent.id], ['Date', localTime(now?.createdAt || sent.sentAt)]];
   const text = status.replaceAll('_', ' ');
   return (
     <Screen>

@@ -4,35 +4,46 @@ import { PageHeader } from '../../components/layout/PageHeader';
 import { Panel } from '../../components/common/Panel';
 import { Button } from '../../components/buttons/Button';
 import { Field } from '../../components/common/Field';
-import { banks } from '../../data';
+import { useAddBeneficiaryMutation, useBeneficiariesQuery, useRemoveBeneficiaryMutation } from '../../store/api';
 
-export function BeneficiariesPage({
-  beneficiaries = [],
-  onAdd,
-  onRemove,
-  onSend,
-}) {
+const EMPTY = { name: '', bankCode: '', accountNumber: '' };
+
+export function BeneficiariesPage({ banks = [], showToast, onSend }) {
+  const { data: beneficiaries = [], isLoading, isError } = useBeneficiariesQuery();
+  const [add, addState] = useAddBeneficiaryMutation();
+  const [remove, removeState] = useRemoveBeneficiaryMutation();
   const [query, setQuery] = useState('');
   const [isAdding, setIsAdding] = useState(false);
-  const [newBeneficiary, setNewBeneficiary] = useState({
-    name: '',
-    bank: '',
-    accountNumber: '',
-  });
+  const [newBeneficiary, setNewBeneficiary] = useState(EMPTY);
+  const [error, setError] = useState('');
 
   const filteredBeneficiaries = useMemo(() => {
     return beneficiaries.filter((beneficiary) =>
-      `${beneficiary.name} ${beneficiary.bank} ${beneficiary.accountNumber}`
+      `${beneficiary.name} ${beneficiary.bankName} ${beneficiary.accountNumber}`
         .toLowerCase()
         .includes(query.toLowerCase())
     );
   }, [beneficiaries, query]);
 
-  const submitBeneficiary = (event) => {
+  const submitBeneficiary = async (event) => {
     event.preventDefault();
-    if (onAdd?.(newBeneficiary)) {
-      setNewBeneficiary({ name: '', bank: '', accountNumber: '' });
+    setError('');
+    try {
+      await add({ ...newBeneficiary, name: newBeneficiary.name.trim() }).unwrap();
+      setNewBeneficiary(EMPTY);
       setIsAdding(false);
+      showToast?.('Beneficiary saved.', 'success');
+    } catch (failure) {
+      setError(failure?.data?.detail || 'The beneficiary could not be saved. Please try again.');
+    }
+  };
+
+  const removeOne = async (beneficiary) => {
+    try {
+      await remove(beneficiary.id).unwrap();
+      showToast?.(`${beneficiary.name} was removed.`, 'info');
+    } catch (failure) {
+      showToast?.(failure?.data?.detail || 'The beneficiary could not be removed.', 'error');
     }
   };
 
@@ -53,7 +64,7 @@ export function BeneficiariesPage({
         <Panel className="mb-5 p-5 sm:p-6 fade-in">
           <h2 className="text-sm font-bold text-ink">Add a beneficiary</h2>
           <p className="mt-1 text-xs text-slate-500">
-            Recipient details are saved locally in your active browser session.
+            Saved to your profile, so you see them on every device.
           </p>
           <form
             onSubmit={submitBeneficiary}
@@ -73,16 +84,16 @@ export function BeneficiariesPage({
             <Field
               label="Bank"
               as="select"
-              value={newBeneficiary.bank}
+              value={newBeneficiary.bankCode}
               onChange={(event) =>
-                setNewBeneficiary((old) => ({ ...old, bank: event.target.value }))
+                setNewBeneficiary((old) => ({ ...old, bankCode: event.target.value }))
               }
               required
             >
               <option value="">Select a bank</option>
               {banks.map((bank) => (
-                <option key={bank} value={bank}>
-                  {bank}
+                <option key={bank.code} value={bank.code}>
+                  {bank.name}
                 </option>
               ))}
             </Field>
@@ -103,10 +114,11 @@ export function BeneficiariesPage({
               required
             />
             <div className="flex items-end">
-              <Button type="submit" className="w-full">
+              <Button type="submit" className="w-full" isLoading={addState.isLoading} loadingText="Saving…" disabled={addState.isLoading}>
                 Save beneficiary
               </Button>
             </div>
+            {error && <p role="alert" className="text-xs font-medium text-rose-700 sm:col-span-2 lg:col-span-4">{error}</p>}
           </form>
         </Panel>
       )}
@@ -146,14 +158,15 @@ export function BeneficiariesPage({
                 </span>
                 <div className="min-w-0 flex-1">
                   <h3 className="truncate text-sm font-bold text-ink">{beneficiary.name}</h3>
-                  <p className="mt-0.5 text-xs text-slate-500">{beneficiary.bank}</p>
+                  <p className="mt-0.5 text-xs text-slate-500">{beneficiary.bankName}</p>
                   <p className="mt-2 text-xs font-mono font-medium tracking-wide text-slate-600">
                     •••• {beneficiary.accountNumber.slice(-4)}
                   </p>
                 </div>
                 <button
                   type="button"
-                  onClick={() => onRemove?.(beneficiary)}
+                  onClick={() => removeOne(beneficiary)}
+                  disabled={removeState.isLoading}
                   className="rounded-lg px-2 py-1 text-[11px] font-semibold text-slate-400 hover:bg-rose-50 hover:text-rose-700 transition"
                   aria-label={`Remove ${beneficiary.name}`}
                 >
@@ -176,7 +189,7 @@ export function BeneficiariesPage({
             <Users size={20} />
           </span>
           <h2 className="mt-4 text-sm font-bold text-ink">
-            {query ? 'No recipients found' : 'No beneficiaries yet'}
+            {isLoading ? 'Loading…' : isError ? 'The list could not be loaded' : query ? 'No recipients found' : 'No beneficiaries yet'}
           </h2>
           <p className="mx-auto mt-2 max-w-md text-xs leading-5 text-slate-500">
             {query

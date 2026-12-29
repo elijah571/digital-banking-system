@@ -44,6 +44,7 @@ export default function TransferReview() {
         recipientName: transfer.recipientName,
         bank: transfer.bank || 'Eli‑Pay',
         note: transfer.note.trim(),
+        sentAt: new Date().toISOString(),
       }));
     } catch (failure) {
       setError(failure.unknown ? UNKNOWN_TEXT : errorText(failure, 'Transfer could not be submitted. Please check your PIN and try again.'));

@@ -52,12 +52,22 @@ async function baseQuery(args, api) {
 const id = encodeURIComponent;
 const withKey = (url) => ({ body, idempotencyKey }) => ({ url, method: 'POST', body, headers: { 'Idempotency-Key': idempotencyKey } });
 
+// The app shows the change at once, and takes it back when the server says no.
+const changeNotices = (change) => async (value, { dispatch, queryFulfilled }) => {
+  const done = dispatch(api.util.updateQueryData('notifications', undefined, (list) => {
+    const before = list.items.filter((item) => !item.read).length;
+    list.items = change(list.items, value);
+    list.unread = Math.max(0, list.unread - before + list.items.filter((item) => !item.read).length);
+  }));
+  queryFulfilled.catch(() => done.undo());
+};
+
 export const api = createApi({
   reducerPath: 'bankingApi',
   baseQuery,
   refetchOnFocus: true,
   refetchOnReconnect: true,
-  tagTypes: ['User', 'Account', 'Transaction', 'Deposit', 'Payout', 'Banks', 'Notification'],
+  tagTypes: ['User', 'Account', 'Transaction', 'Deposit', 'Payout', 'Banks', 'Beneficiary', 'Notification', 'Ticket'],
   endpoints: (build) => ({
     currentUser: build.query({ query: () => '/api/v1/auth/me', providesTags: ['User'] }),
     register: build.mutation({ query: (body) => ({ url: '/api/v1/auth/register', method: 'POST', body }) }),
@@ -69,19 +79,22 @@ export const api = createApi({
     myAccounts: build.query({ query: () => '/api/v1/accounts/me', providesTags: ['Account'] }),
     accountActivity: build.query({ query: () => '/api/v1/accounts/me/activity', providesTags: ['Account', 'Transaction', 'Payout', 'Deposit'] }),
     accountStatement: build.query({
-      query: ({ accountNumber, size = 200 }) => ({ url: `/api/v1/accounts/${id(accountNumber)}/statement`, params: { size } }),
+      query: ({ accountNumber, afterLineId, size = 200 }) => ({ url: `/api/v1/accounts/${id(accountNumber)}/statement`, params: { size, ...(afterLineId ? { afterLineId } : {}) } }),
       providesTags: ['Account', 'Transaction'],
     }),
     openAccount: build.mutation({ query: (body) => ({ url: '/api/v1/accounts/create', method: 'POST', body }), invalidatesTags: ['Account'] }),
     verificationStatus: build.query({ query: () => '/api/v1/accounts/verification', providesTags: ['Account'] }),
     freezeMyAccounts: build.mutation({ query: () => ({ url: '/api/v1/accounts/me/freeze', method: 'POST' }), invalidatesTags: ['Account'] }),
 
+    beneficiaries: build.query({ query: () => '/api/v1/transfers/beneficiaries', providesTags: ['Beneficiary'] }),
+    addBeneficiary: build.mutation({ query: (body) => ({ url: '/api/v1/transfers/beneficiaries', method: 'POST', body }), invalidatesTags: ['Beneficiary'] }),
+    removeBeneficiary: build.mutation({ query: (number) => ({ url: `/api/v1/transfers/beneficiaries/${id(number)}`, method: 'DELETE' }), invalidatesTags: ['Beneficiary'] }),
     banks: build.query({ query: () => '/api/v1/banks', providesTags: ['Banks'] }),
     nameEnquiry: build.mutation({ query: (body) => ({ url: '/api/v1/transfers/name-enquiry', method: 'POST', body }) }),
 
     transfer: build.mutation({ query: withKey('/api/v1/transactions'), invalidatesTags: ['Account', 'Transaction', 'Payout'] }),
     verifyTransfer: build.mutation({
-      query: ({ transactionId, otp }) => ({ url: `/api/v1/transactions/${id(transactionId)}/verify`, method: 'POST', params: { otp } }),
+      query: ({ transactionId, otp }) => ({ url: `/api/v1/transactions/${id(transactionId)}/verify`, method: 'POST', body: { otp } }),
       invalidatesTags: ['Account', 'Transaction'],
     }),
     transaction: build.query({ query: (number) => `/api/v1/transactions/${id(number)}`, providesTags: ['Transaction'] }),
@@ -125,6 +138,30 @@ export const api = createApi({
         queryFulfilled.catch(() => change.undo());
       },
     }),
+    readNotification: build.mutation({
+      query: (number) => ({ url: `/api/v1/notifications/${id(number)}/read`, method: 'POST' }),
+      onQueryStarted: changeNotices((items, number) => items.map((item) => (item.id === number ? { ...item, read: true } : item))),
+    }),
+    deleteNotification: build.mutation({
+      query: (number) => ({ url: `/api/v1/notifications/${id(number)}`, method: 'DELETE' }),
+      onQueryStarted: changeNotices((items, number) => items.filter((item) => item.id !== number)),
+      invalidatesTags: ['Notification'],
+    }),
+    deleteNotifications: build.mutation({
+      query: (upTo) => ({ url: '/api/v1/notifications', method: 'DELETE', params: { upTo } }),
+      onQueryStarted: changeNotices((items, upTo) => items.filter((item) => item.id > upTo)),
+      invalidatesTags: ['Notification'],
+    }),
+
+    // A talk with the support team is { ticket, messages }.
+    tickets: build.query({ query: () => '/api/v1/support/tickets', providesTags: ['Ticket'] }),
+    ticket: build.query({ query: (number) => `/api/v1/support/tickets/${id(number)}`, providesTags: ['Ticket'] }),
+    openTicket: build.mutation({ query: (body) => ({ url: '/api/v1/support/tickets', method: 'POST', body }), invalidatesTags: ['Ticket', 'Notification'] }),
+    writeTicket: build.mutation({
+      query: ({ number, message }) => ({ url: `/api/v1/support/tickets/${id(number)}/messages`, method: 'POST', body: { message } }),
+      invalidatesTags: ['Ticket'],
+    }),
+    closeTicket: build.mutation({ query: (number) => ({ url: `/api/v1/support/tickets/${id(number)}/close`, method: 'POST' }), invalidatesTags: ['Ticket'] }),
 
     // Only the demo has these: the emails of the shared customer, the public Stripe key, and whom a new visitor can pay.
     demoInbox: build.query({ query: () => '/demo/inbox' }),
@@ -136,11 +173,12 @@ export const api = createApi({
 export const {
   useCurrentUserQuery, useRegisterMutation, useResendVerificationMutation, useForgotPasswordMutation, useChangePasswordMutation,
   useMyAccountsQuery, useAccountActivityQuery, useLazyAccountStatementQuery, useOpenAccountMutation, useVerificationStatusQuery,
-  useFreezeMyAccountsMutation, useBanksQuery, useNameEnquiryMutation, useTransferMutation, useVerifyTransferMutation,
+  useFreezeMyAccountsMutation, useBanksQuery, useBeneficiariesQuery, useAddBeneficiaryMutation, useRemoveBeneficiaryMutation, useNameEnquiryMutation, useTransferMutation, useVerifyTransferMutation,
   useTransactionQuery, useTransactionHistoryQuery, useCreateDepositMutation, useDepositQuery, useCreateWithdrawalMutation,
   useWithdrawalQuery, usePayoutQuery, useCancelWithdrawalMutation, useTransferLimitsQuery, useRequestPinCodeMutation,
   useChangePinMutation, useDemoInboxQuery, useDemoPeopleQuery, useDemoSettingsQuery, useVerifyEmailMutation,
-  useNotificationsQuery, useReadNotificationsMutation,
+  useNotificationsQuery, useReadNotificationsMutation, useReadNotificationMutation, useDeleteNotificationMutation, useDeleteNotificationsMutation,
+  useTicketsQuery, useTicketQuery, useOpenTicketMutation, useWriteTicketMutation, useCloseTicketMutation,
 } = api;
 
 export const errorText = (failure, fallback) => failure?.data?.detail || failure?.data?.message || failure?.message || fallback;

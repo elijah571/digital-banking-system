@@ -42,12 +42,13 @@ New and migrated events should use this JSON shape. Legacy event payloads remain
 | `payment.completed`, `payment.failed` | payment-service | notification-service | Legacy payment-order notices; retained while the deprecated payment-order flow remains. |
 | `wallet.deposit.completed`, `wallet.deposit.failed` | wallet-service | notification-service | Tell the customer about a card deposit. |
 | `wallet.payout.<state>` | wallet-service | notification-service | Tell the customer about a bank transfer or a withdrawal. Only the states that matter to a customer send an email. |
-| `account.activity` | account-service | notification-service | Tell the owner that an account was opened, frozen, blocked, opened again, verified, or changed by the staff. |
+| `account.activity` | account-service | notification-service | Tell the owner that an account was opened, frozen, blocked, opened again, verified, or changed by the staff. Also tells the staff mailbox about new identity papers. |
+| `support.email.requested` | notification-service | notification-service | Send the email about an answer in a support ticket, or tell the staff mailbox about a new message. |
 | `ledger.alerts` | account-service | operations | Reconciliation and quarantined receipt alerts. |
 
 ## Notices and emails
 
-notification-service turns these events into a notice (table `notification`, `GET /api/v1/notifications`) and an email. The notice is saved first, once for each `eventId` and person, so a repeated event or a mail server that is down never loses or doubles it. One-time codes are only in emails, never in notices. A notice is deleted after 90 days.
+notification-service turns these events into a notice (table `notification`, `GET /api/v1/notifications`) and an email. The notice is saved first, once for each `eventId` and person, so a repeated event or a mail server that is down never loses or doubles it. One-time codes are only in emails, never in notices. The person can open, read and delete a notice. It is deleted after 90 days.
 
 ## Delivery and correlation
 

@@ -33,7 +33,7 @@ public class LedgerReader {
 
     /** One line of a statement, with the balance after it. */
     public record StatementRow(long lineId, long entryId, String entryType, String reference, String direction,
-                               BigDecimal amount, String currency, BigDecimal runningBalance) {
+                               BigDecimal amount, String currency, BigDecimal runningBalance, java.time.LocalDateTime createdAt) {
     }
 
     public Optional<AccountRow> accountRow(String accountNumber) {
@@ -68,7 +68,7 @@ public class LedgerReader {
     public List<StatementRow> statementPage(long ledgerAccountId, String type, BigDecimal opening, long afterLineId,
                                             int limit) {
         return jdbc.query("""
-                        SELECT p.id, p.entry_id, je.type, je.reference, p.direction, p.amount, p.currency,
+                        SELECT p.id, p.entry_id, je.type, je.reference, p.direction, p.amount, p.currency, je.created_at,
                                CAST(? AS DECIMAL(19, 4)) + SUM(CASE WHEN ? IN ('ASSET', 'EXPENSE')
                                    THEN CASE WHEN p.direction = 'DEBIT' THEN p.amount ELSE -p.amount END
                                    ELSE CASE WHEN p.direction = 'CREDIT' THEN p.amount ELSE -p.amount END END)
@@ -80,7 +80,8 @@ public class LedgerReader {
                         """,
                 (rs, n) -> new StatementRow(rs.getLong("id"), rs.getLong("entry_id"), rs.getString("type"),
                         rs.getString("reference"), rs.getString("direction"), rs.getBigDecimal("amount"),
-                        rs.getString("currency"), rs.getBigDecimal("running_balance")),
+                        rs.getString("currency"), rs.getBigDecimal("running_balance"),
+                        rs.getObject("created_at", java.time.LocalDateTime.class)),
                 opening, type, ledgerAccountId, afterLineId, limit);
     }
 

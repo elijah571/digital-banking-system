@@ -57,8 +57,7 @@ These values are built into the app, so anybody can read them. Never put a secre
 ## Not in the app
 
 - Staff tools. Staff who sign in are sent to the website.
-- Sending identity papers. The backend accepts only WebM face videos, and phone cameras do not make them, so this is done on the
-  website.
+- Sending identity papers. The app shows the status, and opens the website for the picture and the face video.
 
 ## Tests
 

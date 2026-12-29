@@ -59,6 +59,7 @@ public class SecurityConfig {
                         .access(CallerAllowList.only(CallerAllowList.TRANSACTION, CallerAllowList.WALLET,
                                 CallerAllowList.FRAUD, CallerAllowList.PAYMENT))
                         .requestMatchers("/internal/v1/**").denyAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/accounts/verification/admin/reviews/*/papers").hasAuthority(AdminRbac.KYC_REVIEW)
                         .requestMatchers(HttpMethod.GET, "/api/v1/accounts/verification/admin/reviews").hasAuthority(AdminRbac.KYC_READ)
                         .requestMatchers(HttpMethod.POST, "/api/v1/accounts/verification/admin/reviews/**").hasAuthority(AdminRbac.KYC_REVIEW)
                         .requestMatchers(HttpMethod.PUT, "/api/v1/accounts/*/block").hasAuthority(AdminRbac.ACCOUNTS_FREEZE)

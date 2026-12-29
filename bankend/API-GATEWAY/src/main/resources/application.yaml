@@ -124,7 +124,7 @@ spring:
             - id: notification-service
               uri: ${NOTIFICATION_SERVICE_URL:http://localhost:8086}
               predicates:
-                - Path=/api/v1/notifications,/api/v1/notifications/**
+                - Path=/api/v1/notifications,/api/v1/notifications/**,/api/v1/support/**
               filters:
                 - name: RequestRateLimiter
                   args:

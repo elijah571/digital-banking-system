@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Makes the made-up people of the demo, and repairs them after a visitor. It uses only the normal API, with the two super admins.
-#   Every 5 minutes: enough money, a payout and a risk alert for staff to decide on, and open accounts.
+#   Every 5 minutes: enough money, a payout, a risk alert, a support ticket and identity papers for staff to decide on, and open accounts.
 # Everybody shares these logins, so nothing here is private.
 set -uo pipefail
 
@@ -145,7 +145,7 @@ risk_alert() {
     [[ "$(api GET "/transactions/$id" "$token" | jq -r .status)" == PENDING_VERIFICATION ]] && break
     sleep 1
   done
-  for _ in 1 2 3; do api POST "/transactions/$id/verify?otp=000000" "$token" >/dev/null; done
+  for _ in 1 2 3; do api POST "/transactions/$id/verify" "$token" '{"otp":"000000"}' >/dev/null; done
   log "made a risk alert"
 }
 
@@ -177,6 +177,51 @@ open_again() {
   unset "BLOCKED_SINCE[$1]"; log "opened the account of $1 again"
 }
 
+# Everybody sees the saved beneficiaries of these logins, so what a visitor saves is removed after an hour.
+forget_beneficiaries() {
+  local token id
+  token=$(login "$1@$DOMAIN" "$DEMO_PASSWORD")
+  for id in $(api GET /transfers/beneficiaries "$token" \
+      | jq -r '.[] | select((.createdAt | sub("\\.[0-9]+"; "") | fromdateiso8601) < (now - 3600)) | .id'); do
+    api DELETE "/transfers/beneficiaries/$id" "$token" >/dev/null
+  done
+}
+
+# Customers of the demo wait for an answer, so the support login has work. A shared login must not reach the limit of open tickets,
+# because of the visitors, so its old tickets are closed.
+waiting_ticket() {
+  local login token id
+  for login in ada bola chidi; do
+    token=$(login "$login@$DOMAIN" "$DEMO_PASSWORD")
+    for id in $(api GET /support/tickets "$token" \
+        | jq -r '.[] | select(.status == "ANSWERED" and (.updatedAt | sub("\\.[0-9]+"; "") | fromdateiso8601) < (now - 3600)) | .id'); do
+      api POST "/support/tickets/$id/close" "$token" >/dev/null
+    done
+  done
+  api GET '/support/admin/tickets?status=WAITING' "$ADMIN_1" | jq -e --arg d "@$DOMAIN" 'any(.customerEmail | endswith($d)) | not' >/dev/null || return 0
+  token=$(login "bola@$DOMAIN" "$DEMO_PASSWORD")
+  if api POST /support/tickets "$token" "$(jq -nc '{category:"WITHDRAWAL",subject:"When will my withdrawal arrive?",
+    message:"Hello, I sent 100,000 naira to my other bank for my shop rent. It still says that it waits for approval. How long does it take?"}')" >/dev/null; then
+    log "made a support ticket"
+  else   # too many open tickets, so Bola asks again in the last one
+    id=$(api GET /support/tickets "$token" | jq -r '.[0].id // empty')
+    api POST "/support/tickets/$id/messages" "$token" '{"message":"Thank you. Is there any news about it?"}' >/dev/null
+  fi
+}
+
+# The compliance officer always has an application to decide on, with a sample card and a drawn face. One new person in 20 minutes at most.
+waiting_papers() {
+  local login token third
+  api GET /accounts/verification/admin/reviews "$ADMIN_1" | jq -e --arg d "@$DOMAIN" 'any(.email | endswith($d)) | not' >/dev/null || return 0
+  third=$(($(date +%s) / 1200)); login="applicant-$third"
+  local names=("Ngozi Bello" "Emeka Sule" "Aisha Okoro" "Tunde Musa" "Ifeoma Lawal" "Yusuf Nwosu" "Kemi Danjuma" "Obinna Adeyemi")
+  customer "${names[$((third % ${#names[@]}))]}" "$login" "080$(printf %08d $((third % 100000000)))" || return 1
+  token=$(login "$login@$DOMAIN" "$DEMO_PASSWORD")
+  jq -nc --rawfile i <(base64 -w0 /sample-card.png) --rawfile v <(base64 -w0 /sample-face.webm) \
+    '{documentType:"NIN_SLIP",documentImage:$i,faceVideo:$v,consentGranted:true}' > /tmp/papers.json
+  api POST /accounts/verification/identity "$token" @/tmp/papers.json | jq -e '.identityStatus == "PENDING_REVIEW"' >/dev/null && log "$login sent sample papers"
+}
+
 round() {
   ADMIN_1=$(login "$ADMIN_EMAIL" "$ADMIN_PASSWORD"); ADMIN_2=$(login "$SECOND_ADMIN_EMAIL" "$SECOND_ADMIN_PASSWORD")
   [[ -n "$ADMIN_1" && -n "$ADMIN_2" ]] || { log "the super admins cannot sign in yet"; return 1; }
@@ -190,7 +235,8 @@ round() {
   BOLA=$(number_of bola)
   jq -nc --arg n "$BOLA" '{bola:$n}' > /tmp/www/people.json
   unlock_pin ada; unlock_pin bola; unlock_pin chidi
-  first_transfers; risk_alert; waiting_payout
+  first_transfers; risk_alert; waiting_payout; waiting_ticket; waiting_papers
+  forget_beneficiaries ada; forget_beneficiaries bola; forget_beneficiaries chidi
 }
 
 # One small public file: whom a new visitor can pay.

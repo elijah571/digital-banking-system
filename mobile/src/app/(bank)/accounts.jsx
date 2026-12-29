@@ -15,13 +15,13 @@ export default function Accounts() {
   return (
     <Screen>
       <PageHeader title="My accounts" description="Manage your accounts and see where your money lives.">
-        <Button icon={Plus} title="Open account" onPress={() => go('/open-account')} />
+        {!loading && !accounts.length && <Button icon={Plus} title="Open account" onPress={() => go('/open-account')} />}
       </PageHeader>
       <Panel dark style={{ padding: 20, marginBottom: 14 }}>
         <T size={11.5} w={500} color={c.slate[300]}>TOTAL ACCOUNT BALANCE</T>
         <T size={28} w={700} color={c.white} style={{ marginTop: 4, letterSpacing: -0.6 }}>{loading ? '—' : money(total)}</T>
         <T size={12} color={closed ? c.rose[400] : c.green[300]} style={{ marginTop: 6 }}>
-          {accounts.length} account{accounts.length === 1 ? '' : 's'} · {closed ? `${closed} not active` : 'All accounts active'}
+          {accounts.length} account{accounts.length === 1 ? '' : 's'} · {!accounts.length ? 'Open your first account' : closed ? 'Not active: no money can leave' : 'Active'}
         </T>
       </Panel>
       {accounts.map((account) => <AccountCard key={account.id} account={account} />)}

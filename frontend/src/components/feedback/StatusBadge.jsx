@@ -40,7 +40,7 @@ export function StatusBadge({ children, tone }) {
         colors[statusTone] || colors.slate
       }`}
     >
-      {children}
+      {typeof children === 'string' ? children.replaceAll('_', ' ') : children}
     </span>
   );
 }

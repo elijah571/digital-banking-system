@@ -10,3 +10,4 @@ export * from './StaffHomePage';
 export * from './AccountsAdminPage';
 export * from './TransactionsAdminPage';
 export * from './StaffPage';
+export * from './SupportTicketsPage';

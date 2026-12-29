@@ -26,9 +26,15 @@ export default function Transactions() {
 
   const statement = async () => {
     try {
-      const data = await loadStatement({ accountNumber: accounts[0].number }).unwrap();
-      if (!data?.content?.length) return notify('There is nothing on your statement yet.');
-      await shareStatement(data, accounts[0].number);
+      const lines = [];
+      let afterLineId;
+      do {
+        const page = await loadStatement({ accountNumber: accounts[0].number, afterLineId }).unwrap();
+        lines.push(...page.content);
+        afterLineId = page.nextAfterLineId;
+      } while (afterLineId);
+      if (!lines.length) return notify('There is nothing on your statement yet.');
+      await shareStatement(lines, accounts[0].number);
     } catch (failure) {
       notify(errorText(failure, 'The statement could not be made.'), 'error');
     }

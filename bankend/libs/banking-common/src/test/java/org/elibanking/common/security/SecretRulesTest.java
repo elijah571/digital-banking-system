@@ -28,7 +28,8 @@ class SecretRulesTest {
                 example.put(line.substring(0, line.indexOf('=')), line.substring(line.indexOf('=') + 1));
             }
         }
-        for (var key : Map.of("otp.hmac-key", "OTP_HMAC_KEY", "pin.pepper", "PIN_PEPPER", "pin.otp-hmac-key", "PIN_OTP_HMAC_KEY").entrySet()) {
+        for (var key : Map.of("otp.hmac-key", "OTP_HMAC_KEY", "pin.pepper", "PIN_PEPPER", "pin.otp-hmac-key", "PIN_OTP_HMAC_KEY",
+                "kyc.encryption-key", "KYC_ENCRYPTION_KEY").entrySet()) {
             assertThat(example).containsKey(key.getValue());
             assertThat(problems(Map.of(key.getKey(), example.get(key.getValue())))).as(key.getValue()).hasSize(1);
         }
