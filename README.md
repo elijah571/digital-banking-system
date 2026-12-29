@@ -137,6 +137,7 @@ All 36 tables are explained in the **[ERD](docs/ERD.md)**.
 - Seven roles, each with its own home page: super admin, compliance, risk, treasury, finance, support and auditor
 - Review fraud alerts, KYC documents and waiting payouts
 - Answer support tickets. The customer gets the answer in the app and by email
+- Create staff logins with an email invitation, and choose their role
 - Ask for and approve sensitive actions with two people
 - See ledger reconciliation and an audit log that cannot be edited
 

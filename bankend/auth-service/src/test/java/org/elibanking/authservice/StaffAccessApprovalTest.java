@@ -189,6 +189,32 @@ class StaffAccessApprovalTest {
         assertThrows(DataAccessException.class, () -> jdbc.update("DELETE FROM staff_access_request WHERE id = ?", id));
     }
 
+    @Test
+    void aNewMemberOfStaffIsInvitedOnlyAfterASecondAdminApproves() throws Exception {
+        String email = "grace-" + UUID.randomUUID() + "@gmail.com";
+        String body = "{\"fullName\":\"Grace Bello\",\"email\":\"" + email + "\",\"role\":\"ROLE_CUSTOMER_SUPPORT\"}";
+        assertEquals(403, send(HttpMethod.POST, "/staff", TestTokens.userToken(user("USER"), "USER"), body).getStatus());
+        MockHttpServletResponse created = send(HttpMethod.POST, "/staff", TestTokens.userToken(first, "ADMIN"), body);
+        assertEquals(202, created.getStatus(), created.getContentAsString());
+        assertEquals(409, send(HttpMethod.POST, "/staff", TestTokens.userToken(first, "ADMIN"), body).getStatus(), "the email is taken now");
+
+        String person = JsonPath.read(created.getContentAsString(), "$.userId");
+        long id = ((Number) JsonPath.read(created.getContentAsString(), "$.id")).longValue();
+        assertEquals("USER", role(person));
+        assertEquals(0, invitations(person), "no email before the approval");
+        assertEquals(403, decide(first, id, "approve").getStatus());
+
+        assertEquals(200, decide(second, id, "approve").getStatus());
+        assertEquals("ROLE_CUSTOMER_SUPPORT", role(person));
+        assertEquals(1, invitations(person));
+        assertEquals(400, send(HttpMethod.POST, "/staff", TestTokens.userToken(first, "ADMIN"),
+                body.replace(email, "x" + email).replace("ROLE_CUSTOMER_SUPPORT", "USER")).getStatus(), "a customer is not staff");
+    }
+
+    private int invitations(String user) {
+        return jdbc.queryForObject("SELECT COUNT(*) FROM auth_tokens WHERE user_id = ? AND type = 'PASSWORD_RESET'", Integer.class, user);
+    }
+
     private long askFor(String admin, String user, String role) throws Exception {
         MockHttpServletResponse response = patch(admin, user, "{\"role\":\"" + role + "\"}");
         assertEquals(202, response.getStatus(), response.getContentAsString());

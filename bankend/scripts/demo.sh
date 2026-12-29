@@ -4,6 +4,8 @@
 #   ./scripts/demo.sh backup        save the database to ~/elipay-backups and keep the last 7
 #   ./scripts/demo.sh restore FILE  put a backup back
 #   ./scripts/demo.sh reset         delete ALL data, also the people who signed up. It asks first.
+#   ./scripts/demo.sh auto on       on a server: install new code from GitHub by itself (auto off stops it)
+#   ./scripts/demo.sh update        look for new code on GitHub now, and install it when the tests passed
 #   ./scripts/demo.sh stop          stop it and keep its data
 #   ./scripts/demo.sh status        what is running, and what the keeper did
 set -euo pipefail
@@ -108,7 +110,7 @@ backup() {
     | gzip > "$file.part")
   gzip -dc "$file.part" | tail -1 | grep -q "Dump completed" || { echo "The backup is not complete: $file.part"; exit 1; }
   mv "$file.part" "$file"
-  ls -1t "$BACKUPS"/elipay-*.sql.gz | tail -n +8 | xargs -r rm -f
+  ls -1t "$BACKUPS"/elipay-*.sql.gz | tail -n +15 | xargs -r rm -f
   echo "saved $file ($(du -h "$file" | cut -f1))"
 }
 
@@ -124,13 +126,63 @@ restore() {
   start
 }
 
+# "passed", "waiting" or "failed": what the GitHub tests say about a commit of this public repository.
+tests_of() {
+  local repo answer
+  repo=$(git remote get-url origin | sed -E 's#^(https://github.com/|git@github.com:)##; s#\.git$##')
+  answer=$(curl -fsS --max-time 20 "https://api.github.com/repos/$repo/commits/$1/check-runs?per_page=100") || return 1
+  python3 -c '
+import json, sys
+runs = json.load(sys.stdin)["check_runs"]
+if any(r["conclusion"] not in (None, "success", "skipped", "neutral") for r in runs): print("failed")
+elif not runs or any(r["status"] != "completed" for r in runs): print("waiting")
+else: print("passed")' <<< "$answer"
+}
+
+# The server asks GitHub, so GitHub needs no key of this server, and no port is open for it.
+update() {
+  local now new state
+  exec 9> "$HOME/.elipay-update.lock"
+  flock -n 9 || { echo "Another update is running."; return 0; }
+  git fetch -q origin main
+  now=$(git rev-parse HEAD); new=$(git rev-parse origin/main)
+  [[ "$now" != "$new" ]] || { [[ ! -t 1 ]] || echo "Nothing new. This is ${now:0:7}."; return 0; }
+  git diff --quiet HEAD || { echo "$(date '+%F %T') not updated: somebody changed files on this server. Run git status to see them."; return 1; }
+  state=$(tests_of "$new") || { echo "$(date '+%F %T') GitHub did not answer. The next try is in 5 minutes."; return 0; }
+  if [[ "$state" != passed ]]; then
+    # A person sees it each time. The log of the server gets one line for each state.
+    [[ ! -t 1 && "$(cat "$HOME/.elipay-update.state" 2> /dev/null)" == "$new $state" ]] || echo "$(date '+%F %T') ${new:0:7} is not installed: the GitHub tests say \"$state\"."
+    echo "$new $state" > "$HOME/.elipay-update.state"
+    return 0
+  fi
+  echo "$(date '+%F %T') installing ${new:0:7}"
+  backup
+  git merge -q --ff-only origin/main
+  # The new version of this script does the rest. When a build fails, the old containers keep running.
+  if ./scripts/demo.sh up; then echo "$(date '+%F %T') ${new:0:7} is live"; else echo "$(date '+%F %T') FAILED: ${new:0:7} did not start. Run ./scripts/demo.sh up to see why."; return 1; fi
+}
+
+auto() {
+  local others line
+  others=$(crontab -l 2> /dev/null | grep -vE 'demo\.sh (update|reset|backup)' || true)
+  line="cd $PWD && ./scripts/demo.sh"
+  case "$1" in
+    on) printf '%s\n' "$others" "*/5 * * * * $line update >> \$HOME/demo-update.log 2>&1" "0 3 * * * $line backup >> \$HOME/demo-backup.log 2>&1" | sed '/^$/d' | crontab - ;;
+    off) printf '%s\n' "$others" "0 3 * * * $line backup >> \$HOME/demo-backup.log 2>&1" | sed '/^$/d' | crontab - ;;
+    *) echo "Use: ./scripts/demo.sh auto on, or auto off"; exit 1 ;;
+  esac
+  crontab -l
+}
+
 case "${1:-}" in
   up) settings; mail; payouts; address "${2:-}"; start ;;
   # A fresh database counts its payouts from 1 again, but Monnify remembers the old ones: a new tag keeps them apart.
   reset) sure "This deletes ALL data, also the people who signed up."; settings; mail; put DEMO_PAYOUT_TAG "$(openssl rand -hex 5)"; payouts; address; "${DC[@]}" down --volumes=false; docker volume rm -f "${PROJECT}_mysql_data_lts97" > /dev/null; start ;;
   backup) backup ;;
   restore) restore "${2:-}" ;;
+  update) update ;;
+  auto) auto "${2:-}" ;;
   stop) "${DC[@]}" down ;;
   status) "${DC[@]}" ps --format 'table {{.Service}}\t{{.Status}}'; "${DC[@]}" logs --no-log-prefix --tail 15 demo-keeper ;;
-  *) sed -n '2,8p' "$0"; exit 1 ;;
+  *) sed -n '2,10p' "$0"; exit 1 ;;
 esac

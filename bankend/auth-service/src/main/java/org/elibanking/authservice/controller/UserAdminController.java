@@ -6,8 +6,10 @@ import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.elibanking.authservice.dto.AccessRequestView;
+import org.elibanking.authservice.dto.NewStaffRequest;
 import org.elibanking.authservice.dto.UpdateUserRequest;
 import org.elibanking.authservice.dto.UserResponse;
 import org.elibanking.authservice.exception.AuthException;
@@ -71,6 +73,15 @@ public class UserAdminController {
         requirePermission(jwt, managePermission);
         UserAdminService.UpdateResult result = userAdminService.updateUser(jwt.getSubject(), id, request);
         return result.request() == null ? ResponseEntity.ok(result.user()) : ResponseEntity.accepted().body(result.request());
+    }
+
+    @PostMapping("/staff")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    @Operation(summary = "Create a member of staff", description = "Another super admin must approve it. Then the person gets an email with "
+            + "a link to choose a password. Nobody else ever knows that password.")
+    public AccessRequestView createStaff(@Parameter(hidden = true) @AuthenticationPrincipal Jwt jwt, @Valid @RequestBody NewStaffRequest request) {
+        requirePermission(jwt, AdminRbac.ADMIN_USERS_MANAGE);
+        return userAdminService.createStaff(jwt.getSubject(), request);
     }
 
     @GetMapping("/access-requests")

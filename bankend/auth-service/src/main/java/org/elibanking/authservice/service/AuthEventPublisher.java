@@ -34,6 +34,11 @@ public class AuthEventPublisher {
         send(EMAIL_VERIFIED_TOPIC, user, Map.of());
     }
 
+    /** The same link as for a forgotten password, but the email welcomes a new member of staff. */
+    public void staffInvited(User user, String token, String link, Duration ttl) {
+        send(PASSWORD_RESET_TOPIC, user, Map.of("token", token, "link", link, "expiresInMinutes", ttl.toMinutes(), "invitation", true));
+    }
+
     public void passwordResetRequested(User user, String token, String link, Duration ttl) {
         send(PASSWORD_RESET_TOPIC, user, Map.of("token", token, "link", link, "expiresInMinutes", ttl.toMinutes()));
     }

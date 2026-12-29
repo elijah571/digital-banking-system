@@ -38,6 +38,18 @@ public final class CustomerEmailTemplates {
                         + "\nThis code expires in " + expiresIn + ". If you did not request a reset, ignore this email.");
     }
 
+    public static Email staffInvitation(String name, String link, String token, String expiresIn) {
+        return message("You are now staff", "You can now work at Eli Digital Bank",
+                greeting(name) + paragraph("An administrator gave you a staff login. Choose your password, and then sign in with this email address.")
+                        + button(link, "Choose your password")
+                        + paragraph("If prompted, enter this code:")
+                        + code(token)
+                        + note("This link works for " + safe(expiresIn) + ". After that, use \"Forgot password\" on the sign-in page."
+                                + " If you do not know why you got this, ignore this email."),
+                "An administrator gave you a staff login at Eli Digital Bank. Choose your password.\nOpen: " + link + "\nCode: " + token
+                        + "\nThis link works for " + expiresIn + ". If you do not know why you got this, ignore this email.");
+    }
+
     public static Email passwordChanged(String name) {
         return message("Password changed", "Your password was changed",
                 greeting(name) + paragraph("The password for your Eli Digital Bank account was changed. All active sessions were signed out.")

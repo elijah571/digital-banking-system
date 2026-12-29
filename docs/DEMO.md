@@ -60,17 +60,31 @@ cd digital-banking-system/bankend
 ./scripts/demo.sh up bank.example.com
 ```
 
-The certificate for HTTPS is made by itself. After an update, run `git pull` and `./scripts/demo.sh up` again.
+The certificate for HTTPS is made by itself.
+
+### New code goes live by itself
+
+```bash
+./scripts/demo.sh auto on
+```
+
+Every 5 minutes the server looks at the `main` branch on GitHub. When there is new code **and all GitHub tests passed**, it saves a backup, builds the code and starts it. `./scripts/demo.sh update` does the same now, and `auto off` stops it. What happened is in `~/demo-update.log`.
+
+The server asks GitHub, not the other way round. So GitHub has no key of the server, and port 22 stays closed for the world. Whoever can merge into `main` can change the live site, so protect that branch.
+
+### SSH from any place (AWS)
+
+The security group rule for SSH allows one home address, and that address changes when your internet restarts. The website is not affected. To stop editing the rule, set its source to the prefix list `com.amazonaws.<region>.ec2-instance-connect`. Then open the terminal in the browser: EC2 > Instances > Connect > EC2 Instance Connect, with the user `ubuntu`.
 
 ### The people who sign up stay
 
-`up` and `stop` keep all data. Only `reset` deletes it, and it asks you to type `DELETE` first. Save a copy every night (`crontab -e`):
+`up` and `stop` keep all data. Only `reset` deletes it, and it asks you to type `DELETE` first. `auto on` also saves a copy every night. Without it, add this line yourself (`crontab -e`):
 
 ```cron
 0 3 * * * cd $HOME/digital-banking-system/bankend && ./scripts/demo.sh backup >> $HOME/demo-backup.log 2>&1
 ```
 
-The last 7 copies are in `~/elipay-backups`. To put one back, run `./scripts/demo.sh restore ~/elipay-backups/<file>`. They are on the same server, so download one sometimes, together with `demo.env`. Both are private.
+The last 14 copies are in `~/elipay-backups`. To put one back, run `./scripts/demo.sh restore ~/elipay-backups/<file>`. They are on the same server, so download one sometimes, together with `demo.env`. Both are private.
 
 ## How it stays safe
 

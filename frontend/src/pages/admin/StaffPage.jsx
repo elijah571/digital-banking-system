@@ -7,7 +7,7 @@ import { Button } from '../../components/buttons/Button';
 import { ListPanel } from '../../components/common/ListPanel';
 import { ApprovalDecisionModal } from '../../components/modals/ApprovalDecisionModal';
 import { StatusBadge } from '../../components/feedback/StatusBadge';
-import { useUpdateUserMutation, useUsersQuery } from '../../store/api';
+import { useCreateStaffMutation, useUpdateUserMutation, useUsersQuery } from '../../store/api';
 import { hasPermission, roleLabel, staffRoles } from '../../utils/permissions';
 import { localTime } from '../../utils/time';
 
@@ -15,6 +15,7 @@ const normal = (role) => (role === 'ADMIN' ? 'ROLE_SUPER_ADMIN' : role);
 
 /** Staff only. Giving access waits for a second super admin; taking access away works at once. The backend enforces both. */
 export function StaffPage({ currentUser, showToast, setView }) {
+  const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [role, setRole] = useState('ROLE_CUSTOMER_SUPPORT');
   const [formError, setFormError] = useState('');
@@ -23,6 +24,7 @@ export function StaffPage({ currentUser, showToast, setView }) {
   const mayManage = hasPermission(currentUser, 'admin.users.manage');
   const query = useUsersQuery(undefined, { skip: !hasPermission(currentUser, 'admin.users.read'), refetchOnMountOrArgChange: true });
   const [update, updateState] = useUpdateUserMutation();
+  const [create, createState] = useCreateStaffMutation();
   const users = query.data || [];
   const staff = users.filter((user) => user.role !== 'USER');
 
@@ -34,20 +36,24 @@ export function StaffPage({ currentUser, showToast, setView }) {
   const addStaff = (event) => {
     event.preventDefault();
     const person = users.find((user) => user.email.toLowerCase() === email.trim().toLowerCase());
-    if (!person) return setFormError('Nobody has registered with this email. Ask them to create an account and confirm their email first.');
-    if (person.role !== 'USER') return setFormError('This person is already on the staff list. Change their role there.');
+    if (person && person.role !== 'USER') return setFormError('This person is already on the staff list. Change their role there.');
     setFormError('');
-    return ask(person, { role }, 'Ask for staff access', 'Nothing changes until another super admin approves this on the Approvals page.');
+    const effect = 'Another super admin must approve this on the Approvals page.';
+    if (person) return ask(person, { role }, 'Give this person staff access', `${effect} They keep their password.`);
+    return ask({ fullName: name.trim(), email: email.trim(), role: null }, { role }, 'Create a staff login', `${effect} Then this person gets an email with a link to choose a password.`);
   };
 
   const confirm = async () => {
     setError('');
     try {
-      const result = await update({ id: change.user.id, body: change.body }).unwrap();
+      const result = change.user.id
+        ? await update({ id: change.user.id, body: change.body }).unwrap()
+        : await create({ fullName: change.user.fullName, email: change.user.email, role: change.body.role }).unwrap();
       showToast?.(result?.status === 'PENDING'
         ? 'Sent. Another super admin must approve it.'
         : `${change.user.fullName} was updated.`, 'success');
       setChange(null);
+      setName('');
       setEmail('');
     } catch (failure) {
       setError(failure?.data?.detail || 'The change could not be saved. Refresh and try again.');
@@ -61,8 +67,9 @@ export function StaffPage({ currentUser, showToast, setView }) {
 
       {mayManage && (
         <Panel className="mb-5 p-5">
-          <form onSubmit={addStaff} className="grid gap-4 lg:grid-cols-[1.4fr_1fr_auto] lg:items-end">
-            <Field label="Email of the person" type="email" value={email} onChange={(event) => { setEmail(event.target.value); setFormError(''); }} required />
+          <form onSubmit={addStaff} className="grid gap-4 md:grid-cols-2 lg:grid-cols-[1.2fr_1.4fr_1fr_auto] lg:items-end">
+            <Field label="Full name" value={name} maxLength={100} onChange={(event) => { setName(event.target.value); setFormError(''); }} required />
+            <Field label="Email" type="email" value={email} onChange={(event) => { setEmail(event.target.value); setFormError(''); }} required />
             <Field label="Role" as="select" value={role} onChange={(event) => setRole(event.target.value)}>
               {staffRoles.filter(([value]) => value !== 'USER').map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             </Field>
@@ -116,12 +123,12 @@ export function StaffPage({ currentUser, showToast, setView }) {
           facts={[
             ['Person', change.user.fullName],
             ['Email', change.user.email],
-            ['Role now', roleLabel(change.user.role)],
+            ...(change.user.role ? [['Role now', roleLabel(change.user.role)]] : []),
             change.body.role ? ['New role', roleLabel(change.body.role)] : ['Login', change.body.enabled ? 'Enable' : 'Disable'],
           ]}
           onClose={() => setChange(null)}
           onConfirm={confirm}
-          isLoading={updateState.isLoading}
+          isLoading={updateState.isLoading || createState.isLoading}
           error={error}
         />
       )}
