@@ -12,6 +12,7 @@ import {
 } from '../../store/api';
 import { money } from '../../data';
 import { localTime } from '../../utils/time';
+import { printReceipt } from '../../utils/receipt';
 
 export function TransferStatusPage({ transfer, setView }) {
   const { data: transaction } = useTransactionQuery(transfer.transactionId, {
@@ -39,6 +40,13 @@ export function TransferStatusPage({ transfer, setView }) {
   const needsCode = status === 'PENDING_VERIFICATION';
   const tone = completed ? 'green' : failed ? 'red' : 'amber';
 
+  const details = [
+    ['Recipient', transfer.recipientName || transfer.accountNumber || '—'],
+    ['Bank', transfer.bank || '—'],
+    ['Reference', transfer.transactionId || '—'],
+    ['Date', localTime(result?.createdAt || transfer.sentAt)],
+  ];
+
   const handleCancel = async () => {
     setCancelError('');
     try {
@@ -56,7 +64,7 @@ export function TransferStatusPage({ transfer, setView }) {
         title={transfer.isWithdrawal ? 'Withdrawal status' : 'Transfer status'}
         description="Real-time transaction status from the banking ledger service."
       />
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1.2fr)_minmax(270px,0.8fr)]">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1.2fr)_minmax(270px,0.8fr)]">
         <Panel className="p-6 text-center sm:p-9">
           <div
             className={`mx-auto grid h-16 w-16 place-items-center rounded-2xl ${
@@ -103,15 +111,7 @@ export function TransferStatusPage({ transfer, setView }) {
           </p>
 
           <div className="mx-auto mt-6 max-w-sm divide-y divide-slate-100 border-y border-slate-100 text-left">
-            {[
-              ['Recipient', transfer.recipientName || transfer.accountNumber || '—'],
-              ['Bank', transfer.bank || '—'],
-              ['Reference', transfer.transactionId || '—'],
-              [
-                'Date',
-                localTime(result?.createdAt || transfer.sentAt),
-              ],
-            ].map(([label, value]) => (
+            {details.map(([label, value]) => (
               <div key={label} className="flex justify-between gap-3 py-3 text-xs">
                 <span className="text-slate-500">{label}</span>
                 <span className="text-right font-semibold text-ink break-all font-mono">
@@ -141,7 +141,7 @@ export function TransferStatusPage({ transfer, setView }) {
             )}
             {needsCode && <Button onClick={() => setView('verify')}>Enter the code</Button>}
             {completed && (
-              <Button variant="dark" onClick={() => window.print()}>
+              <Button variant="dark" onClick={() => printReceipt(money(Number(transfer.amount) || 0), [...details, ['Status', 'Completed']])}>
                 <Download size={15} /> Download receipt
               </Button>
             )}
@@ -157,7 +157,7 @@ export function TransferStatusPage({ transfer, setView }) {
             You can download a receipt here when the payment is complete. A transaction alert is also delivered to your verified email address.
           </p>
           <p className="mt-4 break-all rounded-xl bg-slate-50 p-3 text-[11px] text-slate-600 font-mono">
-            {result?.description || transfer.note || 'Internal ledger settlement'}
+            {result?.description || transfer.note || 'No description'}
           </p>
         </Panel>
       </div>

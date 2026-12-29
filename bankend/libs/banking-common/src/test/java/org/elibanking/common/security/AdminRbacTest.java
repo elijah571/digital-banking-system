@@ -34,11 +34,12 @@ class AdminRbacTest {
                         AdminRbac.ACCOUNTS_FREEZE, AdminRbac.TRANSACTIONS_READ, AdminRbac.PAYOUTS_READ,
                         AdminRbac.RISK_ALERTS_READ, AdminRbac.RISK_ALERTS_RESOLVE, AdminRbac.AUDIT_LOGS_READ)),
                 Map.entry("ROLE_CUSTOMER_SUPPORT", Set.of(AdminRbac.CUSTOMERS_READ, AdminRbac.ACCOUNTS_READ,
-                        AdminRbac.TRANSACTIONS_READ, AdminRbac.PAYOUTS_READ)),
+                        AdminRbac.TRANSACTIONS_READ, AdminRbac.PAYOUTS_READ,
+                        AdminRbac.SUPPORT_READ, AdminRbac.SUPPORT_REPLY)),
                 Map.entry("ROLE_AUDITOR", Set.of(AdminRbac.CUSTOMERS_READ, AdminRbac.ACCOUNTS_READ,
                         AdminRbac.KYC_READ, AdminRbac.LEDGER_READ, AdminRbac.RECONCILIATION_READ,
                         AdminRbac.TRANSACTIONS_READ, AdminRbac.PAYOUTS_READ, AdminRbac.RISK_ALERTS_READ,
-                        AdminRbac.AUDIT_LOGS_READ)));
+                        AdminRbac.AUDIT_LOGS_READ, AdminRbac.SUPPORT_READ)));
 
         assertEquals(expected.keySet(), AdminRbac.roleNames().stream()
                 .filter(role -> !"ROLE_SUPER_ADMIN".equals(role))

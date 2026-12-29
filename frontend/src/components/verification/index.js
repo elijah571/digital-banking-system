@@ -8,3 +8,5 @@ export function readImageBase64(file) {
     reader.readAsDataURL(file);
   });
 }
+
+export * from './PapersNote';

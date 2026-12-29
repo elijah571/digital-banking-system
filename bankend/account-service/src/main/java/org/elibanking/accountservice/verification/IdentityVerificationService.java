@@ -2,6 +2,7 @@ package org.elibanking.accountservice.verification;
 
 import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
+import org.elibanking.accountservice.audit.AuditLogWriter;
 import org.elibanking.accountservice.entity.Account;
 import org.elibanking.accountservice.entity.AccountTier;
 import org.elibanking.accountservice.exception.AccountAccessDeniedException;
@@ -9,6 +10,8 @@ import org.elibanking.accountservice.exception.AccountNotFoundException;
 import org.elibanking.accountservice.exception.AccountOperationException;
 import org.elibanking.accountservice.repository.AccountRepository;
 import org.elibanking.accountservice.security.Caller;
+import org.elibanking.common.security.AdminRbac;
+import org.elibanking.common.web.RequestIdContext;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -29,12 +32,19 @@ public class IdentityVerificationService {
 
     private static final String PROVIDER = "MANUAL";
     private static final int MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+    private static final int MAX_VIDEO_BYTES = 8 * 1024 * 1024;
     private static final Pattern NAME_SEPARATORS = Pattern.compile("[^\\p{L}\\p{N}]+");
     private static final Pattern WHITESPACE = Pattern.compile("\\s+");
 
     private final AccountRepository accounts;
     private final JdbcTemplate jdbc;
     private final VerificationStateWriter stateWriter;
+    private final VerificationAttemptLimiter attempts;
+    private final PaperBox box;
+    private final AuditLogWriter audit;
+    /** Public demo only: everybody has the passwords of the logins of this email domain. */
+    @Value("${account.shared-logins-domain:}")
+    private String sharedDomain;
     @Value("${account.verification.verified-daily-limit:5000000.00}")
     private BigDecimal verifiedDailyLimit;
 
@@ -95,6 +105,7 @@ public class IdentityVerificationService {
         }
         String documentImage = normalizeImage(request.documentImage());
         String video = normalizeVideo(request.faceVideo());
+        attempts.claim(caller.userId(), "IDENTITY");
         stateWriter.submitManualIdentity(caller.userId(), request.documentType(), documentImage, video);
         return statusFor(caller.userId());
     }
@@ -108,36 +119,58 @@ public class IdentityVerificationService {
         ensureNamesMatchAccount(account.getAccountHolderName(), request.firstName(), request.lastName());
         String addressDocument = normalizeImage(request.addressDocumentImage());
         String video = normalizeVideo(request.faceVideo());
+        attempts.claim(caller.userId(), "UPGRADE");
         stateWriter.submitManualUpgrade(caller.userId(), lastFour(request.bvn()), request.addressDocumentType(),
                 addressDocument, video, request.firstName().trim(), request.lastName().trim(),
                 request.residentialAddress().trim());
         return statusFor(caller.userId());
     }
 
+    /** Who waits for a decision, without the papers. A public demo login sees only the made-up customers. */
     @Transactional(readOnly = true)
     public List<java.util.Map<String, Object>> pendingReviews(Caller caller) {
-        requirePermission(caller, org.elibanking.common.security.AdminRbac.KYC_READ);
+        requirePermission(caller, AdminRbac.KYC_READ);
         return jdbc.queryForList("""
                 SELECT v.owner_id AS ownerId, v.identity_status AS identityStatus, v.upgrade_status AS upgradeStatus,
                        v.document_type AS documentType, v.address_document_type AS addressDocumentType,
-                       v.identity_document_image AS identityDocumentImage, v.identity_face_video AS identityFaceVideo,
-                       v.upgrade_document_image AS upgradeDocumentImage, v.upgrade_face_video AS upgradeFaceVideo,
-                       v.first_name AS firstName, v.last_name AS lastName, v.residential_address AS residentialAddress,
-                       CONCAT('*******', v.bvn_last_four) AS maskedBvn, v.created_at AS submittedAt
+                       v.first_name AS firstName, v.last_name AS lastName, CONCAT('*******', v.bvn_last_four) AS maskedBvn,
+                       v.identity_consent_at AS identitySubmittedAt, v.upgrade_consent_at AS upgradeSubmittedAt,
+                       v.updated_at AS submittedAt, a.account_number AS accountNumber, a.account_holder_name AS customerName, a.email AS email
                 FROM account_verification v
-                WHERE v.identity_status='PENDING_REVIEW' OR v.upgrade_status='PENDING_REVIEW'
-                ORDER BY v.updated_at ASC
-                """);
+                JOIN accounts a ON a.id = (SELECT MIN(x.id) FROM accounts x WHERE x.owner_id = v.owner_id)
+                WHERE (v.identity_status='PENDING_REVIEW' OR v.upgrade_status='PENDING_REVIEW') AND a.email LIKE ?
+                ORDER BY v.updated_at ASC LIMIT 200
+                """, isPublicLogin(caller) ? "%@" + sharedDomain.trim() : "%");
+    }
+
+    /** The papers of one application. Each time that somebody opens them is in the audit log. */
+    @Transactional
+    public IdentityPapers papers(Caller caller, String ownerId, String type) {
+        requirePermission(caller, AdminRbac.KYC_REVIEW);
+        String column = statusColumn(type);
+        requireVisible(caller, ownerId);
+        boolean identity = "IDENTITY".equals(type);
+        String document = identity ? "identity_document_image" : "upgrade_document_image";
+        String video = identity ? "identity_face_video" : "upgrade_face_video";
+        IdentityPapers papers = jdbc.query("SELECT " + document + ", " + video + ", residential_address FROM account_verification WHERE owner_id=? AND "
+                        + column + "='PENDING_REVIEW'",
+                (rs, row) -> new IdentityPapers(box.open(rs.getString(1), ownerId, document), box.open(rs.getString(2), ownerId, video),
+                        identity ? null : box.open(rs.getString(3), ownerId, "residential_address")), ownerId)
+                .stream().findFirst().orElseThrow(() -> new AccountNotFoundException("This request is no longer pending review"));
+        audit.record(caller.userId(), "KYC_PAPERS_OPENED", "VERIFICATION", ownerId, RequestIdContext.current().orElse(null), "{\"type\":\"" + type + "\"}");
+        return papers;
     }
 
     @Transactional
     public VerificationStatusResponse review(Caller caller, String ownerId, String type, boolean approve, String reason) {
-        requirePermission(caller, org.elibanking.common.security.AdminRbac.KYC_REVIEW);
+        requirePermission(caller, AdminRbac.KYC_REVIEW);
         if (ownerId.equals(caller.userId())) throw new AccountAccessDeniedException("This is your own request, so another person must review it");
-        String column = "IDENTITY".equals(type) ? "identity_status" : "UPGRADE".equals(type) ? "upgrade_status" : null;
-        if (column == null) throw new AccountOperationException("Review type must be IDENTITY or UPGRADE");
-        List<String> found = jdbc.queryForList("SELECT " + column + " FROM account_verification WHERE owner_id=?", String.class, ownerId);
+        String column = statusColumn(type);
+        if (!approve && (reason == null || reason.isBlank())) throw new AccountOperationException("Please give a reason, so the customer knows what to change");
+        if (reason != null && reason.length() > 300) throw new AccountOperationException("The reason can have 300 letters at most");
+        List<String> found = jdbc.queryForList("SELECT " + column + " FROM account_verification WHERE owner_id=? FOR UPDATE", String.class, ownerId);
         if (found.isEmpty()) throw new AccountNotFoundException("No verification request found for this customer");
+        requireVisible(caller, ownerId);
         String current = found.getFirst();
         if (!"PENDING_REVIEW".equals(current)) throw new AccountOperationException("This request is no longer pending review");
         String status = approve ? "VERIFIED" : "REJECTED";
@@ -149,6 +182,32 @@ public class IdentityVerificationService {
         return statusFor(ownerId);
     }
 
+    private static String statusColumn(String type) {
+        return switch (type) {
+            case "IDENTITY" -> "identity_status";
+            case "UPGRADE" -> "upgrade_status";
+            default -> throw new AccountOperationException("Review type must be IDENTITY or UPGRADE");
+        };
+    }
+
+    /** In the public demo everybody can sign in as staff. Such a login never sees or decides the papers of a real person. */
+    private void requireVisible(Caller caller, String ownerId) {
+        if (!isPublicLogin(caller)) return;
+        List<Account> owned = accounts.findAllByOwnerIdOrderByCreatedAtDesc(ownerId);
+        if (owned.isEmpty() || !owned.stream().allMatch(account -> isShared(account.getEmail()))) {
+            throw new AccountNotFoundException("No verification request found for this customer");
+        }
+    }
+
+    /** The super admins of the demo have the same email domain, but only the owner has their passwords. */
+    private boolean isPublicLogin(Caller caller) {
+        return !caller.hasPermission("ROLE_SUPER_ADMIN") && isShared(caller.email());
+    }
+
+    private boolean isShared(String email) {
+        return !sharedDomain.isBlank() && (email == null || email.toLowerCase(Locale.ROOT).endsWith("@" + sharedDomain.trim().toLowerCase(Locale.ROOT)));
+    }
+
     private static void requirePermission(Caller caller, String permission) {
         if (caller == null || !caller.hasPermission(permission)) {
             throw new AccountOperationException("This needs the permission " + permission);
@@ -157,13 +216,15 @@ public class IdentityVerificationService {
 
     private static String normalizeVideo(String raw) {
         String value = raw.trim();
-        if (value.startsWith("data:video/webm;base64,")) value = value.substring("data:video/webm;base64,".length());
+        if (value.startsWith("data:video/")) value = value.substring(value.indexOf(',') + 1);
         try {
             byte[] bytes = Base64.getDecoder().decode(value);
-            if (bytes.length < 1024 || bytes.length > 20 * 1024 * 1024) throw new IllegalArgumentException();
-            return Base64.getEncoder().encodeToString(bytes);
+            boolean webm = bytes.length > 4 && ByteBuffer.wrap(bytes).getInt() == 0x1a45dfa3;
+            boolean mp4 = bytes.length > 8 && ByteBuffer.wrap(bytes, 4, 4).getInt() == 0x66747970;   // "ftyp", from an iPhone
+            if (bytes.length < 1024 || bytes.length > MAX_VIDEO_BYTES || !webm && !mp4) throw new IllegalArgumentException();
+            return (webm ? "data:video/webm;base64," : "data:video/mp4;base64,") + Base64.getEncoder().encodeToString(bytes);
         } catch (IllegalArgumentException ex) {
-            throw new AccountOperationException("Face verification video must be valid WebM under 20 MB");
+            throw new AccountOperationException("The face video must be a WebM or MP4 recording under 8 MB");
         }
     }
 

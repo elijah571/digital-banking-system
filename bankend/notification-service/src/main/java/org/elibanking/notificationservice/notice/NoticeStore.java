@@ -16,7 +16,7 @@ public class NoticeStore {
 
     private static final int DAYS_KEPT = 90;
 
-    public record Saved(long id, String kind, String title, String message, String createdAt, boolean read) {
+    public record Saved(long id, String kind, String title, String message, String createdAt, boolean read, String link) {
     }
 
     private final JdbcTemplate jdbc;
@@ -27,15 +27,15 @@ public class NoticeStore {
 
     /** The same event for the same person is saved once. */
     public void save(String eventId, String userId, Notice notice) {
-        jdbc.update("INSERT INTO notification (event_id, user_id, kind, title, message, created_at) VALUES (?, ?, ?, ?, ?, UTC_TIMESTAMP(6))"
+        jdbc.update("INSERT INTO notification (event_id, user_id, kind, title, message, link, created_at) VALUES (?, ?, ?, ?, ?, ?, UTC_TIMESTAMP(6))"
                         + " ON DUPLICATE KEY UPDATE id = id",
-                eventId, userId, notice.kind().name(), cut(notice.title(), 100), cut(notice.message(), 500));
+                eventId, userId, notice.kind().name(), cut(notice.title(), 100), cut(notice.message(), 500), notice.link());
     }
 
     public List<Saved> newest(String userId, int limit) {
-        return jdbc.query("SELECT id, kind, title, message, created_at, read_at FROM notification WHERE user_id = ? ORDER BY id DESC LIMIT ?",
+        return jdbc.query("SELECT id, kind, title, message, created_at, read_at, link FROM notification WHERE user_id = ? ORDER BY id DESC LIMIT ?",
                 (rs, n) -> new Saved(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4),
-                        rs.getObject(5, LocalDateTime.class).toInstant(ZoneOffset.UTC).toString(), rs.getObject(6) != null),
+                        rs.getObject(5, LocalDateTime.class).toInstant(ZoneOffset.UTC).toString(), rs.getObject(6) != null, rs.getString(7)),
                 userId, Math.clamp(limit, 1, 100));
     }
 
@@ -46,6 +46,20 @@ public class NoticeStore {
     /** Up to the newest one that the person saw, so a notice that arrives at the same moment stays unread. */
     public void markRead(String userId, long upToId) {
         jdbc.update("UPDATE notification SET read_at = UTC_TIMESTAMP(6) WHERE user_id = ? AND id <= ? AND read_at IS NULL", userId, upToId);
+    }
+
+    public void markOneRead(String userId, long id) {
+        jdbc.update("UPDATE notification SET read_at = UTC_TIMESTAMP(6) WHERE user_id = ? AND id = ? AND read_at IS NULL", userId, id);
+    }
+
+    /** A notice of another person, or one that is gone, changes nothing. */
+    public void delete(String userId, long id) {
+        jdbc.update("DELETE FROM notification WHERE user_id = ? AND id = ?", userId, id);
+    }
+
+    /** Up to the newest one that the person saw, so a notice that arrives at the same moment stays. */
+    public void deleteAll(String userId, long upToId) {
+        jdbc.update("DELETE FROM notification WHERE user_id = ? AND id <= ?", userId, upToId);
     }
 
     @Scheduled(cron = "0 40 2 * * *")

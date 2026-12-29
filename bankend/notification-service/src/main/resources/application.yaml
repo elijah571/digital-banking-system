@@ -72,6 +72,8 @@ notification:
     # For a public site (EmailLimit). 0 = no limit.
     max-per-address-per-hour: ${MAIL_MAX_PER_ADDRESS_PER_HOUR:0}
     max-per-day: ${MAIL_MAX_PER_DAY:0}
+  # Public demo only: everybody can sign in with the logins of this email domain, so they never see the tickets of real people.
+  shared-logins-domain: ${SHARED_LOGINS_DOMAIN:}
   # Public demo only (compose.demo.yaml): the emails of these made-up addresses can be read at /demo/inbox. Refused in production.
   demo-inbox:
     addresses: ${DEMO_INBOX_ADDRESSES:}

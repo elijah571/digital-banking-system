@@ -24,7 +24,7 @@ public class AdminPayoutController {
 
     public record AdminPayout(long payoutId, String state, String accountNumber, String amount, String currency,
                               String bankCode, String destinationAccountNumber, String destinationAccountName,
-                              String activeProvider, int retryCount, String failureReason) { }
+                              String activeProvider, int retryCount, String failureReason, java.time.Instant createdAt) { }
     public record CancelRequest(@NotBlank @Size(max = 500) String reason) { }
 
     private final OutboundPayoutRepository payouts;
@@ -43,7 +43,7 @@ public class AdminPayoutController {
                 .map(p -> new AdminPayout(p.getId(), p.getState().name(), p.getAccountNumber(),
                         p.getAmount().toPlainString(), p.getCurrency(), p.getBankCode(),
                         p.getDestinationAccountNumber(), p.getDestinationAccountName(), p.getActiveProvider(),
-                        p.getRetryCount(), p.getFailureReason()))
+                        p.getRetryCount(), p.getFailureReason(), p.getCreatedAt()))
                 .toList();
     }
 

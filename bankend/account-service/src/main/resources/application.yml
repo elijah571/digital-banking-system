@@ -65,6 +65,8 @@ management:
 
 # Opening deposits (wallet-plan 3.4, D4). Dev turns this on in compose. Prod leaves it off: accounts open at 0.
 account:
+  # Public demo only: everybody can sign in with the logins of this email domain, so they never see the papers of real people.
+  shared-logins-domain: ${SHARED_LOGINS_DOMAIN:}
   opening-deposit:
     enabled: ${ACCOUNT_OPENING_DEPOSIT_ENABLED:false}
   verification:
@@ -74,6 +76,10 @@ account:
       base-url: ${DOJAH_BASE_URL:https://sandbox.dojah.io}
       app-id: ${DOJAH_APP_ID:}
       secret-key: ${DOJAH_SECRET_KEY:}
+
+# Locks the identity papers in the database (PaperBox). With another key, the saved papers cannot be opened any more.
+kyc:
+  encryption-key: ${KYC_ENCRYPTION_KEY:}
 
 # Authentication (wallet-plan 3.7). There is no legacy header path: every route needs a verified token.
 auth:

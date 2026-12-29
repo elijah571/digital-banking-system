@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Banknote, FileClock, RefreshCw, ShieldAlert, Store } from 'lucide-react';
+import { Banknote, FileClock, RefreshCw, Store } from 'lucide-react';
 import { PageHeader } from '../../components/layout/PageHeader';
 import { Panel } from '../../components/common/Panel';
 import { Button } from '../../components/buttons/Button';
@@ -32,7 +32,7 @@ export function PayoutsPage({
   const [busyAction, setBusyAction] = useState(null);
   const { data: reviewPayouts = [], isLoading: reviewLoading, isError: reviewError, refetch: refreshReview } =
     useManualReviewPayoutsQuery({ limit: 100 }, { skip: !canRead });
-  const { data: merchants = [], isLoading: merchantsLoading, isError: merchantsError } =
+  const { data: merchants = [] } =
     useAdminMerchantsQuery(undefined, { skip: !isSuperAdmin(currentUser) });
   const [reroutePayout] = useReroutePayoutMutation();
   const [cancelAndRefund] = useCancelAndRefundPayoutMutation();
@@ -83,7 +83,7 @@ export function PayoutsPage({
         description="Review pending outbound withdrawal requests requiring operations dual-authorization."
       />
 
-      <div className="mb-5 grid gap-3 sm:grid-cols-3">
+      <div className="mb-5 grid gap-3 sm:grid-cols-2">
         <Metric
           label="Awaiting review"
           value={String(payouts.length)}
@@ -95,12 +95,6 @@ export function PayoutsPage({
           icon={Banknote}
           color="green"
         />
-        <Metric
-          label="Flagged by risk"
-          value={String(payouts.filter((p) => p.risk === 'High').length)}
-          icon={ShieldAlert}
-          color="amber"
-        />
       </div>
 
       <Panel className="overflow-hidden">
@@ -108,7 +102,7 @@ export function PayoutsPage({
           <div>
             <h2 className="text-sm font-bold text-ink">Pending payouts</h2>
             <p className="mt-0.5 text-[10px] text-slate-400">
-              Verify destination bank details and risk flags before approving
+              Check who gets the money before you approve
             </p>
           </div>
           <Button
@@ -157,9 +151,10 @@ export function PayoutsPage({
         ) : <p className="p-6 text-sm text-slate-500">No payouts currently require manual review.</p>}
       </Panel>
 
-      {isSuperAdmin(currentUser) && <Panel className="mt-5 overflow-hidden">
+      {/* Only Flutterwave has this list. */}
+      {merchants.length > 0 && <Panel className="mt-5 overflow-hidden">
         <div className="flex items-center gap-2 border-b border-slate-100 p-5"><Store size={16} className="text-slate-500"/><div><h2 className="text-sm font-bold text-ink">Flutterwave merchant directory</h2><p className="mt-0.5 text-[10px] text-slate-400">Business names are returned in alphabetical order.</p></div></div>
-        {merchantsLoading ? <p className="p-5 text-sm text-slate-500">Loading merchants…</p> : merchantsError ? <p className="p-5 text-sm text-slate-500">The merchant directory is unavailable for the currently selected payout provider.</p> : merchants.length ? <ul className="divide-y divide-slate-100">{merchants.map((merchant) => <li key={merchant.id} className="flex items-center justify-between gap-4 px-5 py-3"><span className="text-xs font-semibold text-ink">{merchant.businessName}</span><span className="font-mono text-[10px] text-slate-500">{merchant.id}</span></li>)}</ul> : <p className="p-5 text-sm text-slate-500">No Flutterwave merchants were returned.</p>}
+        <ul className="divide-y divide-slate-100">{merchants.map((merchant) => <li key={merchant.id} className="flex items-center justify-between gap-4 px-5 py-3"><span className="text-xs font-semibold text-ink">{merchant.businessName}</span><span className="font-mono text-[10px] text-slate-500">{merchant.id}</span></li>)}</ul>
       </Panel>}
 
       {selected && (

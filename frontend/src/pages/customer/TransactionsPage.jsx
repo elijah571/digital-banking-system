@@ -3,13 +3,14 @@ import { Download, Search } from 'lucide-react';
 import { PageHeader } from '../../components/layout/PageHeader';
 import { Panel } from '../../components/common/Panel';
 import { Button } from '../../components/buttons/Button';
+import { useLazyAccountStatementQuery } from '../../store/api';
+import { saveFile, statementCsv } from '../../utils/statement';
 import { TransactionTable } from '../../components/transactions/TransactionTable';
 
 export function TransactionsPage({
   transactions = [],
-  setView,
   onSelect,
-  statement,
+  accounts = [],
 }) {
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('All activity');
@@ -24,29 +25,28 @@ export function TransactionsPage({
     });
   }, [transactions, query, filter]);
 
-  const downloadStatement = () => {
-    const lines = statement?.content || [];
-    if (!lines.length) return;
-    const rows = [
-      ['Line ID', 'Entry type', 'Reference', 'Direction', 'Amount', 'Running balance'],
-      ...lines.map((line) => [
-        line.lineId,
-        line.entryType,
-        line.reference,
-        line.direction,
-        line.amount,
-        line.runningBalance,
-      ]),
-    ];
-    const csv = rows
-      .map((row) => row.map((cell) => `"${String(cell ?? '').replaceAll('"', '""')}"`).join(','))
-      .join('\n');
-    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `statement-${statement.accountNumber || 'account'}.csv`;
-    link.click();
-    URL.revokeObjectURL(url);
+  // Asked for at the moment of the click, so the last transfer is on it. The bank sends at most 200 lines at a time.
+  const [loadPage] = useLazyAccountStatementQuery();
+  const [preparing, setPreparing] = useState(false);
+  const [statementError, setStatementError] = useState('');
+  const downloadStatement = async () => {
+    setPreparing(true);
+    setStatementError('');
+    try {
+      const accountNumber = accounts[0].number;
+      const lines = [];
+      let afterLineId;
+      do {
+        const page = await loadPage({ accountNumber, afterLineId, size: 200 }).unwrap();
+        lines.push(...page.content);
+        afterLineId = page.nextAfterLineId;
+      } while (afterLineId);
+      saveFile(`statement-${accountNumber}.csv`, statementCsv(lines));
+    } catch (failure) {
+      setStatementError(failure?.data?.detail || 'The statement could not be made. Please try again.');
+    } finally {
+      setPreparing(false);
+    }
   };
 
   return (
@@ -58,13 +58,16 @@ export function TransactionsPage({
           <Button
             variant="secondary"
             onClick={downloadStatement}
-            disabled={!statement?.content?.length}
+            disabled={!accounts.length}
+            isLoading={preparing}
+            loadingText="Preparing…"
           >
             <Download size={15} /> Download statement
           </Button>
         }
       />
 
+      {statementError && <p role="alert" className="mb-4 rounded-xl bg-rose-50 p-3 text-xs text-rose-700">{statementError}</p>}
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div className="inline-flex rounded-xl border border-slate-200 bg-white p-1">
           {['All activity', 'Money in', 'Money out'].map((tab) => (
@@ -108,15 +111,6 @@ export function TransactionsPage({
         </div>
       </Panel>
 
-      <div className="mt-4 flex items-center justify-between rounded-xl bg-gold-50/70 px-4 py-3 text-xs">
-        <span className="text-slate-600">Need official stamped records for your audit or embassy?</span>
-        <button
-          onClick={() => setView('support')}
-          className="font-semibold text-gold-800 hover:text-gold-900 transition"
-        >
-          Request certified statement
-        </button>
-      </div>
     </div>
   );
 }

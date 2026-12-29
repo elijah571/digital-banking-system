@@ -53,7 +53,10 @@ class DemoStaffFilterTest {
             "POST,  /api/v1/admin/payouts/2/cancel-and-refund,                            403",
             "PUT,   /api/v1/admin/accounts/1111111111/credit,                             403",
             "PATCH, /api/v1/users/7,                                                      403",
-            "POST,  /api/v1/accounts/verification/admin/reviews/7,                        403",
+            "POST,  /api/v1/accounts/verification/admin/reviews/1?type=IDENTITY&approve=true, 200",
+            "POST,  /api/v1/accounts/verification/admin/reviews/2?type=IDENTITY&approve=true, 403",
+            "POST,  /api/v1/accounts/verification/admin/reviews/7,                        409",
+            "POST,  /api/v1/accounts/verification/admin/other,                            403",
             "GET,   /api/v1/accounts/2222222222,                                          200",
             "POST,  /api/v1/transactions,                                                 200",
             "POST,  /api/v1/wallet/withdrawals/2/cancel,                                  200",
@@ -92,6 +95,7 @@ class DemoStaffFilterTest {
             case "/api/v1/accounts/1111111111" -> "{\"email\":\"Ada@demo.elipay.example\"}";
             case "/api/v1/accounts/2222222222" -> "{\"email\":\"person@gmail.com\"}";
             case "/api/v1/accounts/unblock-requests" -> rows("id", "accountNumber");
+            case "/api/v1/accounts/verification/admin/reviews" -> rows("ownerId", "accountNumber");
             case "/api/v1/transactions/risk-alerts" -> url.contains("reviewed=false") ? rows("id", "senderAccountNumber") : "[]";
             case "/api/v1/admin/payouts" -> url.contains("PENDING_APPROVAL") ? "[]" : rows("payoutId", "accountNumber");
             default -> null;

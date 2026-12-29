@@ -51,6 +51,7 @@ public class DemoStaffFilter implements GlobalFilter, Ordered {
     private static final PathPattern BLOCK = path("/api/v1/accounts/{account}/block");
     private static final PathPattern ASK_UNBLOCK = path("/api/v1/accounts/unblock-requests");
     private static final PathPattern DECIDE_UNBLOCK = path("/api/v1/accounts/unblock-requests/{id}/{action}");
+    private static final PathPattern REVIEW_PAPERS = path("/api/v1/accounts/verification/admin/reviews/{owner}");
     private static final PathPattern REVIEW_ALERT = path("/api/v1/transactions/{id}/risk-review");
     private static final List<PathPattern> DECIDE_PAYOUT = List.of(path("/api/v1/wallet/withdrawals/{id}/approve"),
             path("/api/v1/wallet/withdrawals/{id}/reject"), path("/api/v1/wallet/payouts/{id}/approve"),
@@ -125,6 +126,9 @@ public class DemoStaffFilter implements GlobalFilter, Ordered {
         } else if (DECIDE_UNBLOCK.matches(path)) {
             account = find(token, "id", variable(DECIDE_UNBLOCK, path, "id"), "accountNumber",
                     accounts + "/api/v1/accounts/unblock-requests?status=PENDING&limit=200");
+        } else if (REVIEW_PAPERS.matches(path)) {
+            // account-service gives a public login only the list of the made-up customers, so a real person is not found here.
+            account = find(token, "ownerId", variable(REVIEW_PAPERS, path, "owner"), "accountNumber", accounts + "/api/v1/accounts/verification/admin/reviews");
         } else if (REVIEW_ALERT.matches(path)) {
             account = find(token, "id", variable(REVIEW_ALERT, path, "id"), "senderAccountNumber",
                     transactions + "/api/v1/transactions/risk-alerts?reviewed=false&limit=200",

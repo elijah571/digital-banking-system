@@ -46,7 +46,9 @@ services:
   account-service:
     <<: *demo
     ports: !reset []
-    environment: *demo-env
+    environment:
+      <<: *demo-env
+      SHARED_LOGINS_DOMAIN: demo.elipay.example   # the public staff logins see only the papers of the made-up customers
   wallet-service:
     <<: *demo
     ports: !reset []
@@ -80,6 +82,7 @@ services:
       MAIL_MAX_PER_ADDRESS_PER_HOUR: 30   # anybody can type the email of somebody else
       MAIL_MAX_PER_DAY: 400   # Gmail allows 500
       MAIL_LOG_CONTENT: "false"
+      SHARED_LOGINS_DOMAIN: demo.elipay.example   # the public support login sees only the tickets of the made-up customers
       DEMO_INBOX_ADDRESSES: "@demo.elipay.example"   # made-up people: nothing to send
   api-gateway:
     <<: *demo

@@ -66,7 +66,7 @@ export function TransfersPage({
         title="Send money"
         description="Move money to another Eli‑Pay customer or to an external bank account."
       />
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1.35fr)_minmax(260px,0.65fr)]">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1.35fr)_minmax(260px,0.65fr)]">
         <Panel className="p-5 sm:p-7">
           <div className="mb-6 flex items-center gap-3">
             {[
@@ -226,7 +226,7 @@ export function TransfersPage({
               type="number"
               placeholder="0.00"
               min={minimum}
-              step="100"
+              step="0.01"
               value={transfer.amount}
               onChange={(e) => update('amount', e.target.value)}
               required

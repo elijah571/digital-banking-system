@@ -5,7 +5,7 @@ import { useDispatch } from 'react-redux';
 import { DEMO, STRIPE_KEY } from '../../config';
 import { api, errorText, useCreateDepositMutation, useDemoSettingsQuery, useDepositQuery } from '../../store/api';
 import { c } from '../../theme';
-import { accountOptions, useBank } from '../../ui/bank';
+import { accountOptions, moneyPage, useBank } from '../../ui/bank';
 import { CardPayment } from '../../ui/CardPayment';
 import { Badge, Button, Field, LinkText, Notice, PageHeader, Panel, Select, T, Tile } from '../../ui/kit';
 import { Screen } from '../../ui/shell';
@@ -16,7 +16,7 @@ import { pay, UNKNOWN_TEXT } from '../../utils/payment';
 const MAX = 5000000;
 const OVER = ['COMPLETED', 'FAILED', 'EXPIRED'];
 
-export default function AddMoney() {
+function AddMoney() {
   const { accounts } = useBank();
   const [accountId, setAccountId] = useState('');
   const [amount, setAmount] = useState('');
@@ -108,3 +108,5 @@ function Checkout({ deposit, stripeKey, onRestart }) {
     </Panel>
   );
 }
+
+export default moneyPage(AddMoney);

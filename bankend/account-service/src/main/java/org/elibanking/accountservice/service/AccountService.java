@@ -75,7 +75,8 @@ public class AccountService {
         }
 
         Account account = new Account();
-        account.setAccountHolderName(request.getAccountHolderName());
+        // The name of the person, not a nickname: everybody who sends money to this account sees it.
+        account.setAccountHolderName(caller.fullName() == null ? request.getAccountHolderName() : caller.fullName());
         account.setAccountNumber(generateAccountNumber());
         account.setEmail(email);
         account.setOwnerId(caller.userId());
@@ -121,9 +122,16 @@ public class AccountService {
         return findAccessible(accountNumber, caller).getBalance();
     }
 
-    /** Accounts owned by the logged-in user. */
+    /** Accounts owned by the logged-in user. Older accounts have a nickname such as "My savings", so they get the owner's name here. */
+    @Transactional
     public List<AccountResponse> getMyAccounts(Caller caller) {
-        return accountRepository.findAllByOwnerIdOrderByCreatedAtDesc(caller.userId()).stream()
+        List<Account> own = accountRepository.findAllByOwnerIdOrderByCreatedAtDesc(caller.userId());
+        if (caller.fullName() != null && own.stream().anyMatch(account -> !caller.fullName().equals(account.getAccountHolderName()))) {
+            // Only this column, so a balance that changes at the same moment is not overwritten.
+            accountRepository.renameHolder(caller.userId(), caller.fullName());
+            own = accountRepository.findAllByOwnerIdOrderByCreatedAtDesc(caller.userId());
+        }
+        return own.stream()
                 .map(this::mapToResponse)
                 .toList();
     }

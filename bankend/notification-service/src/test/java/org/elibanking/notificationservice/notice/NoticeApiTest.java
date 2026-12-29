@@ -1,6 +1,7 @@
 package org.elibanking.notificationservice.notice;
 
 import org.elibanking.common.testsupport.TestServiceKeys;
+import org.elibanking.notificationservice.TestLogin;
 import org.elibanking.notificationservice.TestcontainersConfiguration;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -8,28 +9,14 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
-import org.springframework.security.oauth2.jwt.JwtClaimsSet;
-import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
-import org.springframework.security.oauth2.jwt.JwsHeader;
-import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.test.web.servlet.MockMvc;
 
-import com.nimbusds.jose.jwk.Curve;
-import com.nimbusds.jose.jwk.ECKey;
-import com.nimbusds.jose.jwk.JWKSet;
-import com.nimbusds.jose.jwk.source.ImmutableJWKSet;
-
-import java.security.KeyFactory;
-import java.security.interfaces.ECPrivateKey;
-import java.security.interfaces.ECPublicKey;
-import java.security.spec.PKCS8EncodedKeySpec;
-import java.security.spec.X509EncodedKeySpec;
-import java.time.Instant;
-import java.util.Base64;
+import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -109,13 +96,37 @@ class NoticeApiTest {
         assertEquals(1, store.newest(ada, 50).size());
     }
 
+    @Test
+    void aPersonOpensAndDeletesOneNoticeAndNeverThoseOfAnother() throws Exception {
+        store.save("d1", ada, NOTICE);
+        store.save("d2", ada, new Notice(Notice.Kind.SUPPORT, "Support answered you", "Hello", "support/7"));
+        store.save("d3", bola, NOTICE);
+        long first = store.newest(ada, 50).get(1).id();
+        long ofBola = store.newest(bola, 1).getFirst().id();
+
+        mvc.perform(get(PATH).header("Authorization", login(ada))).andExpect(jsonPath("$.items[0].link").value("support/7"));
+        mvc.perform(post(PATH + "/" + first + "/read").header("Authorization", login(ada))).andExpect(status().isNoContent());
+        assertEquals(1, store.unread(ada));
+        mvc.perform(delete(PATH + "/" + first).header("Authorization", login(ada))).andExpect(status().isNoContent());
+        mvc.perform(delete(PATH + "/" + ofBola).header("Authorization", login(ada))).andExpect(status().isNoContent());
+        mvc.perform(post(PATH + "/" + ofBola + "/read").header("Authorization", login(ada))).andExpect(status().isNoContent());
+        assertEquals(1, store.newest(ada, 50).size());
+        assertEquals(1, store.unread(bola));
+    }
+
+    @Test
+    void deletingAllKeepsANoticeThatJustArrived() throws Exception {
+        store.save("a1", ada, NOTICE);
+        store.save("a2", bola, NOTICE);
+        long seen = Math.max(store.newest(ada, 1).getFirst().id(), store.newest(bola, 1).getFirst().id());
+        store.save("a3", ada, NOTICE);
+
+        mvc.perform(delete(PATH).param("upTo", String.valueOf(seen)).header("Authorization", login(ada))).andExpect(status().isNoContent());
+        assertEquals(1, store.newest(ada, 50).size());
+        assertEquals(1, store.newest(bola, 50).size());
+    }
+
     private static String login(String userId) throws Exception {
-        KeyFactory keys = KeyFactory.getInstance("EC");
-        ECKey key = new ECKey.Builder(Curve.P_256, (ECPublicKey) keys.generatePublic(new X509EncodedKeySpec(Base64.getDecoder().decode(TestServiceKeys.LOGIN_PUBLIC))))
-                .privateKey((ECPrivateKey) keys.generatePrivate(new PKCS8EncodedKeySpec(Base64.getDecoder().decode(TestServiceKeys.LOGIN)))).build();
-        JwtClaimsSet claims = JwtClaimsSet.builder().issuer("elibanking-auth").subject(userId).claim("role", "USER").claim("email", userId + "@gmail.com")
-                .issuedAt(Instant.now()).expiresAt(Instant.now().plusSeconds(300)).build();
-        return "Bearer " + new NimbusJwtEncoder(new ImmutableJWKSet<>(new JWKSet(key)))
-                .encode(JwtEncoderParameters.from(JwsHeader.with(SignatureAlgorithm.ES256).build(), claims)).getTokenValue();
+        return TestLogin.of(userId, userId + "@gmail.com", "Test Person", List.of(), Set.of());
     }
 }

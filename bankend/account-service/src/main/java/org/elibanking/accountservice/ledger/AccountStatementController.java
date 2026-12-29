@@ -21,7 +21,7 @@ public class AccountStatementController {
     static final int MAX_SIZE = 200;
 
     public record StatementLineView(long lineId, long entryId, String entryType, String reference, String direction,
-                                    String amount, String runningBalance) {
+                                    String amount, String runningBalance, String createdAt) {
     }
 
     /** @param nextAfterLineId the cursor for the next page, or null on the last page */
@@ -58,7 +58,7 @@ public class AccountStatementController {
         return new StatementView(accountNumber, currency, LedgerApi.money(opening, currency),
                 page.stream().map(r -> new StatementLineView(r.lineId(), r.entryId(), r.entryType(), r.reference(),
                         r.direction(), LedgerApi.money(r.amount(), currency),
-                        LedgerApi.money(r.runningBalance(), currency))).toList(),
+                        LedgerApi.money(r.runningBalance(), currency), r.createdAt() + "Z")).toList(),
                 next, size);
     }
 }

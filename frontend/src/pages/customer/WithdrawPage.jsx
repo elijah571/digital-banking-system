@@ -52,7 +52,7 @@ export function WithdrawPage({
         title="Withdraw to bank"
         description="Send money from your Eli‑Pay account to an external verified bank account."
       />
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1.3fr)_minmax(260px,0.7fr)]">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1.3fr)_minmax(260px,0.7fr)]">
         <Panel className="p-5 sm:p-7">
           {DEMO && (
             <div className="mb-5 rounded-xl border border-gold-200 bg-gold-50/70 p-3.5 text-xs leading-5 text-slate-700">
@@ -167,7 +167,7 @@ export function WithdrawPage({
               label="Amount (NGN)"
               type="number"
               min={BANK_PAYOUT_MIN}
-              step="100"
+              step="0.01"
               placeholder="0.00"
               value={withdrawal.amount}
               onChange={(e) => setWithdrawal((old) => ({ ...old, amount: e.target.value }))}

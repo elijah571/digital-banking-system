@@ -1,11 +1,13 @@
 package org.elibanking.notificationservice.security;
 
 import org.elibanking.common.security.AdminJwtAuthenticationConverter;
+import org.elibanking.common.security.AdminRbac;
 import org.elibanking.common.security.AuditorReadOnlyFilter;
 import org.elibanking.common.security.UserTokenDecoder;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
@@ -33,6 +35,9 @@ public class SecurityConfig {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/actuator/health", "/actuator/health/**", "/actuator/info", "/demo/inbox", "/error").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/support/admin/**").hasAuthority(AdminRbac.SUPPORT_READ)
+                        .requestMatchers("/api/v1/support/admin/**").hasAuthority(AdminRbac.SUPPORT_REPLY)
+                        .requestMatchers("/api/v1/support/**").authenticated()
                         .requestMatchers("/api/v1/notifications", "/api/v1/notifications/**").authenticated()
                         .anyRequest().denyAll())
                 .oauth2ResourceServer(oauth -> oauth.jwt(jwt -> jwt.jwtAuthenticationConverter(new AdminJwtAuthenticationConverter())));

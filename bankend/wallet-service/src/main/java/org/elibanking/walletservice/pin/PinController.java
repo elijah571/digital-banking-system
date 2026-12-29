@@ -36,6 +36,9 @@ public class PinController {
         if (email == null || email.isBlank()) {
             throw new IllegalArgumentException("Sign in again: this session has no email address for the PIN notice");
         }
+        if (request.pin().chars().distinct().count() == 1) {   // before the code is used up
+            throw new IllegalArgumentException("This PIN is too easy to guess. Do not use the same digit four times.");
+        }
         PinChangeService.Outcome outcome = changes.change(user.getSubject(), email, request.code(),
                 request.password(), request.pin(), user.getSubject());
         return switch (outcome.result()) {

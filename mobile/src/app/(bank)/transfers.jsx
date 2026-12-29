@@ -6,7 +6,7 @@ import { useDispatch, useSelector } from 'react-redux';
 import { errorText, useBanksQuery, useNameEnquiryMutation, useTransferLimitsQuery } from '../../store/api';
 import { editTransfer } from '../../store/flow';
 import { c } from '../../theme';
-import { accountOptions, useBank } from '../../ui/bank';
+import { accountOptions, moneyPage, useBank } from '../../ui/bank';
 import { Button, Checks, Facts, Field, LinkText, Notice, PageHeader, Panel, Select, T } from '../../ui/kit';
 import { Screen } from '../../ui/shell';
 import { BANK_PAYOUT_MIN, INTERNAL_TRANSFER_MIN } from '../../utils/limits';
@@ -14,7 +14,7 @@ import { exceedsBalance, isValidAmount, money, toMinorUnits } from '../../utils/
 
 const STEPS = ['Recipient', 'Amount', 'Review'];
 
-export default function Transfers() {
+function Transfers() {
   const dispatch = useDispatch();
   const transfer = useSelector((state) => state.flow.transfer);
   const { accounts, demoRecipient } = useBank();
@@ -114,3 +114,5 @@ export default function Transfers() {
     </Screen>
   );
 }
+
+export default moneyPage(Transfers);

@@ -151,11 +151,20 @@ public class TransactionController {
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     public ResponseEntity<TransactionResponse> verifyOTP(
             @Parameter(description = "Transaction id (UUID)") @PathVariable String transactionId,
-            @Parameter(description = "6-digit OTP", example = "403826") @RequestParam String otp,
+            @RequestBody(required = false) TransferCode code,
+            @Parameter(description = "Old way, because an address can be in a log. Send {\"otp\": \"403826\"} in the body.", deprecated = true) @RequestParam(required = false) String otp,
             Caller caller
     ) {
         return ResponseEntity.ok(
-                transactionalService.verifyOTP(transactionId, otp, caller)
+                transactionalService.verifyOTP(transactionId, code == null ? otp : code.otp(), caller)
         );
+    }
+
+    /** The 6-digit code of the email. */
+    public record TransferCode(String otp) {
+        @Override
+        public String toString() {
+            return "TransferCode[hidden]";
+        }
     }
 }

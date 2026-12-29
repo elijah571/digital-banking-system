@@ -44,7 +44,7 @@ export function AddMoneyPage({
         title="Add money"
         description="Top up your account securely with a debit or credit card."
       />
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1.3fr)_minmax(260px,0.7fr)]">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1.3fr)_minmax(260px,0.7fr)]">
         <Panel className="p-5 sm:p-7">
           {!activeDeposit && (
             <form onSubmit={onSubmit} className="space-y-5">
@@ -68,7 +68,7 @@ export function AddMoneyPage({
                 type="number"
                 min={CARD_DEPOSIT_MIN}
                 max="5000000"
-                step="500"
+                step="0.01"
                 placeholder="50,000.00"
                 value={deposit.amount}
                 onChange={(e) => setDeposit((old) => ({ ...old, amount: e.target.value }))}

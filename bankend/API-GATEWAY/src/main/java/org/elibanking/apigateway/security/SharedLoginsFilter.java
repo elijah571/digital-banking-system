@@ -23,7 +23,7 @@ import java.util.stream.Stream;
 
 /**
  * The public demo has logins that everybody shares ({@code SHARED_LOGINS_DOMAIN}). A visitor must not change their password or PIN,
- * or the next visitor is locked out. Visitors who signed up themselves can. The demo's public web server marks every call from the
+ * or the next visitor is locked out, and must not send identity papers, because all demo staff see them. Visitors who signed up themselves can. The demo's public web server marks every call from the
  * internet with {@link #FROM_INTERNET}; the demo-keeper calls the gateway inside of the network, and still sets these PINs.
  */
 @Component
@@ -32,10 +32,11 @@ public class SharedLoginsFilter implements GlobalFilter, Ordered {
 
     public static final String FROM_INTERNET = "X-From-Internet";
     private static final String BODY = "{\"title\":\"Forbidden\",\"status\":403,\"detail\":"
-            + "\"This login is shared by everybody, so its password and PIN cannot be changed. Create your own demo account to try this.\"}";
+            + "\"Everybody can use this login, so its password and PIN stay the same, and it cannot send identity papers. Create your own demo account to try this.\"}";
 
     // Patterns, because they also know a path with escaped letters, such as /wallet/p%69n.
-    private static final List<PathPattern> CHANGES = Stream.of("/api/v1/auth/change-password/**", "/api/v1/wallet/pin/**")
+    private static final List<PathPattern> CHANGES = Stream.of("/api/v1/auth/change-password/**", "/api/v1/wallet/pin/**",
+                    "/api/v1/accounts/verification/identity", "/api/v1/accounts/verification/upgrade")
             .map(PathPatternParser.defaultInstance::parse).toList();
 
     private final String sharedDomain;

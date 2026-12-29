@@ -53,6 +53,7 @@ export function SecurityPage({ showToast, currentUser, accounts = [] }) {
         showToast?.('A PIN verification OTP code was sent to your email.', 'success');
       } catch (failure) {
         setPinError(failure?.data?.detail || failure?.data?.message || 'Could not send a PIN verification code.');
+        if (failure?.status === 429) setOtpRequested(true);   // a code was sent a moment ago, so let the person type it
       }
       return;
     }

@@ -34,7 +34,7 @@ export function TransferReviewPage({
           </Button>
         }
       />
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1.25fr)_minmax(270px,0.75fr)]">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1.25fr)_minmax(270px,0.75fr)]">
         <Panel className="p-5 sm:p-7">
           <div className="rounded-2xl border border-slate-200 bg-slate-50/80 p-5 text-center">
             <p className="text-[10px] font-bold uppercase tracking-[0.13em] text-slate-400">

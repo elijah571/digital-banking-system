@@ -15,7 +15,7 @@ The password for every login is **`Demo-Bank-2026`**. The transfer PIN of the th
 | Compliance officer | `compliance@demo.elipay.example` | Approve an unblock request |
 | Treasury officer | `treasury@demo.elipay.example` | Approve a large payout |
 | Finance officer | `finance@demo.elipay.example` | Check that the ledger balances |
-| Support agent | `support@demo.elipay.example` | Look up a customer |
+| Support agent | `support@demo.elipay.example` | Answer a ticket, look up a customer |
 | Auditor | `auditor@demo.elipay.example` | See everything, change nothing |
 
 ## What to try (3 minutes)
@@ -75,12 +75,14 @@ The last 7 copies are in `~/elipay-backups`. To put one back, run `./scripts/dem
 ## How it stays safe
 
 - **One public door.** Caddy serves the website and passes `/api` to the gateway. Databases, Kafka and the services have no open port.
-- **Nobody can lock others out.** The shared logins can't change their password or PIN. There is no password reset for them, because everybody can read the emails of Ada. Sending identity papers is turned off for everybody, because everybody can sign in as demo staff.
+- **Nobody can lock others out.** The shared logins can't change their password or PIN. There is no password reset for them, because everybody can read the emails of Ada. They can't send identity papers either.
 - **Visitors can create their own account.** They use a real email and confirm it with a 6-digit code. A code lasts 10 minutes and has 5 tries; a new one can be asked for after 30 seconds, at most 5 times an hour. Anybody can sign in as demo staff, so the gateway hides the emails of visitors from every shared login (`p***@gmail.com`). They can reset their password by email.
 - **Demo staff cannot touch real people.** Anybody can sign in as demo staff, so the gateway lets those logins block, review and approve only for Ada, Bola and Chidi. They can look at the accounts of people who signed up, without the full email or phone number. The private super admins do the real work: they approve payouts from ₦100,000 and open blocked accounts.
+- **Identity papers are protected.** A visitor with their own account can send a picture and a face video. They are encrypted in the database (AES-256-GCM, `KYC_ENCRYPTION_KEY` in `demo.env`), and deleted with the decision. Of the BVN, only the last 4 digits are saved. The shared staff logins see only made-up applicants. Only the super admins, and staff they appoint with their own email, open the papers of real people, and each opening is in the audit log. The page tells visitors that a sample picture is enough.
+- **Support tickets are private too.** The shared support login sees and answers only the tickets of made-up customers, so a stranger cannot read what a real person writes, or answer in the name of the bank.
 - **Nobody is flooded with emails.** One address gets at most 30 emails an hour, and the demo sends at most 400 a day. The emails of the demo logins are never sent; the page shows those of Ada. The services refuse to start with this inbox in production.
 - **The super admins are private.** Their passwords are random and are only in `demo.env` on the server.
-- **It repairs itself.** `demo-keeper` checks every 5 minutes. It adds demo money, opens the blocked accounts of the demo logins after 20 minutes, and keeps a payout and a risk alert for staff to look at.
+- **It repairs itself.** `demo-keeper` checks every 5 minutes. It adds demo money, opens the blocked accounts of the demo logins after 20 minutes, and keeps a payout, a risk alert, a support ticket and sample identity papers for staff to work on.
 - **No live keys.** The script refuses a live Stripe key, and any Monnify address that is not the sandbox.
 - **No names of real people.** The name check of the Monnify sandbox answers with real names, so the demo shows only a part: `ELIJAH P***`.
 
@@ -89,7 +91,7 @@ The last 7 copies are in `~/elipay-backups`. To put one back, run `./scripts/dem
 Without a mailbox the demo works, but nobody can create an account. To turn it on, use a Gmail address made for this project:
 
 1. Turn on 2-Step Verification in the Google account, then make an **app password** at https://myaccount.google.com/apppasswords.
-2. Put both in `bankend/demo.env`: `SMTP_MAIL=<the address>` and `SMTP_PASSWORD=<the app password>`.
+2. Put both in `bankend/demo.env`: `SMTP_MAIL=<the address>` and `SMTP_PASSWORD=<the app password>`. Also `OPS_ALERT_EMAIL=<your own email>`, to get an email when a real person opens a ticket or sends identity papers.
 3. Run `./scripts/demo.sh up` again. It says `emails: sent from <the address>`.
 
 ## Optional: card payments

@@ -111,6 +111,7 @@ export const baseApi = createApi({
     'Payout',
     'Merchant',
     'Banks',
+    'Beneficiary',
     'Audit',
     'Reconciliation',
     'KycReview',
@@ -119,6 +120,7 @@ export const baseApi = createApi({
     'UnblockRequest',
     'RiskAlert',
     'Notification',
+    'Ticket',
   ],
   endpoints: () => ({}),
 });

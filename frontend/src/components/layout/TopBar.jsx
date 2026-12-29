@@ -11,6 +11,7 @@ export function TopBar({
   unreadCount = 0,
   notices = [],
   onReadNotices,
+  onOpenNotice,
   currentUser,
 }) {
   const [notificationsOpen, setNotificationsOpen] = useState(false);
@@ -44,8 +45,6 @@ export function TopBar({
         <div className="relative">
           <button
             onClick={() => {
-              // Closing it means that the person saw them.
-              if (notificationsOpen) onReadNotices();
               setNotificationsOpen(!notificationsOpen);
             }}
             aria-expanded={notificationsOpen}
@@ -61,9 +60,14 @@ export function TopBar({
           </button>
           {notificationsOpen && (
             <div className="absolute right-0 top-12 z-30 w-[min(22rem,calc(100vw-2rem))] rounded-2xl border border-slate-200 bg-white p-4 shadow-xl fade-in">
-              <strong className="text-sm text-ink">Notifications</strong>
+              <div className="flex items-center justify-between gap-3">
+                <strong className="text-sm text-ink">Notifications</strong>
+                {unreadCount > 0 && (
+                  <button type="button" onClick={onReadNotices} className="text-xs font-semibold text-gold-800">Mark all as read</button>
+                )}
+              </div>
               <div className="max-h-[60vh] overflow-y-auto">
-                <NoticeList items={notices.slice(0, 5)} />
+                <NoticeList items={notices.slice(0, 5)} onOpen={(item) => { setNotificationsOpen(false); onOpenNotice(item); }} />
               </div>
               {!adminMode && (
                 <button

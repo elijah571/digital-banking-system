@@ -6,14 +6,14 @@ import { DEMO, DEMO_OWN_ACCOUNT } from '../../config';
 import { errorText, useBanksQuery, useCreateWithdrawalMutation, useNameEnquiryMutation } from '../../store/api';
 import { editWithdrawal, submitted } from '../../store/flow';
 import { c } from '../../theme';
-import { accountOptions, PinDialog, useBank } from '../../ui/bank';
+import { accountOptions, moneyPage, PinDialog, useBank } from '../../ui/bank';
 import { Button, Checks, Field, LinkText, Notice, PageHeader, Panel, Select, T } from '../../ui/kit';
 import { go, Screen } from '../../ui/shell';
 import { BANK_PAYOUT_MIN } from '../../utils/limits';
 import { exceedsBalance, isValidAmount, money, toAmountString, toMinorUnits } from '../../utils/money';
 import { pay, UNKNOWN_TEXT } from '../../utils/payment';
 
-export default function Withdraw() {
+function Withdraw() {
   const dispatch = useDispatch();
   const form = useSelector((state) => state.flow.withdrawal);
   const { accounts } = useBank();
@@ -56,7 +56,7 @@ export default function Withdraw() {
       });
       setAsking(false);
       go('/transfer-status');
-      dispatch(submitted({ kind: 'withdrawal', id: String(result.payoutId), status: result.status, amount: Number(toAmountString(form.amount)), recipientName: form.recipientName, bank: form.bank }));
+      dispatch(submitted({ kind: 'withdrawal', sentAt: new Date().toISOString(), id: String(result.payoutId), status: result.status, amount: Number(toAmountString(form.amount)), recipientName: form.recipientName, bank: form.bank }));
     } catch (failure) {
       setPinError(failure.unknown ? UNKNOWN_TEXT : errorText(failure, 'Withdrawal could not be submitted.'));
     }
@@ -111,3 +111,5 @@ export default function Withdraw() {
     </Screen>
   );
 }
+
+export default moneyPage(Withdraw);

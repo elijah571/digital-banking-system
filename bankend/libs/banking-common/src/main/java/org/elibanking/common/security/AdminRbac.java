@@ -24,11 +24,14 @@ public final class AdminRbac {
     public static final String RISK_ALERTS_READ = "risk.alerts.read";
     public static final String RISK_ALERTS_RESOLVE = "risk.alerts.resolve";
     public static final String AUDIT_LOGS_READ = "audit.logs.read";
+    public static final String SUPPORT_READ = "support.read";
+    public static final String SUPPORT_REPLY = "support.reply";
 
     private static final Set<String> ALL = Set.of(ADMIN_USERS_READ, ADMIN_USERS_MANAGE, CUSTOMERS_READ,
             CUSTOMERS_MANAGE, ACCOUNTS_READ, ACCOUNTS_FREEZE, KYC_READ, KYC_REVIEW, LEDGER_READ,
             RECONCILIATION_READ, RECONCILIATION_RESOLVE, TRANSACTIONS_READ, PAYOUTS_READ, PAYOUTS_APPROVE,
-            LIMITS_MANAGE, PROVIDERS_WEBHOOKS_READ, RISK_ALERTS_READ, RISK_ALERTS_RESOLVE, AUDIT_LOGS_READ);
+            LIMITS_MANAGE, PROVIDERS_WEBHOOKS_READ, RISK_ALERTS_READ, RISK_ALERTS_RESOLVE, AUDIT_LOGS_READ,
+            SUPPORT_READ, SUPPORT_REPLY);
 
     private static final Map<String, Set<String>> PERMISSIONS = Map.ofEntries(
             Map.entry("ROLE_SUPER_ADMIN", ALL),
@@ -41,9 +44,10 @@ public final class AdminRbac {
             Map.entry("ROLE_RISK_ANALYST", Set.of(CUSTOMERS_READ, ACCOUNTS_READ, ACCOUNTS_FREEZE,
                     TRANSACTIONS_READ, PAYOUTS_READ, RISK_ALERTS_READ, RISK_ALERTS_RESOLVE, AUDIT_LOGS_READ)),
             Map.entry("ROLE_CUSTOMER_SUPPORT", Set.of(CUSTOMERS_READ, ACCOUNTS_READ, TRANSACTIONS_READ,
-                    PAYOUTS_READ)),
+                    PAYOUTS_READ, SUPPORT_READ, SUPPORT_REPLY)),
             Map.entry("ROLE_AUDITOR", Set.of(CUSTOMERS_READ, ACCOUNTS_READ, KYC_READ, LEDGER_READ,
-                    RECONCILIATION_READ, TRANSACTIONS_READ, PAYOUTS_READ, RISK_ALERTS_READ, AUDIT_LOGS_READ))
+                    RECONCILIATION_READ, TRANSACTIONS_READ, PAYOUTS_READ, RISK_ALERTS_READ, AUDIT_LOGS_READ,
+                    SUPPORT_READ))
     );
 
     private AdminRbac() {}

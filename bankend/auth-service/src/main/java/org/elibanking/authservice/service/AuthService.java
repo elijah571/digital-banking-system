@@ -156,6 +156,9 @@ public class AuthService {
         if (!passwordEncoder.matches(request.currentPassword(), user.getPasswordHash())) {
             throw new AuthException(HttpStatus.BAD_REQUEST, "Current password is incorrect");
         }
+        if (request.newPassword().equals(request.currentPassword())) {
+            throw new AuthException(HttpStatus.BAD_REQUEST, "The new password is the same as the old one");
+        }
         user.setPasswordHash(passwordEncoder.encode(request.newPassword()));
         tokenService.revokeAll(user, TokenType.REFRESH);
         events.passwordChanged(user);

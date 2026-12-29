@@ -7,6 +7,7 @@ import lombok.RequiredArgsConstructor;
 import org.elibanking.accountservice.security.Caller;
 import org.elibanking.accountservice.verification.AccountUpgradeRequest;
 import org.elibanking.accountservice.verification.DocumentIdentityRequest;
+import org.elibanking.accountservice.verification.IdentityPapers;
 import org.elibanking.accountservice.verification.IdentityVerificationService;
 import org.elibanking.accountservice.verification.VerificationStatusResponse;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -50,6 +51,12 @@ public class IdentityVerificationController {
     @GetMapping("/admin/reviews")
     public List<Map<String, Object>> pendingReviews(Caller caller) {
         return verificationService.pendingReviews(caller);
+    }
+
+    @GetMapping("/admin/reviews/{ownerId}/papers")
+    @Operation(summary = "Open the papers of one application; each opening is in the audit log")
+    public IdentityPapers papers(@PathVariable String ownerId, @RequestParam String type, Caller caller) {
+        return verificationService.papers(caller, ownerId, type);
     }
 
     @PostMapping("/admin/reviews/{ownerId}")

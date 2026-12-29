@@ -57,8 +57,8 @@ export function PayoutReviewModal({
 
       <div className="my-4 space-y-3">
         {[
-          ['Destination', payout.bank],
-          ['Risk assessment', payout.risk],
+          ['Goes to', payout.bank],
+          ['Status', payout.risk?.replaceAll('_', ' ')],
           ['Requested', payout.requested],
           ['Review notes', 'Outbound withdrawal requiring dual-authorization.'],
         ].map(([k, v]) => (

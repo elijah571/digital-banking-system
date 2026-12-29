@@ -25,7 +25,8 @@ public final class SecretRules {
     private static final Map<String, String> OWN_KEYS = ordered(
             "otp.hmac-key", "OTP_HMAC_KEY",
             "pin.pepper", "PIN_PEPPER",
-            "pin.otp-hmac-key", "PIN_OTP_HMAC_KEY");
+            "pin.otp-hmac-key", "PIN_OTP_HMAC_KEY",
+            "kyc.encryption-key", "KYC_ENCRYPTION_KEY");
 
     /** Secrets that a provider gives us. Empty means "not used". A placeholder is refused: anyone could sign a webhook with it. */
     private static final Map<String, String> PROVIDER_SECRETS = ordered(
