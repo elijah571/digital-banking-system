@@ -228,7 +228,7 @@ export function AuthPage({ view, setView, onSignIn }) {
                   <Field
                     key={isRegister ? 'new-email' : 'email'}
                     defaultValue={isRegister ? '' : sessionStorage.getItem('registrationEmail') || ''}
-                    hint={DEMO && isRegister ? 'Use your real email: we send a code to it. It is deleted when the demo is reset.' : undefined}
+                    hint={DEMO && isRegister ? 'Use your real email: we send a code to it.' : undefined}
                     name="email"
                     label="Email address"
                     type="email"
@@ -289,7 +289,7 @@ export function AuthPage({ view, setView, onSignIn }) {
                   )
                 )}
 
-                {!DEMO && !isRegister && !isForgot && !isReset && (
+                {!isRegister && !isForgot && !isReset && (
                   <div className="-mt-1 flex justify-end">
                     <button
                       type="button"
@@ -336,8 +336,7 @@ export function AuthPage({ view, setView, onSignIn }) {
                 <span className="h-px flex-1 bg-slate-200" />
               </div>
 
-              {/* Resetting a password is off in the public demo, because its inboxes are not private. */}
-              {DEMO && !isRegister ? (
+              {DEMO && !isRegister && !isForgot ? (
                 <p className="mt-6 text-center text-xs text-slate-500">
                   Just visiting?{' '}
                   <a

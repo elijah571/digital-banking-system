@@ -9,11 +9,11 @@
 		-Server
 	}
 
-	# Nobody sends identity papers, and nobody resets a password: the inbox of Ada is public. The gateway also refuses a new password
+	# Nobody sends identity papers, because everybody can sign in as demo staff and see them. The gateway also refuses a new password
 	# or PIN for the shared logins (SharedLoginsFilter), and hides the real emails of visitors from them (HiddenEmailsFilter).
 	@off {
 		method POST PUT PATCH
-		path /api/v1/auth/forgot-password* /api/v1/auth/reset-password* /api/v1/accounts/verification/identity* /api/v1/accounts/verification/upgrade*
+		path /api/v1/accounts/verification/identity* /api/v1/accounts/verification/upgrade*
 	}
 	handle @off {
 		header Content-Type application/problem+json

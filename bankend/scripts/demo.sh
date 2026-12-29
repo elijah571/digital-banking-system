@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # The public demo: made-up people, no real money. See docs/demo.md.
 #   ./scripts/demo.sh up [domain]   start it, and build it the first time. With a domain it uses ports 80 and 443 and makes HTTPS.
-#   ./scripts/demo.sh reset         delete all demo data and start fresh
+#   ./scripts/demo.sh backup        save the database to ~/elipay-backups and keep the last 7
+#   ./scripts/demo.sh restore FILE  put a backup back
+#   ./scripts/demo.sh reset         delete ALL data, also the people who signed up. It asks first.
 #   ./scripts/demo.sh stop          stop it and keep its data
 #   ./scripts/demo.sh status        what is running, and what the keeper did
 set -euo pipefail
@@ -81,15 +83,54 @@ start() {
   COMPOSE_PARALLEL_LIMIT=1 "${DC[@]}" build
   "${DC[@]}" up -d --wait --wait-timeout 1200
   "${DC[@]}" exec -T redis redis-cli del banks:provider-list > /dev/null   # the keys may be new, so the bank list too
+  docker image prune -f --filter "label=com.docker.compose.project=$PROJECT" > /dev/null || true   # old images fill the disk
   echo
   echo "The demo is ready: $(value DEMO_URL)"
+}
+
+DATABASES="auth_db account_db wallet_db transaction_db payment_db fraud_detection_db notification_db"
+BACKUPS=${BACKUP_DIR:-$HOME/elipay-backups}
+
+# Only a person who types DELETE gets past this, so a cron job cannot.
+sure() {
+  local answer=""
+  echo "$1"
+  read -r -p "Type DELETE to go on: " answer || true
+  [[ "$answer" == DELETE ]] || { echo "Stopped. Nothing was changed."; exit 1; }
+}
+
+backup() {
+  local file
+  mkdir -p "$BACKUPS" && chmod 700 "$BACKUPS"
+  file="$BACKUPS/elipay-$(date +%Y%m%d-%H%M%S).sql.gz"
+  # One transaction, so the databases of all services are from the same moment.
+  (umask 077 && "${DC[@]}" exec -T mysql sh -c "MYSQL_PWD=\$MYSQL_ROOT_PASSWORD exec mysqldump -uroot --single-transaction --set-gtid-purged=OFF --no-tablespaces --databases $DATABASES" \
+    | gzip > "$file.part")
+  gzip -dc "$file.part" | tail -1 | grep -q "Dump completed" || { echo "The backup is not complete: $file.part"; exit 1; }
+  mv "$file.part" "$file"
+  ls -1t "$BACKUPS"/elipay-*.sql.gz | tail -n +8 | xargs -r rm -f
+  echo "saved $file ($(du -h "$file" | cut -f1))"
+}
+
+restore() {
+  local file=${1:-}
+  [[ -f "$file" ]] || { echo "Give a backup file: ./scripts/demo.sh restore $BACKUPS/<file>"; exit 1; }
+  gzip -dc "$file" | tail -1 | grep -q "Dump completed" || { echo "This backup is not complete: $file"; exit 1; }
+  sure "This replaces ALL data of now with the backup $(basename "$file")."
+  "${DC[@]}" down
+  "${DC[@]}" up -d --wait mysql
+  { for db in $DATABASES; do echo "DROP DATABASE IF EXISTS $db;"; done; gzip -dc "$file"; } \
+    | "${DC[@]}" exec -T mysql sh -c 'MYSQL_PWD=$MYSQL_ROOT_PASSWORD exec mysql -uroot'
+  start
 }
 
 case "${1:-}" in
   up) settings; mail; payouts; address "${2:-}"; start ;;
   # A fresh database counts its payouts from 1 again, but Monnify remembers the old ones: a new tag keeps them apart.
-  reset) settings; mail; put DEMO_PAYOUT_TAG "$(openssl rand -hex 5)"; payouts; address; "${DC[@]}" down --volumes=false; docker volume rm -f "${PROJECT}_mysql_data_lts97" > /dev/null; start ;;
+  reset) sure "This deletes ALL data, also the people who signed up."; settings; mail; put DEMO_PAYOUT_TAG "$(openssl rand -hex 5)"; payouts; address; "${DC[@]}" down --volumes=false; docker volume rm -f "${PROJECT}_mysql_data_lts97" > /dev/null; start ;;
+  backup) backup ;;
+  restore) restore "${2:-}" ;;
   stop) "${DC[@]}" down ;;
   status) "${DC[@]}" ps --format 'table {{.Service}}\t{{.Status}}'; "${DC[@]}" logs --no-log-prefix --tail 15 demo-keeper ;;
-  *) sed -n '2,6p' "$0"; exit 1 ;;
+  *) sed -n '2,8p' "$0"; exit 1 ;;
 esac

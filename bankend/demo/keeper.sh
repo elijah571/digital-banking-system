@@ -10,7 +10,7 @@ DOMAIN=demo.elipay.example
 PIN=1234
 FULL=850000.00
 LOW=300000
-OPEN_AGAIN_AFTER=$((20 * 60))   # a visitor has this long to try the unblock pages
+OPEN_AGAIN_AFTER=${OPEN_AGAIN_AFTER:-1200}   # a visitor has this long to try the unblock pages
 declare -A BLOCKED_SINCE
 declare -A PIN_SET_AT
 
@@ -177,6 +177,8 @@ round() {
     && staff "Treasury Approver" treasury ROLE_TREASURY_APPROVER && staff "Finance Officer" finance ROLE_FINANCE_RECON_ADMIN \
     && staff "Support Agent" support ROLE_CUSTOMER_SUPPORT && staff "Auditor" auditor ROLE_AUDITOR || return 1
   open_again ada; open_again bola
+  # When staff handled the alert of Chidi, his account opens again, and risk_alert makes a new one.
+  [[ "$(api GET '/transactions/risk-alerts?reviewed=false' "$ADMIN_1" | jq length)" != 0 ]] || open_again chidi
   customer "Ada Obi" ada 08011110001 && customer "Bola Ade" bola 08011110002 && customer "Chidi Eze" chidi 08011110003 || return 1
   BOLA=$(number_of bola)
   jq -nc --arg n "$BOLA" '{bola:$n}' > /tmp/www/people.json

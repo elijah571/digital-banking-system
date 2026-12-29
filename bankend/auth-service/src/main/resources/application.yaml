@@ -64,6 +64,8 @@ auth:
   cookie-secure: ${AUTH_COOKIE_SECURE:false}
   # Empty: anybody can sign up. The public demo lists its made-up domains here, separated by commas.
   sign-up-domains: ${SIGN_UP_DOMAINS:}
+  # The public demo only: no password reset for the logins of this email domain, because everybody can read their emails.
+  shared-logins-domain: ${SHARED_LOGINS_DOMAIN:}
 
 # Service tokens for the internal API (wallet-plan 3.7). Minted by the calling service with iss=elibanking-internal and role=SERVICE.
 internal-auth:

@@ -51,7 +51,7 @@ export default function Login() {
         keyboardType="email-address" autoCapitalize="none" autoCorrect={false} autoComplete="email" textContentType="username" />
       <Field label="Password" required value={password} onChangeText={setPassword} placeholder="Enter your password" editable={!busy}
         secureTextEntry autoCapitalize="none" autoComplete="current-password" textContentType="password" returnKeyType="go" onSubmitEditing={submit} />
-      {!DEMO && <LinkText title="Forgot password?" size={12} style={{ alignSelf: 'flex-end' }} onPress={() => router.push('/forgot-password')} />}
+      <LinkText title="Forgot password?" size={12} style={{ alignSelf: 'flex-end' }} onPress={() => router.push('/forgot-password')} />
       <Notice>{error}</Notice>
       {confirmed && !error && <Notice kind="success">Your email is confirmed. Sign in with your password.</Notice>}
       <Button title="Sign in" after={ArrowRight} onPress={submit} loading={busy} loadingText="Please wait…" />

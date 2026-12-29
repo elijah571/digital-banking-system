@@ -29,7 +29,7 @@ export default function Register() {
   return (
     <AuthPage eyebrow="GET STARTED" title="Create your account" description="A better banking experience starts here.">
       <Field label="Full name" required value={form.fullName} onChangeText={set('fullName')} hint={DEMO ? 'Other visitors can see this name, so a made-up one is fine.' : undefined} placeholder={DEMO ? 'Your name' : 'Your legal full name'} maxLength={100} autoComplete="name" />
-      <Field label="Email address" required hint={DEMO ? 'Use your real email: we send a code to it. It is deleted when the demo is reset.' : undefined} value={form.email} onChangeText={set('email')} placeholder="you@example.com" keyboardType="email-address" autoCapitalize="none" autoCorrect={false} autoComplete="email" />
+      <Field label="Email address" required hint={DEMO ? 'Use your real email: we send a code to it.' : undefined} value={form.email} onChangeText={set('email')} placeholder="you@example.com" keyboardType="email-address" autoCapitalize="none" autoCorrect={false} autoComplete="email" />
       <Field label="Password" required hint={DEMO ? 'Use a new password, not one of your real ones.' : undefined} value={form.password} onChangeText={set('password')} placeholder="At least 8 characters" secureTextEntry autoCapitalize="none" autoComplete="new-password" />
       <Field label="Confirm password" required value={form.again} onChangeText={set('again')} placeholder="Re-enter your password" secureTextEntry autoCapitalize="none" autoComplete="new-password" />
       <Notice>{error}</Notice>

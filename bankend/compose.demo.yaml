@@ -5,7 +5,7 @@
 #
 # - Only the website is public. It passes /api on to the gateway. Every other port is closed.
 # - Payouts use the simulator, and also the Monnify sandbox when its keys are in demo.env. No real money moves. The emails of the demo logins are never sent; those of Ada are shown on the page.
-# - With a mailbox in demo.env (SMTP_MAIL, SMTP_PASSWORD) a visitor can sign up with a real email. `reset` deletes these accounts.
+# - With a mailbox in demo.env (SMTP_MAIL, SMTP_PASSWORD) a visitor can sign up with a real email. Their accounts stay until somebody runs `reset`.
 # - demo-keeper makes the demo logins, and repairs them after a visitor.
 # It has its own project name, containers and database, so it never touches your development data.
 
@@ -41,6 +41,7 @@ services:
     environment:
       <<: *demo-env
       SIGN_UP_DOMAINS: ${DEMO_SIGN_UP_DOMAINS-demo.elipay.example}   # scripts/demo.sh empties it when there is a mailbox
+      SHARED_LOGINS_DOMAIN: demo.elipay.example   # nobody can reset the passwords of these
       AUTH_COOKIE_SECURE: "true"   # HTTPS on a server and in Codespaces. Browsers also accept it on http://localhost.
   account-service:
     <<: *demo
