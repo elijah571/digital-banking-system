@@ -41,7 +41,9 @@ Everybody shares these logins, so their passwords and PINs can't be changed. To 
 
 ### On your phone
 
-There is also an [Android and iPhone app](mobile/README.md), made with React Native and Expo. It uses the same API and has the same look.
+**[Download the Android app (APK)](https://github.com/elijah571/digital-banking-system/releases/latest/download/elipay.apk)**, open it on the phone, and sign in with a customer login from the table. Android asks once to allow apps from outside the Play Store.
+
+The [app](mobile/README.md) is made with React Native and Expo, for Android and iPhone. It uses the same API and has the same look.
 
 ![Five screens of the mobile app](docs/images/mobile.png)
 
