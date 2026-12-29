@@ -60,7 +60,7 @@ public class AccountService {
             throw new AccountAlreadyExistsException("Account already exists for this email: " + email);
         }
 
-        String phone = localPhone(request.getPhone());
+        String phone = cleanPhone(request.getPhone());
         if (accountRepository.existsByPhone(phone)) {
             throw new AccountAlreadyExistsException(PHONE_TAKEN);
         }
@@ -105,11 +105,14 @@ public class AccountService {
         return mapToResponse(savedAccount);
     }
 
-    /** One way to write a Nigerian number, so +234 803 456 7890 and 08034567890 are the same person. */
-    private static String localPhone(String typed) {
-        String phone = typed == null ? "" : typed.replaceAll("[\\s()-]", "").replaceFirst("^\\+?234(?=[789])", "0");
-        if (!phone.matches("0[789]\\d{9}")) {
-            throw new IllegalArgumentException("Enter a Nigerian phone number, such as 08012345678");
+    /**
+     * A phone number of any country, without spaces. A Nigerian number is saved in one way, so +234 803 456 7890 and 08034567890 are the
+     * same person.
+     */
+    private static String cleanPhone(String typed) {
+        String phone = typed == null ? "" : typed.replaceAll("[\\s().-]", "").replaceFirst("^00", "+").replaceFirst("^\\+?234(?=[789]\\d{9}$)", "0");
+        if (!phone.matches("\\+?\\d{7,15}")) {
+            throw new IllegalArgumentException("Enter a phone number of 7 to 15 digits, such as 08012345678 or +447911123456");
         }
         return phone;
     }

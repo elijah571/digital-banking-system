@@ -71,6 +71,7 @@ export function OpenAccountPage({ onCancel, onCreate, isLoading = false, error =
               label="Phone number"
               type="tel"
               placeholder="08012345678"
+              hint="From any country. Outside Nigeria, start with the country code, such as +44."
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
               disabled={isLoading}

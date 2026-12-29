@@ -49,7 +49,8 @@ export default function OpenAccount() {
             );
           })}
         </View>
-        <Field label="Phone number" required value={phone} onChangeText={setPhone} placeholder="08012345678" keyboardType="phone-pad" />
+        <Field label="Phone number" required value={phone} onChangeText={setPhone} placeholder="08012345678" keyboardType="phone-pad"
+          hint="From any country. Outside Nigeria, start with the country code, such as +44." />
         <Field label="Opening deposit (NGN)" required value={amount} onChangeText={setAmount} keyboardType="decimal-pad" hint="At least ₦1,000. It is added directly to your balance." />
         <Notice>{error}</Notice>
         <Button title={`Open ${type.toLowerCase()} account`} after={ArrowRight} loading={isLoading} loadingText="Creating account…" onPress={submit}

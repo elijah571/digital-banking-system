@@ -93,7 +93,17 @@ class AccountOpeningTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"12345", "0123456789", "080123456789", "hello", " "})
+    @ValueSource(strings = {"+44 7911 ", "0044 7912 ", "+1 (415) ", "+971-50-", "020 "})
+    void aPhoneNumberOfAnyCountryIsAccepted(String start) {
+        CreateAccountRequest request = request("0");
+        String end = String.format("%06d", ThreadLocalRandom.current().nextInt(1_000_000));
+        request.setPhone(start + end);
+        String expected = start.replaceAll("[ ()-]", "").replaceFirst("^00", "+") + end;
+        assertEquals(expected, accounts.createAccount(request, Caller.internal()).getPhone());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"12345", "1234567890123456", "+44 79x1 123456", "+", "hello", " "})
     void aWrongPhoneNumberIsRefused(String phone) {
         CreateAccountRequest request = request("0");
         request.setPhone(phone);

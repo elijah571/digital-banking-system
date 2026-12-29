@@ -29,8 +29,11 @@ import java.util.regex.Pattern;
 @ConditionalOnExpression("!'${demo.shared-logins-domain:}'.isBlank()")
 public class HiddenEmailsFilter implements GlobalFilter, Ordered {
 
-    /** A Nigerian phone number: 08012345678 becomes 080*****678. Account numbers have ten digits, so they stay. */
+    /** A Nigerian phone number in any text: 08012345678 becomes 080*****678. Account numbers have ten digits, so they stay. */
     private static final Pattern PHONE = Pattern.compile("(?<![\\w.+-])((?:\\+?234|0)[789]\\d)\\d{5}(\\d{3})(?![\\w.-])");
+
+    /** The phone field of an account, whatever country it is from. Without the name of the field, some look like an account number. */
+    private static final Pattern PHONE_FIELD = Pattern.compile("(\"phone\"\\s*:\\s*\"[^\"]{0,3})[^\"]*?([^\"]{0,3}\")");
 
     private final String sharedDomain;
     private final Pattern realEmail;
@@ -87,7 +90,8 @@ public class HiddenEmailsFilter implements GlobalFilter, Ordered {
     }
 
     String hideEmails(String text) {
-        return PHONE.matcher(realEmail.matcher(text).replaceAll("$1***@")).replaceAll("$1*****$2");
+        String safe = realEmail.matcher(text).replaceAll("$1***@");
+        return PHONE.matcher(PHONE_FIELD.matcher(safe).replaceAll("$1*****$2")).replaceAll("$1*****$2");
     }
 
     /** Before the filter that writes the answer of the service, so that it writes into the decorated response. */

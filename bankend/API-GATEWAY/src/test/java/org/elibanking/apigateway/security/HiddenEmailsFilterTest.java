@@ -39,6 +39,9 @@ class HiddenEmailsFilterTest {
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {
             "{\"phone\":\"08012345678\"} | {\"phone\":\"080*****678\"}",
+            "{\"phone\":\"+447911123456\"} | {\"phone\":\"+44*****456\"}",
+            "{\"accountNumber\":\"4155550123\",\"phone\" : \"4155550123\"} | {\"accountNumber\":\"4155550123\",\"phone\" : \"415*****123\"}",
+            "{\"phone\":null,\"status\":\"ACTIVE\"} | {\"phone\":null,\"status\":\"ACTIVE\"}",
             "call +2348012345678 | call +23480*****678",
             "account 0123456785 | account 0123456785",
             "id 16e069d5-7ce3-4ed5-9136-a08012345678 | id 16e069d5-7ce3-4ed5-9136-a08012345678"})

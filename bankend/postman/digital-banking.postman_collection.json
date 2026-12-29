@@ -62,7 +62,7 @@
                   "pm.collectionVariables.set('adaEmail', `ada.${run}@postman.example`);",
                   "pm.collectionVariables.set('samEmail', `sam.${run}@postman.example`);",
                   "pm.collectionVariables.set('chidiEmail', `chidi.${run}@postman.example`);",
-                  "pm.collectionVariables.set('phone', String(run).slice(-9));",
+                  "pm.collectionVariables.set('phone', String(run).slice(-7));",
                   "pm.collectionVariables.set('password', 'Secret123');",
                   "['adaToken', 'samToken', 'chidiToken', 'adminToken', 'admin2Token', 'depositId'].forEach((name) => pm.collectionVariables.set(name, ''));"
                 ]
@@ -930,7 +930,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"accountHolderName\": \"Ada Obi\",\n  \"phone\": \"1{{phone}}\",\n  \"accountType\": \"SAVINGS\",\n  \"initialDeposit\": 1000000\n}",
+              "raw": "{\n  \"accountHolderName\": \"Ada Obi\",\n  \"phone\": \"0801{{phone}}\",\n  \"accountType\": \"SAVINGS\",\n  \"initialDeposit\": 1000000\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -988,7 +988,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"accountHolderName\": \"Simulated Account\",\n  \"phone\": \"2{{phone}}\",\n  \"accountType\": \"CURRENT\",\n  \"initialDeposit\": 2000000\n}",
+              "raw": "{\n  \"accountHolderName\": \"Simulated Account\",\n  \"phone\": \"0802{{phone}}\",\n  \"accountType\": \"CURRENT\",\n  \"initialDeposit\": 2000000\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1046,7 +1046,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"accountHolderName\": \"Chidi Eze\",\n  \"phone\": \"3{{phone}}\",\n  \"accountType\": \"SAVINGS\",\n  \"initialDeposit\": 50000\n}",
+              "raw": "{\n  \"accountHolderName\": \"Chidi Eze\",\n  \"phone\": \"0803{{phone}}\",\n  \"accountType\": \"SAVINGS\",\n  \"initialDeposit\": 50000\n}",
               "options": {
                 "raw": {
                   "language": "json"

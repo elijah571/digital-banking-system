@@ -289,18 +289,18 @@ SECOND_ADMIN=$(jq -r '.accessToken // empty' <<<"$BODY")
 # ================================================================ accounts
 echo "== Accounts — ownership"
 ACC='{"accountHolderName":"%s","phone":"%s","accountType":"%s","initialDeposit":%s}'
-call POST /accounts/create "$(printf "$ACC" Alice "0$RANDOM$RUN_ID" SAVINGS 10000)"
+call POST /accounts/create "$(printf "$ACC" Alice "0800${RUN_ID: -7}" SAVINGS 10000)"
 check "POST /accounts/create without token -> 401" 401
-call POST /accounts/create "$(printf "$ACC" Alice "1$RANDOM$RUN_ID" SAVINGS 10000)" "$Alice_TOKEN"
+call POST /accounts/create "$(printf "$ACC" Alice "0801${RUN_ID: -7}" SAVINGS 10000)" "$Alice_TOKEN"
 check "POST /accounts/create (Alice)" 201 .ownerId "$Alice_ID"; A=$(jq -r .accountNumber <<<"$BODY")
 check "     account email = login email" 201 .email "$Alice_EMAIL"
-call POST /accounts/create "$(printf "$ACC" Bob "2$RANDOM$RUN_ID" CURRENT 500)" "$Bob_TOKEN"
+call POST /accounts/create "$(printf "$ACC" Bob "0802${RUN_ID: -7}" CURRENT 500)" "$Bob_TOKEN"
 check "POST /accounts/create (Bob)" 201; B=$(jq -r .accountNumber <<<"$BODY")
-call POST /accounts/create "$(printf "$ACC" Carol "3$RANDOM$RUN_ID" SAVINGS 2000)" "$Carol_TOKEN"
+call POST /accounts/create "$(printf "$ACC" Carol "0803${RUN_ID: -7}" SAVINGS 2000)" "$Carol_TOKEN"
 check "POST /accounts/create (Carol)" 201; C=$(jq -r .accountNumber <<<"$BODY")
-call POST /accounts/create "$(printf "$ACC" Alice "4$RANDOM$RUN_ID" CURRENT 50)" "$Alice_TOKEN"
+call POST /accounts/create "$(printf "$ACC" Alice "0804${RUN_ID: -7}" CURRENT 50)" "$Alice_TOKEN"
 check "POST /accounts/create second account same email -> 409" 409
-call POST /accounts/create "$(printf "$ACC" "SIMULATED ACCOUNT" "5$RANDOM$RUN_ID" CURRENT 10000000)" "$Simulator_TOKEN"
+call POST /accounts/create "$(printf "$ACC" "SIMULATED ACCOUNT" "0805${RUN_ID: -7}" CURRENT 10000000)" "$Simulator_TOKEN"
 check "POST /accounts/create (simulator payout user)" 201 .ownerId "$Simulator_ID"; S=$(jq -r .accountNumber <<<"$BODY")
 call POST /accounts/create '{}' "$Alice_TOKEN";            check "POST /accounts/create invalid body -> 400" 400
 
@@ -318,7 +318,7 @@ check "POST /accounts/verification/admin/reviews/{ownerId} approves identity as 
 call GET /accounts/verification "" "$Alice_TOKEN"
 check "GET /accounts/verification shows approved identity" 200 .identityStatus VERIFIED
 
-call GET "/accounts/$A" "" "$Alice_TOKEN";                 check "GET  /accounts/{n} own" 200 .accountHolderName Alice
+call GET "/accounts/$A" "" "$Alice_TOKEN";                 check "GET  /accounts/{n} own" 200 .accountHolderName "Alice Tester"   # the name of the login, not the typed one
 call GET "/accounts/$A/balance" "" "$Alice_TOKEN";         check "GET  /accounts/{n}/balance own" 200 '.=="10000.00"' true
 call GET "/accounts/$B" "" "$Alice_TOKEN";                 check "GET  /accounts/{n} someone else's -> 403" 403
 call GET "/accounts/$B/balance" "" "$Alice_TOKEN";         check "GET  /accounts/{n}/balance someone else's -> 403" 403
@@ -638,7 +638,18 @@ call PATCH "/users/$ADMIN_ID" '{"role":"USER"}' "$ADMIN_TOKEN"; check "PATCH /us
 # she logs in again with the password she changed to. Carol's account was blocked by the suspicious-transfer check, and Alice can
 # hold only one account. Balances are read as a change from the start, because earlier checks moved them. The Stripe webhook is
 # signed here with openssl, using STRIPE_WEBHOOK_SECRET from .env, which is never printed.
+finish() {
+  echo
+  echo "Result: $PASS passed, $FAIL failed, $SKIP skipped"
+  [[ $FAIL -eq 0 ]] || exit 1
+  exit 0
+}
 echo "== Wallet — card deposits"
+# A deposit starts at Stripe, so without a test key there is nothing to check. On GitHub the key is the secret STRIPE_TEST_SECRET_KEY.
+if [[ -z "${STRIPE_SECRET_KEY:-$(env_value STRIPE_SECRET_KEY)}" ]]; then
+  yellow "SKIP  card deposits — STRIPE_SECRET_KEY is empty in .env"; SKIP=$((SKIP+1))
+  finish
+fi
 STRIPE_WH_SECRET="${STRIPE_WEBHOOK_SECRET:-$(env_value STRIPE_WEBHOOK_SECRET)}"
 call POST /auth/login "{\"email\":\"$Alice_EMAIL\",\"password\":\"Another789\"}"; check "POST /auth/login (Alice, after the password change)" 200
 Alice_TOKEN=$(jq -r .accessToken <<<"$BODY")
@@ -739,6 +750,4 @@ expect_deposit "a failed payment fails the deposit" "$DEP_DECLINED" FAILED
 call GET "/wallet/deposits/$DEP_DECLINED" "" "$Alice_TOKEN"; check "     the failure carries Stripe's reason" 200 .failureReason "Card declined"
 expect_balance "     and the account is unchanged" 40000.00
 
-echo
-echo "Result: $PASS passed, $FAIL failed, $SKIP skipped"
-[[ $FAIL -eq 0 ]]
+finish
