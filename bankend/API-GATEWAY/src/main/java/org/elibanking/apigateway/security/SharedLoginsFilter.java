@@ -12,10 +12,14 @@ import org.springframework.http.server.reactive.ServerHttpRequest;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ServerWebExchange;
+import org.springframework.web.util.pattern.PathPattern;
+import org.springframework.web.util.pattern.PathPatternParser;
 import reactor.core.publisher.Mono;
 
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Locale;
+import java.util.stream.Stream;
 
 /**
  * The public demo has logins that everybody shares ({@code SHARED_LOGINS_DOMAIN}). A visitor must not change their password or PIN,
@@ -29,6 +33,10 @@ public class SharedLoginsFilter implements GlobalFilter, Ordered {
     public static final String FROM_INTERNET = "X-From-Internet";
     private static final String BODY = "{\"title\":\"Forbidden\",\"status\":403,\"detail\":"
             + "\"This login is shared by everybody, so its password and PIN cannot be changed. Create your own demo account to try this.\"}";
+
+    // Patterns, because they also know a path with escaped letters, such as /wallet/p%69n.
+    private static final List<PathPattern> CHANGES = Stream.of("/api/v1/auth/change-password/**", "/api/v1/wallet/pin/**")
+            .map(PathPatternParser.defaultInstance::parse).toList();
 
     private final String sharedDomain;
 
@@ -49,12 +57,19 @@ public class SharedLoginsFilter implements GlobalFilter, Ordered {
     }
 
     private static boolean changesALogin(ServerHttpRequest request) {
-        String path = request.getPath().value();
         return !HttpMethod.GET.equals(request.getMethod())
-                && (path.startsWith("/api/v1/auth/change-password") || path.startsWith("/api/v1/wallet/pin"));
+                && CHANGES.stream().anyMatch(pattern -> pattern.matches(request.getPath().pathWithinApplication()));
     }
 
     private boolean isShared(JwtAuthenticationToken login) {
+        String email = login.getToken().getClaimAsString("email");
+        return email == null || email.toLowerCase(Locale.ROOT).endsWith(sharedDomain);
+    }
+
+    /** A login whose password is public. The super admins have the same email domain, but only the owner of the demo has their passwords. */
+    static boolean isPublic(JwtAuthenticationToken login, String sharedDomain) {
+        List<String> roles = login.getToken().getClaimAsStringList("roles");
+        if (roles != null && roles.contains("ROLE_SUPER_ADMIN")) return false;
         String email = login.getToken().getClaimAsString("email");
         return email == null || email.toLowerCase(Locale.ROOT).endsWith(sharedDomain);
     }

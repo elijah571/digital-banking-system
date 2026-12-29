@@ -22,12 +22,15 @@ import java.util.regex.Pattern;
 
 /**
  * In the public demo anybody can sign in as a staff member, and visitors sign up with their real email. So every answer to a shared
- * login ({@code SHARED_LOGINS_DOMAIN}) hides the emails of other people: person@gmail.com becomes p***@gmail.com. This is done here, in
- * one place, so a new staff page cannot forget it.
+ * login ({@code SHARED_LOGINS_DOMAIN}) hides the emails of other people, and all phone numbers: person@gmail.com becomes p***@gmail.com.
+ * This is done here, in one place, so a new staff page cannot forget it.
  */
 @Component
 @ConditionalOnExpression("!'${demo.shared-logins-domain:}'.isBlank()")
 public class HiddenEmailsFilter implements GlobalFilter, Ordered {
+
+    /** A Nigerian phone number: 08012345678 becomes 080*****678. Account numbers have ten digits, so they stay. */
+    private static final Pattern PHONE = Pattern.compile("(?<![\\w.+-])((?:\\+?234|0)[789]\\d)\\d{5}(\\d{3})(?![\\w.-])");
 
     private final String sharedDomain;
     private final Pattern realEmail;
@@ -53,8 +56,7 @@ public class HiddenEmailsFilter implements GlobalFilter, Ordered {
     }
 
     private boolean isShared(JwtAuthenticationToken login) {
-        String email = login.getToken().getClaimAsString("email");
-        return email == null || email.toLowerCase(Locale.ROOT).endsWith(sharedDomain);
+        return SharedLoginsFilter.isPublic(login, sharedDomain);
     }
 
     private ServerWebExchange hidden(ServerWebExchange exchange) {
@@ -85,7 +87,7 @@ public class HiddenEmailsFilter implements GlobalFilter, Ordered {
     }
 
     String hideEmails(String text) {
-        return realEmail.matcher(text).replaceAll("$1***@");
+        return PHONE.matcher(realEmail.matcher(text).replaceAll("$1***@")).replaceAll("$1*****$2");
     }
 
     /** Before the filter that writes the answer of the service, so that it writes into the decorated response. */

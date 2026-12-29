@@ -26,6 +26,7 @@ class SharedLoginsFilterTest {
     @CsvSource({
             "PUT,  /api/v1/wallet/pin,           Ada@demo.elipay.example,       true,  false",
             "POST, /api/v1/wallet/pin/otp,       ada@demo.elipay.example,       true,  false",
+            "PUT,  /api/v1/wallet/p%69n,         ada@demo.elipay.example,       true,  false",
             "POST, /api/v1/auth/change-password, risk@demo.elipay.example,      true,  false",
             "PUT,  /api/v1/wallet/pin,           visitor-1@visitor.elipay.example, true, true",
             "POST, /api/v1/auth/change-password, visitor-1@visitor.elipay.example, true, true",
@@ -41,7 +42,7 @@ class SharedLoginsFilterTest {
     }
 
     private boolean passes(String method, String path, String email, boolean internet) {
-        MockServerHttpRequest.BodyBuilder request = MockServerHttpRequest.method(HttpMethod.valueOf(method), path);
+        MockServerHttpRequest.BodyBuilder request = MockServerHttpRequest.method(HttpMethod.valueOf(method), java.net.URI.create(path));
         if (internet) request.header(SharedLoginsFilter.FROM_INTERNET, "1");
         Jwt.Builder jwt = Jwt.withTokenValue("t").header("alg", "ES256").subject("user-1");
         if (email != null) jwt.claim("email", email);

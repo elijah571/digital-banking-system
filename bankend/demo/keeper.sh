@@ -126,10 +126,16 @@ first_transfers() {
   log "made the first transfers"
 }
 
+# Is there no open alert of Chidi? The alerts of real people do not count, because demo staff cannot decide on them.
+no_demo_alert() {
+  api GET '/transactions/risk-alerts?reviewed=false&limit=200' "$ADMIN_1" \
+    | jq -e --arg n "$(number_of chidi)" 'map(select(.senderAccountNumber == $n)) | length == 0' >/dev/null
+}
+
 # Chidi sends almost all his money and types three wrong codes. So the risk analyst has an alert, and a blocked account.
 risk_alert() {
   local account token id amount
-  [[ "$(api GET '/transactions/risk-alerts?reviewed=false' "$ADMIN_1" | jq length)" == 0 ]] || return 0
+  no_demo_alert || return 0
   token=$(login "chidi@$DOMAIN" "$DEMO_PASSWORD"); account=$(account_of "$token")
   [[ "$(jq -r .status <<<"$account")" == ACTIVE ]] || return 0
   amount=$(jq -r '((.balance | tonumber) * 0.95 | floor | tostring) + ".00"' <<<"$account")
@@ -146,7 +152,8 @@ risk_alert() {
 # Bola withdraws 100,000, so the treasury has a payout to decide on. The daily limit allows it once a day.
 waiting_payout() {
   local token ref
-  [[ "$(api GET '/admin/payouts?state=PENDING_APPROVAL' "$ADMIN_1" | jq length)" == 0 ]] || return 0
+  api GET '/admin/payouts?state=PENDING_APPROVAL&limit=200' "$ADMIN_1" \
+    | jq -e --arg n "$BOLA" 'map(select(.accountNumber == $n)) | length == 0' >/dev/null || return 0
   token=$(login "bola@$DOMAIN" "$DEMO_PASSWORD")
   ref=$(api POST /transfers/name-enquiry "$token" '{"bankCode":"001","accountNumber":"0123456712"}' | jq -r '.nameEnquiryRef // empty')
   [[ -n "$ref" ]] || return 0
@@ -178,7 +185,7 @@ round() {
     && staff "Support Agent" support ROLE_CUSTOMER_SUPPORT && staff "Auditor" auditor ROLE_AUDITOR || return 1
   open_again ada; open_again bola
   # When staff handled the alert of Chidi, his account opens again, and risk_alert makes a new one.
-  [[ "$(api GET '/transactions/risk-alerts?reviewed=false' "$ADMIN_1" | jq length)" != 0 ]] || open_again chidi
+  if no_demo_alert; then open_again chidi; fi
   customer "Ada Obi" ada 08011110001 && customer "Bola Ade" bola 08011110002 && customer "Chidi Eze" chidi 08011110003 || return 1
   BOLA=$(number_of bola)
   jq -nc --arg n "$BOLA" '{bola:$n}' > /tmp/www/people.json

@@ -36,6 +36,16 @@ class HiddenEmailsFilterTest {
         assertEquals(expected, filter.hideEmails(text));
     }
 
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "{\"phone\":\"08012345678\"} | {\"phone\":\"080*****678\"}",
+            "call +2348012345678 | call +23480*****678",
+            "account 0123456785 | account 0123456785",
+            "id 16e069d5-7ce3-4ed5-9136-a08012345678 | id 16e069d5-7ce3-4ed5-9136-a08012345678"})
+    void hidesPhoneNumbers(String text, String expected) {
+        assertEquals(expected, filter.hideEmails(text));
+    }
+
     @Test
     void aLongTextWithoutAnEmailIsFast() {
         String text = "a".repeat(300_000);
