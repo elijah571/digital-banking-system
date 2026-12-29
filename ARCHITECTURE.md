@@ -26,13 +26,15 @@ How ELI-PAY is built, why it is built that way, and what it does not do yet. To 
 3. **One person alone cannot do a dangerous staff action.**
 4. **Each service owns its data** and can be built, tested and deployed alone.
 
-**Out of scope:** currencies other than NGN, a native mobile app, and running in many regions.
+**Out of scope:** currencies other than NGN, and running in many regions.
 
 ## 2. The system at a glance
 
 ```mermaid
 flowchart TB
-    user(["Customer or staff"]) --> web["React web app"]
+    user(["Customer or staff"]) --> web["React website"]
+    user --> app["React Native app<br/>customers only"]
+    app -->|"HTTPS, JWT"| gw
     web -->|"HTTPS, JWT"| gw["API Gateway :8080<br/>login check, roles, rate limits"]
 
     gw --> auth["auth-service :8083<br/>users, login, staff roles"]
@@ -40,6 +42,7 @@ flowchart TB
     gw --> wallet["wallet-service :8087<br/>PIN, deposits, payouts"]
     gw --> account["account-service :8081<br/>accounts, KYC, LEDGER"]
     gw --> pay["payment-service :8085<br/>payment providers"]
+    gw --> notify
 
     tx -->|"hold, settle, refund"| account
     wallet -->|"hold, settle, refund"| account
@@ -49,7 +52,7 @@ flowchart TB
     fraud -->|"read balance"| account
 
     pay <--> ext[["Stripe, Flutterwave, Monnify"]]
-    notify["notification-service :8086"] --> mail[["Email (SMTP)"]]
+    notify["notification-service :8086<br/>notices, emails, support tickets"] --> mail[["Email (SMTP)"]]
 
     auth & tx & wallet & account & pay -.->|"events"| kafka{{"Kafka"}}
     kafka -.-> fraud
@@ -74,6 +77,7 @@ flowchart LR
     tx["transaction-service"] --> d3[("transaction_db")]
     wallet["wallet-service"] --> d4[("wallet_db")]
     pay["payment-service"] --> d5[("payment_db")]
+    notify["notification-service"] --> d6[("notification_db")]
     short["gateway, auth, transaction,<br/>wallet, fraud, notification"] --> r[("Redis<br/>short-lived data only")]
 ```
 
@@ -92,7 +96,7 @@ Redis holds only data that may disappear: rate limits, hashed codes, fraud count
 | `wallet-service` | 8087 | Transfer PIN, card deposits, withdrawals, transfers to other banks, daily limits | MySQL, Redis |
 | `payment-service` | 8085 | Stripe, Flutterwave and Monnify, their signed webhooks, and the payout queue | MySQL |
 | `fraud-detection-service` | 8084 | Fraud rules for transfers and payouts | Redis |
-| `notification-service` | 8086 | Emails and security codes | Redis |
+| `notification-service` | 8086 | Notices in the app, emails, security codes, support tickets | MySQL, Redis |
 | `banking-common` | – | Shared library: money type, permissions, service tokens, event format | – |
 
 Each service has the same layers: `controller → service → repository`. ArchUnit tests check important boundaries, such as the rule that only one class may write to the ledger.
@@ -303,6 +307,7 @@ The message format and delivery rules are in [events.md](bankend/docs/events.md)
 | Ledger | Only transaction-service and wallet-service may post |
 | Database | One user for each service, with access to one database |
 | Webhooks | The signature is checked before anything is saved |
+| Identity papers | AES-256-GCM in the database, tied to the owner and the field. Every opening is in the audit log, and the papers are deleted with the decision |
 | Secrets | Each service refuses to start with a missing, weak, repeated or placeholder secret |
 | Audit | Triggers stop anyone from changing or deleting audit rows |
 | Production | Only the gateway is public, and Swagger is off |
@@ -318,7 +323,7 @@ Permissions are checked at the gateway **and** again in each service. The web ap
 | Risk analyst | Review risk alerts, blocking and unblocking accounts |
 | Treasury approver | Approve or reject bank payouts |
 | Finance and reconciliation | Ledger and reconciliation reports |
-| Customer support | Look at customers, accounts and transactions |
+| Customer support | Answer support tickets, look at customers, accounts and transactions |
 | Auditor | Look at everything except staff management, and change nothing |
 
 These actions need **two different people**:
@@ -353,9 +358,11 @@ Dangerous power is hard to **give** but easy to **take away**: blocking an accou
 flowchart LR
     dev["Push or pull request"] --> t["CI: tests for 8 services"]
     t --> e["CI: start everything,<br/>run the smoke test"]
+    e -->|"main is green"| aws["Demo server on AWS EC2:<br/>backup, build, start"]
     rel["Publish a GitHub release"] --> st["Staging"] --> pr["Production"]
 ```
 
+- **Public demo:** the EC2 server looks at `main` every 5 minutes (`demo.sh update`). It installs a commit only when all GitHub tests passed, after a backup. See [DEMO.md](docs/DEMO.md).
 - **Local:** `compose.yaml` runs all services with MySQL, Redis and Kafka.
 - **Production:** `compose.prod.yaml` expects managed MySQL, Redis and Kafka with TLS. The deploy jobs skip themselves until a server is configured.
 - **Database changes:** Flyway runs them at start. Hibernate only checks the schema.
@@ -389,6 +396,7 @@ Details are in [deploy.md](bankend/docs/deploy.md).
 
 - This is a portfolio project. It has no banking licence and has never handled real money.
 - The local setup has one Kafka broker and one MySQL server, so it is not highly available.
+- In the phone app, identity papers are sent through the website, and support tickets have no files.
 - KYC documents are reviewed by a person. There is no automatic face match or sanctions check.
 - There is no central tracing or metrics dashboard yet. Each request has an id that follows it through the logs.
 - The backend has automated tests. The web app does not have any yet.
