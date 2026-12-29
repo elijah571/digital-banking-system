@@ -26,7 +26,7 @@ public class CreateAccountRequest {
     @Email(message = "Invalid email format")
     private  String email;
 
-    @Schema(description = "Must be unique", example = "08012345678")
+    @Schema(description = "Of any country, 7 to 15 digits. Must be unique", example = "08012345678")
     @NotBlank(message = "phone number  is required")
     private  String phone;
 
