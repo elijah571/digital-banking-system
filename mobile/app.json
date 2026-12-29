@@ -7,19 +7,48 @@
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
-    "ios": { "supportsTablet": false, "bundleIdentifier": "com.elijah571.elipay" },
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.elijah571.elipay"
+    },
     "android": {
       "package": "com.elijah571.elipay",
       "allowBackup": false,
-      "adaptiveIcon": { "backgroundColor": "#171717", "foregroundImage": "./assets/adaptive-icon.png" }
+      "adaptiveIcon": {
+        "backgroundColor": "#171717",
+        "foregroundImage": "./assets/adaptive-icon.png"
+      }
     },
     "plugins": [
       "expo-router",
       "expo-secure-store",
       "expo-font",
       "expo-sharing",
-      ["expo-splash-screen", { "backgroundColor": "#171717", "image": "./assets/logo.png", "imageWidth": 140 }],
-      ["@stripe/stripe-react-native", { "enableGooglePay": false }]
-    ]
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#171717",
+          "image": "./assets/logo.png",
+          "imageWidth": 140
+        }
+      ],
+      [
+        "@stripe/stripe-react-native",
+        {
+          "enableGooglePay": false
+        }
+      ],
+      "./plugins/android-release-build"
+    ],
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "8ed4d0f3-9b81-4a10-8e4a-a9f126d1307b"
+      }
+    }
   }
 }

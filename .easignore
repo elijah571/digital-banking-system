@@ -1,0 +1,17 @@
+# Expo builds only the phone app, so nothing else is uploaded.
+# When this file exists, Expo does not read .gitignore, so the private files are listed here again.
+/*
+!/mobile
+/mobile/node_modules
+/mobile/.expo
+/mobile/dist
+/mobile/android
+/mobile/ios
+.env
+.env.*
+!.env.example
+*.jks
+*.key
+*.pem
+*.p8
+*.p12
