@@ -191,6 +191,9 @@ function Session({ restore, onEnd }) {
     transactionId: '',
   });
 
+  // What was just sent, for the status page. The form keeps its own state, so a withdrawal never shows an older transfer.
+  const [sent, setSent] = useState(null);
+
   const [deposit, setDeposit] = useState({ accountId: '', amount: '' });
   const [withdrawal, setWithdrawal] = useState({
     accountId: '',
@@ -469,12 +472,15 @@ function Session({ restore, onEnd }) {
   };
 
   const sendToBeneficiary = (beneficiary) => {
+    const bank = bankRows.find((row) => row.name === beneficiary.bank);
     setTransfer((old) => ({
       ...old,
-      type: 'Bank transfer',
-      bank: beneficiary.bank,
+      type: bank?.own ? 'Internal transfer' : 'Bank transfer',
+      bank: bank && !bank.own ? bank.name : '',
+      bankCode: bank && !bank.own ? bank.code : '',
       accountNumber: beneficiary.accountNumber,
       recipientName: '',
+      nameEnquiryRef: '',
       note: '',
     }));
     moveTo('transfers');
@@ -540,6 +546,18 @@ function Session({ restore, onEnd }) {
         isWithdrawal: false,
         isPayout: Boolean(result.payoutId),
       }));
+      setSent({
+        transactionId: String(id || ''),
+        status: result.status || 'PROCESSING',
+        isPayout: Boolean(result.payoutId),
+        isWithdrawal: false,
+        amount: toAmountString(transfer.amount),
+        recipientName: transfer.recipientName,
+        accountNumber: transfer.accountNumber,
+        bank: transfer.type === 'Bank transfer' ? transfer.bank : 'Eli‑Pay',
+        note: transfer.note,
+        sentAt: new Date().toISOString(),
+      });
       setModal(null);
 
       setActionStatus({
@@ -645,13 +663,18 @@ function Session({ restore, onEnd }) {
       }).unwrap();
 
       setPayouts((old) => [result, ...old]);
-      setTransfer((old) => ({
-        ...old,
+      setSent({
         transactionId: String(result.payoutId),
         status: result.status,
-        isWithdrawal: true,
         isPayout: false,
-      }));
+        isWithdrawal: true,
+        amount: toAmountString(withdrawal.amount),
+        recipientName: result.destinationAccountName,
+        accountNumber: withdrawal.accountNumber,
+        bank: withdrawal.bank,
+        note: 'Customer withdrawal',
+        sentAt: new Date().toISOString(),
+      });
       setModal(null);
 
       setActionStatus({
@@ -1000,12 +1023,12 @@ function Session({ restore, onEnd }) {
         return (
           <VerifyTransferPage
             email={currentUser?.email}
-            transfer={transfer}
+            transfer={sent || transfer}
             isLoading={verifyState.isLoading}
             onComplete={async (code) => {
               try {
                 await verifyTransferRequest({
-                  transactionId: transfer.transactionId,
+                  transactionId: (sent || transfer).transactionId,
                   otp: code,
                 }).unwrap();
                 moveTo('transfer-status');
@@ -1020,7 +1043,7 @@ function Session({ restore, onEnd }) {
           />
         );
       case 'transfer-status':
-        return <TransferStatusPage transfer={transfer} setView={moveTo} />;
+        return <TransferStatusPage transfer={sent || transfer} setView={moveTo} />;
       case 'settings':
         return <SettingsPage setView={moveTo} currentUser={currentUser} />;
       case 'security':

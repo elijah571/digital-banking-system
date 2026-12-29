@@ -109,7 +109,7 @@ export function TransferStatusPage({ transfer, setView }) {
               ['Reference', transfer.transactionId || '—'],
               [
                 'Date',
-                localTime(result?.createdAt),
+                localTime(result?.createdAt || transfer.sentAt),
               ],
             ].map(([label, value]) => (
               <div key={label} className="flex justify-between gap-3 py-3 text-xs">
@@ -140,9 +140,11 @@ export function TransferStatusPage({ transfer, setView }) {
               </Button>
             )}
             {needsCode && <Button onClick={() => setView('verify')}>Enter the code</Button>}
-            <Button variant="dark" onClick={() => window.print()}>
-              <Download size={15} /> Download receipt
-            </Button>
+            {completed && (
+              <Button variant="dark" onClick={() => window.print()}>
+                <Download size={15} /> Download receipt
+              </Button>
+            )}
             <Button onClick={() => setView('overview')}>
               Back to overview <ArrowRight size={15} />
             </Button>
@@ -152,7 +154,7 @@ export function TransferStatusPage({ transfer, setView }) {
         <Panel className="h-fit p-5">
           <h3 className="text-sm font-bold text-ink">Transaction details</h3>
           <p className="mt-3 text-xs leading-5 text-slate-500">
-            A downloadable receipt is generated once the transfer settles. A transaction alert is also delivered to your verified email address.
+            You can download a receipt here when the payment is complete. A transaction alert is also delivered to your verified email address.
           </p>
           <p className="mt-4 break-all rounded-xl bg-slate-50 p-3 text-[11px] text-slate-600 font-mono">
             {result?.description || transfer.note || 'Internal ledger settlement'}

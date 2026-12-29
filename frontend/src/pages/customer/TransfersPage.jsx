@@ -107,7 +107,7 @@ export function TransfersPage({
                 className="mt-1 font-semibold text-gold-800 underline"
                 onClick={() => {
                   setTransfer((old) => ({
-                    ...old, type: 'Internal transfer', accountNumber: demoRecipient, bankCode: '', recipientName: '', nameEnquiryRef: '',
+                    ...old, type: 'Internal transfer', accountNumber: demoRecipient, bank: '', bankCode: '', recipientName: '', nameEnquiryRef: '',
                   }));
                   setEnquiryDone(false);
                   setEnquiryError('');
@@ -124,7 +124,8 @@ export function TransfersPage({
               as="select"
               value={transfer.type}
               onChange={(e) => {
-                update('type', e.target.value);
+                // Another kind of transfer goes to another account, so the bank and the checked name are not right any more.
+                setTransfer((old) => ({ ...old, type: e.target.value, bank: '', bankCode: '', recipientName: '', nameEnquiryRef: '' }));
                 setEnquiryDone(false);
                 setEnquiryError('');
               }}

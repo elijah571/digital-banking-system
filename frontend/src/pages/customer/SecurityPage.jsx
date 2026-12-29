@@ -120,6 +120,8 @@ export function SecurityPage({ showToast, currentUser, accounts = [] }) {
               {otpRequested && isSharedLogin(currentUser?.email) && <DemoInbox />}
               {otpRequested && (
                 <>
+                  {/* The browser puts the saved email here, and not in the code field. */}
+                  <input type="text" name="username" autoComplete="username" value={currentUser?.email || ''} readOnly hidden />
                   <Field
                     label="Email verification code"
                     name="code"
@@ -128,6 +130,7 @@ export function SecurityPage({ showToast, currentUser, accounts = [] }) {
                     maxLength="6"
                     pattern="[0-9]{6}"
                     placeholder="Enter 6-digit code"
+                    onChange={(event) => { event.target.value = event.target.value.replace(/\D/g, ''); }}
                     required
                   />
                   <Field
