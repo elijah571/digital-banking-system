@@ -6,7 +6,7 @@ import { localTime } from '../../utils/time';
 
 export function TicketRows({ tickets, selected, onSelect, staff = false }) {
   return (
-    <ul className="max-h-[70vh] divide-y divide-slate-100 overflow-y-auto">
+    <ul className="divide-y divide-slate-100">
       {tickets.map((ticket) => {
         const [state, tone] = ticketState(ticket.status, staff);
         return (

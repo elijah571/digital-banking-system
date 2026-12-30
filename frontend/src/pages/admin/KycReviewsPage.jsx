@@ -9,7 +9,14 @@ import { ApprovalDecisionModal } from '../../components/modals/ApprovalDecisionM
 import { useKycPapersQuery, useKycReviewsQuery, useReviewKycMutation } from '../../store/api';
 import { hasPermission } from '../../utils/permissions';
 import { isSharedLogin } from '../../utils/demo';
+import { ListFilters } from '../../components/common/ListFilters';
+import { Pager } from '../../components/common/Pager';
 import { localTime } from '../../utils/time';
+import { named, newest, oldest, useList } from '../../utils/useList';
+
+// The customer who waits the longest comes first.
+const SORTS = [oldest('submittedAt'), newest('submittedAt'), named((item) => item.customerName)];
+const TYPES = [['', 'All'], ['IDENTITY', 'Identity'], ['UPGRADE', 'Upgrade']];
 
 const PAPERS = {
   NIN_SLIP: 'NIN slip or national ID', PASSPORT: 'International passport', DRIVING_LICENSE: "Driver's licence", VOTER_CARD: "Voter's card",
@@ -25,6 +32,12 @@ export function KycReviewsPage({ showToast, currentUser }) {
     item.identityStatus === 'PENDING_REVIEW' && { ...item, type: 'IDENTITY', title: 'Identity check', paper: PAPERS[item.documentType] },
     item.upgradeStatus === 'PENDING_REVIEW' && { ...item, type: 'UPGRADE', title: 'Account upgrade', paper: PAPERS[item.addressDocumentType] },
   ].filter(Boolean));
+  const [type, setType] = useState('');
+  const list = useList(applications.filter((item) => !type || item.type === type), {
+    textOf: (item) => `${item.customerName} ${item.email} ${item.accountNumber} ${item.title} ${item.paper || ''}`,
+    sorts: SORTS,
+    about: type,
+  });
 
   const decide = async (reason) => {
     const { item, approve } = decision;
@@ -54,10 +67,13 @@ export function KycReviewsPage({ showToast, currentUser }) {
         <Panel className="p-8 text-center"><Clock3 className="mx-auto text-slate-400" /><p className="mt-3 text-sm text-slate-500">Nobody is waiting for a check.</p></Panel>
       ) : (
         <div className="space-y-5">
-          {applications.map((item) => (
+          <ListFilters {...list.tools} placeholder="Name, email or account number" options={TYPES} value={type} onChange={setType} className="" />
+          {!list.total && <Panel className="p-8 text-center text-sm text-slate-500">No application matches.</Panel>}
+          {list.rows.map((item) => (
             <Application key={`${item.ownerId}-${item.type}`} item={item} canReview={canReview} own={item.ownerId === currentUser?.id}
               onDecide={(approve) => setDecision({ item, approve })} />
           ))}
+          <Pager {...list.pager} className="" />
         </div>
       )}
       {decision && (

@@ -1,16 +1,16 @@
-import { useState } from 'react';
 import { View } from 'react-native';
 import { router } from 'expo-router';
-import { ArrowRight, BadgeCheck, Clock3, ShieldCheck } from 'lucide-react-native';
+import { ArrowRight, Clock3, ShieldCheck } from 'lucide-react-native';
 import { useDispatch, useSelector } from 'react-redux';
-import { errorText, useBanksQuery, useNameEnquiryMutation, useTransferLimitsQuery } from '../../store/api';
+import { useBanksQuery, useNameEnquiryMutation, useTransferLimitsQuery } from '../../store/api';
 import { editTransfer } from '../../store/flow';
 import { c } from '../../theme';
-import { accountOptions, moneyPage, useBank } from '../../ui/bank';
+import { AccountCheck, accountOptions, bankOptions, moneyPage, useBank } from '../../ui/bank';
 import { Button, Checks, Facts, Field, LinkText, Notice, PageHeader, Panel, Select, T } from '../../ui/kit';
 import { afterLastPayment } from '../../ui/pending';
 import { Screen } from '../../ui/shell';
 import { BANK_PAYOUT_MIN, INTERNAL_TRANSFER_MIN } from '../../utils/limits';
+import { useAccountCheck } from '../../utils/useAccountCheck';
 import { exceedsBalance, isValidAmount, money, toMinorUnits } from '../../utils/money';
 
 const STEPS = ['Recipient', 'Amount', 'Review'];
@@ -20,15 +20,11 @@ function Transfers() {
   const transfer = useSelector((state) => state.flow.transfer);
   const { accounts, demoRecipient } = useBank();
   const { data: banks = [] } = useBanksQuery();
-  const [enquire, { isLoading: checking }] = useNameEnquiryMutation();
-  const [error, setError] = useState('');
+  const [enquire] = useNameEnquiryMutation();
 
   const edit = (changes) => dispatch(editTransfer(changes));
   // Another recipient must be checked again.
-  const editRecipient = (changes) => {
-    setError('');
-    edit({ ...changes, recipientName: '', nameEnquiryRef: '' });
-  };
+  const editRecipient = (changes) => edit({ ...changes, recipientName: '', nameEnquiryRef: '' });
 
   const internal = transfer.type === 'Internal transfer';
   const source = accounts.find((account) => account.id === transfer.accountId) || accounts[0];
@@ -36,16 +32,15 @@ function Transfers() {
   const used = Number(limits?.dailyLimit) > 0 ? Math.min(100, (Number(limits.usedToday) / Number(limits.dailyLimit)) * 100) : 0;
   const minimum = internal ? INTERNAL_TRANSFER_MIN : BANK_PAYOUT_MIN;
 
-  const verify = async () => {
-    setError('');
-    const asked = transfer.accountNumber;
-    try {
-      const answer = await enquire({ bankCode: internal ? banks.find((bank) => bank.own)?.code : transfer.bankCode, accountNumber: asked }).unwrap();
-      edit({ recipientName: answer.accountName, nameEnquiryRef: answer.nameEnquiryRef });
-    } catch (failure) {
-      setError(errorText(failure, 'Could not verify recipient account. Check details.'));
-    }
-  };
+  const bankCode = internal ? banks.find((bank) => bank.own)?.code : transfer.bankCode;
+  const { accountNumber } = transfer;
+  const check = useAccountCheck({
+    bankCode,
+    accountNumber,
+    done: Boolean(transfer.recipientName),
+    check: () => enquire({ bankCode, accountNumber }).unwrap(),
+    onFound: (found) => edit({ recipientName: found.accountName, nameEnquiryRef: found.nameEnquiryRef }),
+  });
 
   // Hints only. The bank decides.
   const amountError = !transfer.amount
@@ -85,15 +80,13 @@ function Transfers() {
         <Select label="Transfer type" value={transfer.type} onChange={(type) => editRecipient({ type, ...(type === 'Internal transfer' ? { bank: '', bankCode: '' } : {}) })}
           options={[{ value: 'Bank transfer', label: 'To another bank' }, { value: 'Internal transfer', label: 'To Eli‑Pay' }]} />
         {!internal && (
-          <Select label="Destination bank" required placeholder="Select a bank" value={transfer.bankCode} options={banks.filter((bank) => !bank.own).map((bank) => ({ value: bank.code, label: bank.name }))}
+          <Select label="Destination bank" required placeholder="Search for a bank" searchable value={transfer.bankCode} options={bankOptions(banks.filter((bank) => !bank.own))}
             onChange={(code) => editRecipient({ bankCode: code, bank: banks.find((bank) => bank.code === code)?.name || '' })} />
         )}
-        <Field label="Account number" required placeholder="Enter 10-digit account number" keyboardType="number-pad" maxLength={10} editable={!checking}
-          value={transfer.accountNumber} onChangeText={(text) => editRecipient({ accountNumber: text.replace(/\D/g, '') })} />
-        {transfer.recipientName
-          ? <Notice kind="success" icon={BadgeCheck}>{`Account verified · ${transfer.recipientName}`}</Notice>
-          : <Button variant="secondary" title="Verify account" loading={checking} loadingText="Verifying…" onPress={verify} disabled={transfer.accountNumber.length !== 10 || (!internal && !transfer.bankCode)} />}
-        <Notice>{error}</Notice>
+        <Field label="Account number" required placeholder="Enter 10-digit account number" keyboardType="number-pad" maxLength={10}
+          hint={bankCode ? 'We find the name when all 10 digits are there.' : 'Choose the bank first. Then we find the name.'}
+          value={accountNumber} onChangeText={(text) => editRecipient({ accountNumber: text.replace(/\D/g, '') })} />
+        <AccountCheck check={check} name={transfer.recipientName} />
         <Select label="From account" required value={source?.id} options={accountOptions(accounts)} onChange={(accountId) => edit({ accountId })} />
         <Field label="Amount (NGN)" required placeholder="0.00" keyboardType="decimal-pad" value={transfer.amount} onChangeText={(amount) => edit({ amount })}
           error={amountError} hint={`Minimum transfer amount: ${money(minimum)}`} />

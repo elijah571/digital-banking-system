@@ -9,7 +9,7 @@ import {
 import { StatusBadge } from '../feedback/StatusBadge';
 import { money } from '../../data';
 
-export function TransactionTable({ rows = [], onSelect, compact = false }) {
+export function TransactionTable({ rows = [], onSelect, compact = false, empty = 'Nothing to show here yet.' }) {
   const typeIcon = (type) => {
     switch (type?.toUpperCase()) {
       case 'DEPOSIT':
@@ -97,7 +97,7 @@ export function TransactionTable({ rows = [], onSelect, compact = false }) {
           {displayRows.length === 0 && (
             <tr>
               <td colSpan="6" className="px-5 py-12 text-center text-sm text-slate-400">
-                Nothing to show here yet.
+                {empty}
               </td>
             </tr>
           )}

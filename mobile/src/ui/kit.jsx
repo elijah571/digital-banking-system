@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { ActivityIndicator, FlatList, Image, Modal as RNModal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { Check, ChevronDown, Eye, EyeOff, X } from 'lucide-react-native';
+import { ActivityIndicator, FlatList, Image, KeyboardAvoidingView, Modal as RNModal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Check, ChevronDown, ChevronLeft, ChevronRight, Eye, EyeOff, Search, X } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { c } from '../theme';
 
@@ -91,35 +91,95 @@ export function Field({ label, required, hint, error, secureTextEntry, readOnly,
   );
 }
 
-/** A choice from a list. The list opens from the bottom of the phone. */
-export function Select({ label, required, value, options, placeholder = 'Choose', onChange, style }) {
+export function SearchField({ label = 'Search', style, ...input }) {
+  return (
+    <View style={style}>
+      <Field accessibilityLabel={label} autoCorrect={false} autoCapitalize="none" returnKeyType="search" {...input} inputStyle={{ paddingLeft: 40 }} />
+      <Search size={16} color={c.slate[400]} style={{ position: 'absolute', left: 14, top: 16, pointerEvents: 'none' }} />
+    </View>
+  );
+}
+
+/** A choice from a list. The list opens from the bottom of the phone. A long list, such as the banks, is `searchable`. */
+export function Select({ label, hideLabel, required, value, options, placeholder = 'Choose', searchable, onChange, style }) {
   const [open, setOpen] = useState(false);
+  const [text, setText] = useState('');
+  const words = text.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const found = options.filter((option) => words.every((word) => option.label.toLowerCase().includes(word)));
+  const close = () => {
+    setOpen(false);
+    setText('');
+  };
   const insets = useSafeAreaInsets();
   const chosen = options.find((option) => option.value === value);
   return (
     <View style={style}>
-      <Label label={label} required={required} />
+      {!hideLabel && <Label label={label} required={required} />}
       <Pressable accessibilityRole="button" accessibilityLabel={`${label}: ${chosen?.label || placeholder}`} onPress={() => setOpen(true)} style={[s.control, { paddingHorizontal: 14 }]}>
         <T size={14} color={chosen ? c.ink : c.slate[400]} numberOfLines={1} style={{ flex: 1 }}>{chosen?.label || placeholder}</T>
         <ChevronDown size={16} color={c.slate[500]} />
       </Pressable>
-      <RNModal visible={open} transparent animationType="slide" onRequestClose={() => setOpen(false)} statusBarTranslucent navigationBarTranslucent>
-        <Pressable accessibilityLabel="Close the list" style={s.backdrop} onPress={() => setOpen(false)} />
-        <View style={[s.sheet, { paddingBottom: insets.bottom + 12 }]}>
+      <RNModal visible={open} transparent animationType="slide" onRequestClose={close} statusBarTranslucent navigationBarTranslucent>
+        <Pressable accessibilityLabel="Close the list" style={s.backdrop} onPress={close} />
+        <KeyboardAvoidingView behavior="padding" pointerEvents="box-none" style={{ flex: 1 }}>
+        <View style={[s.sheet, { paddingBottom: insets.bottom + 12 }, searchable && { height: '75%', maxHeight: '92%' }]}>
           <T size={16} w={700} style={{ padding: 18, paddingBottom: 10 }}>{label}</T>
+          {searchable && <SearchField label="Search the list" placeholder="Type a part of the name" value={text} onChangeText={setText} style={{ marginHorizontal: 18, marginBottom: 10 }} />}
           <FlatList
-            data={options}
+            data={found}
+            keyboardShouldPersistTaps="handled"
             keyExtractor={(option) => String(option.value)}
-            ListEmptyComponent={<T color={c.slate[500]} style={{ padding: 18 }}>Nothing to choose yet.</T>}
+            ListEmptyComponent={<T color={c.slate[500]} style={{ padding: 18 }}>{text ? 'Nothing has this name.' : 'Nothing to choose yet.'}</T>}
             renderItem={({ item }) => (
-              <Pressable accessibilityRole="button" onPress={() => { onChange(item.value); setOpen(false); }} style={({ pressed }) => [s.option, pressed && { backgroundColor: c.slate[50] }]}>
+              <Pressable accessibilityRole="button" onPress={() => { onChange(item.value); close(); }} style={({ pressed }) => [s.option, pressed && { backgroundColor: c.slate[50] }]}>
                 <T size={14} w={item.value === value ? 600 : 400} style={{ flex: 1 }}>{item.label}</T>
                 {item.value === value && <Check size={17} color={c.gold[800]} />}
               </Pressable>
             )}
           />
         </View>
+        </KeyboardAvoidingView>
       </RNModal>
+    </View>
+  );
+}
+
+/** The search box, the ways to sort, and buttons that filter. Spread `tools` of useList into it. */
+export function ListTools({ text, onText, sorts, sort, onSort, placeholder, options, value, onChange, style }) {
+  return (
+    <View style={[{ gap: 10, marginBottom: 12 }, style]}>
+      <SearchField placeholder={placeholder} value={text} onChangeText={onText} />
+      <Select label="Sort by" hideLabel value={sort} options={sorts.map(([key, label]) => ({ value: key, label }))} onChange={onSort} />
+      {options && (
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+          {options.map(([key, label]) => (
+            <Pressable key={key} accessibilityRole="button" accessibilityState={{ selected: value === key }} onPress={() => onChange(key)}
+              style={{ minHeight: 40, borderRadius: 12, paddingHorizontal: 14, justifyContent: 'center', borderWidth: 1, borderColor: value === key ? c.ink : c.slate[200], backgroundColor: value === key ? c.ink : c.white }}>
+              <T size={12.5} w={600} color={value === key ? c.white : c.slate[600]}>{label}</T>
+            </Pressable>
+          ))}
+        </View>
+      )}
+    </View>
+  );
+}
+
+/** The page buttons under a list. Without a second page it only says how many rows there are. */
+export function Pager({ page, size, total, onPage, style }) {
+  if (!total) return null;
+  const pages = Math.ceil(total / size);
+  const button = (label, Icon, to, off) => (
+    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: off }} disabled={off} onPress={() => onPage(to)}
+      style={({ pressed }) => ({ width: 44, height: 44, borderRadius: 12, borderWidth: 1, borderColor: c.slate[200], backgroundColor: c.white, alignItems: 'center', justifyContent: 'center', opacity: off ? 0.4 : pressed ? 0.6 : 1 })}>
+      <Icon size={18} color={c.ink} />
+    </Pressable>
+  );
+  return (
+    <View style={[s.between, { gap: 10, paddingVertical: 12 }, style]}>
+      <T size={12} color={c.slate[500]} accessibilityLiveRegion="polite" style={{ flex: 1 }}>{page * size + 1} to {Math.min(total, (page + 1) * size)} of {total}</T>
+      {pages > 1 && button('Previous page', ChevronLeft, page - 1, page === 0)}
+      {pages > 1 && <T size={12} w={600}>{page + 1} of {pages}</T>}
+      {pages > 1 && button('Next page', ChevronRight, page + 1, page >= pages - 1)}
     </View>
   );
 }

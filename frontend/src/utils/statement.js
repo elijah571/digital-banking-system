@@ -1,3 +1,4 @@
+import { money } from '../data';
 import { localTime } from './time';
 
 const NAMES = {
@@ -19,26 +20,55 @@ const safe = (value) => {
   return /^[=+\-@\t\r]/.test(text) && !/^-?\d+(\.\d+)?$/.test(text) ? `'${text}` : text;
 };
 
+// Added in kobo, because a sum of decimals such as 0.1 is not exact.
+const total = (lines, direction) => lines.filter((line) => line.direction === direction)
+  .reduce((sum, line) => sum + Math.round(Number(line.amount) * 100), 0) / 100;
+const isIn = (line) => line.direction === 'CREDIT';
+
 export function statementCsv(lines) {
   const rows = lines.map((line) => [
     localTime(line.createdAt),
     NAMES[line.entryType] || line.entryType,
     line.reference,
-    line.direction === 'CREDIT' ? line.amount : '',
-    line.direction === 'CREDIT' ? '' : line.amount,
+    isIn(line) ? line.amount : '',
+    isIn(line) ? '' : line.amount,
     line.runningBalance,
   ]);
-  return [['Date', 'Description', 'Reference', 'Money in', 'Money out', 'Balance'], ...rows]
+  const text = [['Date', 'Description', 'Reference', 'Money in', 'Money out', 'Balance'], ...rows]
     .map((row) => row.map((cell) => `"${safe(cell).replaceAll('"', '""')}"`).join(','))
     .join('\n');
+  // The first sign tells Excel that the file is UTF-8.
+  return new Blob([`\uFEFF${text}`], { type: 'text/csv;charset=utf-8' });
 }
 
-export function saveFile(name, text) {
-  // The first sign tells Excel that the file is UTF-8.
-  const url = URL.createObjectURL(new Blob([`\uFEFF${text}`], { type: 'text/csv;charset=utf-8' }));
+/** What the PDF shows above and in its table. */
+export function statementParts(lines, { accountNumber, customerName }) {
+  const day = (line) => localTime(line?.createdAt).split(',')[0];
+  return {
+    facts: [
+      ['Account holder', customerName || 'Customer'],
+      ['Account number', accountNumber],
+      ['Period', lines.length ? `${day(lines[0])} to ${day(lines.at(-1))}` : '—'],
+      ['Balance at the end', money(lines.at(-1)?.runningBalance || 0)],
+      ['Money in', money(total(lines, 'CREDIT'))],
+      ['Money out', money(total(lines, 'DEBIT'))],
+    ],
+    rows: lines.map((line) => [
+      localTime(line.createdAt),
+      NAMES[line.entryType] || line.entryType,
+      line.reference,
+      isIn(line) ? money(line.amount) : '',
+      isIn(line) ? '' : money(line.amount),
+      money(line.runningBalance),
+    ]),
+  };
+}
+
+export function saveFile(name, blob) {
+  const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
   link.download = name;
   link.click();
-  URL.revokeObjectURL(url);
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
 }

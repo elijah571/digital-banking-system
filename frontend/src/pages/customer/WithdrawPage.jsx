@@ -1,10 +1,13 @@
-import React, { useState } from 'react';
+import React from 'react';
 import PropTypes from 'prop-types';
-import { ArrowRight, BadgeCheck, Check, Clock3 } from 'lucide-react';
+import { ArrowRight, Check, Clock3 } from 'lucide-react';
 import { PageHeader } from '../../components/layout/PageHeader';
 import { Panel } from '../../components/common/Panel';
 import { Button } from '../../components/buttons/Button';
 import { Field } from '../../components/common/Field';
+import { BankPicker } from '../../components/common/BankPicker';
+import { AccountCheck } from '../../components/common/AccountCheck';
+import { useAccountCheck } from '../../utils/useAccountCheck';
 import { money } from '../../data';
 import { isValidAmount } from '../../utils/money';
 import { BANK_PAYOUT_MIN } from '../../utils/limits';
@@ -20,31 +23,16 @@ export function WithdrawPage({
   isLoading = false,
   error = '',
 }) {
-  const [enquiryLoading, setEnquiryLoading] = useState(false);
-  const [enquiryError, setEnquiryError] = useState('');
-
-  const verifyDestination = async () => {
-    setEnquiryLoading(true);
-    setEnquiryError('');
-    try {
-      const result = await onEnquiry?.();
-      if (result?.accountName) {
-        setWithdrawal((old) => ({
-          ...old,
-          verified: true,
-          recipient: result.accountName,
-          nameEnquiryRef: result.nameEnquiryRef || '',
-        }));
-      }
-    } catch (err) {
-      setEnquiryError(
-        err?.data?.detail || err?.data?.message || err?.message || 'Could not verify recipient bank account.'
-      );
-      setWithdrawal((old) => ({ ...old, verified: false }));
-    } finally {
-      setEnquiryLoading(false);
-    }
-  };
+  const { bankCode, accountNumber } = withdrawal;
+  const check = useAccountCheck({
+    bankCode,
+    accountNumber,
+    done: Boolean(withdrawal.verified),
+    check: () => onEnquiry({ bankCode, accountNumber }),
+    onFound: (found) => setWithdrawal((old) => ({
+      ...old, verified: true, recipient: found.accountName, nameEnquiryRef: found.nameEnquiryRef || '',
+    })),
+  });
 
   return (
     <div className="fade-in">
@@ -64,7 +52,6 @@ export function WithdrawPage({
                 className="mt-1 font-semibold text-gold-800 underline"
                 onClick={() => {
                   setWithdrawal((old) => ({ ...old, ...DEMO_OWN_ACCOUNT, verified: false, nameEnquiryRef: '' }));
-                  setEnquiryError('');
                 }}
               >
                 Use my demo bank account
@@ -87,81 +74,30 @@ export function WithdrawPage({
               ))}
             </Field>
 
-            <Field
+            <BankPicker
               label="Destination bank"
-              as="select"
-              value={withdrawal.bankCode || ''}
-              onChange={(e) => {
-                const selected = bankOptions.find((bank) => bank.code === e.target.value);
-                setWithdrawal((old) => ({
-                  ...old,
-                  bankCode: e.target.value,
-                  bank: selected?.name || '',
-                  verified: false,
-                  nameEnquiryRef: '',
-                }));
-                setEnquiryError('');
-              }}
+              banks={bankOptions}
+              value={bankCode}
+              onChange={(bank) => setWithdrawal((old) => ({ ...old, bankCode: bank.code, bank: bank.name, verified: false, nameEnquiryRef: '' }))}
               disabled={isLoading}
               required
-            >
-              <option value="">Select destination bank</option>
-              {bankOptions.map((bank) => (
-                <option key={bank.code} value={bank.code}>
-                  {bank.name}
-                </option>
-              ))}
-            </Field>
+            />
 
-            <div className="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
-              <Field
-                label="Account number"
-                inputMode="numeric"
-                maxLength="10"
-                placeholder="Enter 10-digit account number"
-                value={withdrawal.accountNumber}
-                onChange={(e) => {
-                  setWithdrawal((old) => ({
-                    ...old,
-                    accountNumber: e.target.value.replace(/\D/g, ''),
-                    verified: false,
-                    nameEnquiryRef: '',
-                  }));
-                  setEnquiryError('');
-                }}
-                disabled={isLoading}
-                required
-              />
-              <Button
-                type="button"
-                variant="secondary"
-                className="h-[44px]"
-                onClick={verifyDestination}
-                disabled={
-                  withdrawal.accountNumber?.length !== 10 ||
-                  !withdrawal.bankCode ||
-                  enquiryLoading ||
-                  isLoading
-                }
-                isLoading={enquiryLoading}
-                loadingText="Verifying…"
-              >
-                Verify account
-              </Button>
-            </div>
-
-            {withdrawal.verified && (
-              <div className="flex items-center gap-2 rounded-xl border border-green-100 bg-green-50 px-3.5 py-3 text-xs font-semibold text-green-800 fade-in">
-                <BadgeCheck size={16} className="text-green-700 shrink-0" />
-                <span>Verified account name: {withdrawal.recipient}</span>
-              </div>
-            )}
-
-            {enquiryError && (
-              <p role="alert" className="rounded-xl bg-rose-50 p-3 text-xs text-rose-700">
-                {enquiryError}
-              </p>
-            )}
+            <Field
+              label="Account number"
+              inputMode="numeric"
+              autoComplete="off"
+              maxLength="10"
+              placeholder="Enter 10-digit account number"
+              value={accountNumber}
+              onChange={(e) => setWithdrawal((old) => ({
+                ...old, accountNumber: e.target.value.replace(/\D/g, ''), verified: false, nameEnquiryRef: '',
+              }))}
+              hint={bankCode ? 'We find the name when all 10 digits are there.' : 'Choose the bank first. Then we find the name.'}
+              disabled={isLoading}
+              required
+            />
+            <AccountCheck check={check} name={withdrawal.verified ? withdrawal.recipient : ''} />
 
             <Field
               label="Amount (NGN)"

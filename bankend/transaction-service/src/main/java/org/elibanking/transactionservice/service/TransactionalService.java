@@ -686,7 +686,7 @@ public class TransactionalService {
         return amount.setScale(2).toPlainString();
     }
 
-    private TransactionResponse mapToResponse(Transaction transaction) {
+    public TransactionResponse mapToResponse(Transaction transaction) {
         TransactionResponse response = new TransactionResponse();
         response.setId(transaction.getId());
         response.setSenderAccountNumber(transaction.getSenderAccountNumber());

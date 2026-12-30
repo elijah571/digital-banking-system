@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ArrowRight, Check, Clock3, Download } from 'lucide-react';
+import { ArrowRight, Check, Clock3 } from 'lucide-react';
 import { PageHeader } from '../../components/layout/PageHeader';
 import { Panel } from '../../components/common/Panel';
 import { Button } from '../../components/buttons/Button';
@@ -12,7 +12,7 @@ import {
 } from '../../store/api';
 import { money } from '../../data';
 import { localTime } from '../../utils/time';
-import { printReceipt } from '../../utils/receipt';
+import { ReceiptButton } from '../../components/transactions/ReceiptButton';
 
 export function TransferStatusPage({ transfer, setView }) {
   const { data: transaction } = useTransactionQuery(transfer.transactionId, {
@@ -141,9 +141,7 @@ export function TransferStatusPage({ transfer, setView }) {
             )}
             {needsCode && <Button onClick={() => setView('verify')}>Enter the code</Button>}
             {completed && (
-              <Button variant="dark" onClick={() => printReceipt(money(Number(transfer.amount) || 0), [...details, ['Status', 'Completed']])}>
-                <Download size={15} /> Download receipt
-              </Button>
+              <ReceiptButton variant="dark" amount={money(Number(transfer.amount) || 0)} rows={[...details, ['Status', 'Completed']]} reference={transfer.transactionId} />
             )}
             <Button onClick={() => setView('overview')}>
               Back to overview <ArrowRight size={15} />

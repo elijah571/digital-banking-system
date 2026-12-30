@@ -12,9 +12,11 @@ import lombok.extern.slf4j.Slf4j;
 import org.elibanking.transactionservice.dto.PaymentAttempt;
 import org.elibanking.transactionservice.dto.TransactionRequest;
 import org.elibanking.transactionservice.dto.TransactionResponse;
+import org.elibanking.transactionservice.entity.TransactionStatus;
 import org.elibanking.transactionservice.exception.TransactionAccessDeniedException;
 import org.elibanking.transactionservice.security.Caller;
 import org.elibanking.transactionservice.service.IdempotentTransfers;
+import org.elibanking.transactionservice.service.TransactionSearch;
 import org.elibanking.transactionservice.service.TransactionalService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -33,6 +35,7 @@ import tools.jackson.databind.ObjectMapper;
 public class TransactionController {
 
     private final TransactionalService transactionalService;
+    private final TransactionSearch search;
     private final IdempotentTransfers idempotentTransfers;
     private final ObjectMapper json;
 
@@ -111,7 +114,8 @@ public class TransactionController {
     @Operation(summary = "List all transactions (ADMIN)",
             description = "Transactions, newest first. Keyset-paginated (Issue 15): pass `limit` (default 50, max 200) "
                     + "and the opaque `cursor` returned in the `X-Next-Cursor` response header to fetch the next page. "
-                    + "The response body stays a plain JSON array for backward compatibility.")
+                    + "The response body stays a plain JSON array for backward compatibility. With `page` (from 0) this is a search instead: "
+                    + "`q` looks in the reference, the account numbers and the description, and the `X-Total-Count` header has the number of matches.")
     @ApiResponse(responseCode = "200", description = "A page of transactions; `X-Next-Cursor` header carries the next cursor (absent on the last page)")
     @ApiResponse(responseCode = "400", description = "Invalid pagination cursor",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
@@ -121,16 +125,25 @@ public class TransactionController {
             @RequestParam(defaultValue = "50") int limit,
             @Parameter(description = "Opaque keyset cursor from a previous page's X-Next-Cursor header")
             @RequestParam(required = false) String cursor,
+            @Parameter(description = "Page number from 0. Turns on the search")
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) String q,
+            @RequestParam(required = false) List<TransactionStatus> status,
+            @RequestParam(defaultValue = "NEWEST") TransactionSearch.Order sort,
             Caller caller) {
         if (!caller.hasPermission(org.elibanking.common.security.AdminRbac.TRANSACTIONS_READ)) {
             throw new TransactionAccessDeniedException("Transaction read permission required");
         }
-        TransactionalService.TransactionPage page = transactionalService.getAllTransactions(cursor, limit);
-        ResponseEntity.BodyBuilder response = ResponseEntity.ok();
-        if (page.nextCursor() != null) {
-            response.header("X-Next-Cursor", page.nextCursor());
+        if (page != null) {
+            var found = search.find(q, status, sort, page, limit).map(transactionalService::mapToResponse);
+            return ResponseEntity.ok().header("X-Total-Count", String.valueOf(found.getTotalElements())).body(found.getContent());
         }
-        return response.body(page.items());
+        TransactionalService.TransactionPage newest = transactionalService.getAllTransactions(cursor, limit);
+        ResponseEntity.BodyBuilder response = ResponseEntity.ok();
+        if (newest.nextCursor() != null) {
+            response.header("X-Next-Cursor", newest.nextCursor());
+        }
+        return response.body(newest.items());
     }
 
     @GetMapping("/account/{accountNumber}")

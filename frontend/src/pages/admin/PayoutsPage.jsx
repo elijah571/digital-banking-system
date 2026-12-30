@@ -13,7 +13,15 @@ import {
   useManualReviewPayoutsQuery,
   useReroutePayoutMutation,
 } from '../../store/api';
+import { ListFilters } from '../../components/common/ListFilters';
+import { Pager } from '../../components/common/Pager';
 import { isSuperAdmin } from '../../utils/permissions';
+import { highest, lowest, named, newest, oldest, useList } from '../../utils/useList';
+
+const amount = (payout) => payout.amount;
+// The payout that waits the longest comes first.
+const SORTS = [oldest('createdAt'), newest('createdAt'), highest(amount), lowest(amount)];
+const MERCHANT_SORTS = [named((merchant) => merchant.businessName), ['Z', 'Name Z to A', (a, b) => named((merchant) => merchant.businessName)[2](b, a)]];
 
 export function PayoutsPage({
   payouts = [],
@@ -31,9 +39,16 @@ export function PayoutsPage({
   const [actionError, setActionError] = useState('');
   const [busyAction, setBusyAction] = useState(null);
   const { data: reviewPayouts = [], isLoading: reviewLoading, isError: reviewError, refetch: refreshReview } =
-    useManualReviewPayoutsQuery({ limit: 100 }, { skip: !canRead });
+    useManualReviewPayoutsQuery({ limit: 200 }, { skip: !canRead });
   const { data: merchants = [] } =
     useAdminMerchantsQuery(undefined, { skip: !isSuperAdmin(currentUser) });
+  const pending = useList(payouts, { textOf: (payout) => `${payout.id} ${payout.name} ${payout.bank}`, sorts: SORTS });
+  const review = useList(reviewPayouts, {
+    textOf: (payout) => `${payout.payoutId} ${payout.destinationAccountName || ''} ${payout.destinationAccountNumber || ''} ${payout.bankCode} `
+      + `${payout.activeProvider || ''} ${payout.failureReason || ''}`,
+    sorts: SORTS,
+  });
+  const shops = useList(merchants, { textOf: (merchant) => `${merchant.businessName} ${merchant.id}`, sorts: MERCHANT_SORTS });
   const [reroutePayout] = useReroutePayoutMutation();
   const [cancelAndRefund] = useCancelAndRefundPayoutMutation();
 
@@ -116,12 +131,15 @@ export function PayoutsPage({
           </Button>
         </div>
 
+        {payouts.length > 0 && <ListFilters {...pending.tools} placeholder="Customer, person or bank" className="border-b border-slate-100 p-4" />}
         <PayoutTable
-          payouts={payouts}
+          payouts={pending.rows}
+          empty={payouts.length ? 'No payout matches.' : undefined}
           onReview={setSelected}
           onDecision={canDecide ? handleDecision : undefined}
           decisionLoadingId={decisionLoadingId}
         />
+        <Pager {...pending.pager} />
       </Panel>
 
       <Panel className="mt-5 overflow-hidden">
@@ -136,10 +154,12 @@ export function PayoutsPage({
         </div>
         {actionError && <p role="alert" className="m-4 rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800">{actionError}</p>}
         {reviewError ? <p role="alert" className="p-5 text-sm text-rose-700">The manual review queue could not be loaded.</p> : reviewLoading ? <p className="p-5 text-sm text-slate-500">Loading manual review queue…</p> : reviewPayouts.length ? (
+          <>
+          <ListFilters {...review.tools} placeholder="Person, account, provider or reason" className="border-b border-slate-100 p-4" />
           <div className="overflow-x-auto">
             <table className="w-full min-w-[900px] text-left">
               <thead><tr className="border-b border-slate-100 text-[10px] font-bold uppercase tracking-wider text-slate-400"><th className="px-5 py-3">Payout</th><th className="px-4 py-3">Amount</th><th className="px-4 py-3">Provider</th><th className="px-4 py-3">Retries / failure</th><th className="px-5 py-3">Operations</th></tr></thead>
-              <tbody>{reviewPayouts.map((payout) => <tr key={payout.payoutId} className="border-b border-slate-50 last:border-0">
+              <tbody>{review.rows.map((payout) => <tr key={payout.payoutId} className="border-b border-slate-50 last:border-0">
                 <td className="px-5 py-3"><p className="text-xs font-semibold text-ink">#{payout.payoutId} · {payout.destinationAccountName || 'Bank recipient'}</p><p className="mt-1 text-[10px] text-slate-500">{payout.bankCode} · account ending {payout.destinationAccountNumber?.slice(-4) || '—'} · {payout.state}</p></td>
                 <td className="px-4 py-3 text-xs font-bold text-ink">{money(Number(payout.amount))} {payout.currency}</td>
                 <td className="px-4 py-3"><span className="text-xs text-slate-700">{payout.activeProvider || 'Unassigned'}</span>{canDecide && <select aria-label={`Reroute provider for payout ${payout.payoutId}`} className="mt-1 block rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs" value={providerById[payout.payoutId] || 'monnify'} onChange={(event) => setProviderById((current) => ({ ...current, [payout.payoutId]: event.target.value }))}><option value="flutterwave">Flutterwave</option><option value="monnify">Monnify</option></select>}</td>
@@ -148,13 +168,18 @@ export function PayoutsPage({
               </tr>)}</tbody>
             </table>
           </div>
+          {!review.total && <p className="p-6 text-center text-xs text-slate-500">No payout matches.</p>}
+          <Pager {...review.pager} />
+          </>
         ) : <p className="p-6 text-sm text-slate-500">No payouts currently require manual review.</p>}
       </Panel>
 
       {/* Only Flutterwave has this list. */}
       {merchants.length > 0 && <Panel className="mt-5 overflow-hidden">
         <div className="flex items-center gap-2 border-b border-slate-100 p-5"><Store size={16} className="text-slate-500"/><div><h2 className="text-sm font-bold text-ink">Flutterwave merchant directory</h2><p className="mt-0.5 text-[10px] text-slate-400">Business names are returned in alphabetical order.</p></div></div>
-        <ul className="divide-y divide-slate-100">{merchants.map((merchant) => <li key={merchant.id} className="flex items-center justify-between gap-4 px-5 py-3"><span className="text-xs font-semibold text-ink">{merchant.businessName}</span><span className="font-mono text-[10px] text-slate-500">{merchant.id}</span></li>)}</ul>
+        <ListFilters {...shops.tools} placeholder="Business name" className="border-b border-slate-100 p-4" />
+        <ul className="divide-y divide-slate-100">{shops.rows.map((merchant) => <li key={merchant.id} className="flex items-center justify-between gap-4 px-5 py-3"><span className="text-xs font-semibold text-ink">{merchant.businessName}</span><span className="font-mono text-[10px] text-slate-500">{merchant.id}</span></li>)}</ul>
+        <Pager {...shops.pager} />
       </Panel>}
 
       {selected && (

@@ -52,7 +52,7 @@ These values are built into the app, so anybody can read them. Never put a secre
 | `src/ui` | The shared look: buttons, forms, menu, dialogs |
 | `src/store` | The API calls (RTK Query) and the payment that is being filled in |
 | `src/session.js` | Signing in, renewing the login and signing out |
-| `src/utils` | Money, dates, history, statement and safe payment retries |
+| `src/utils` | Money, dates, history, PDF and CSV files, lists with search and pages, account checks and safe payment retries |
 
 - **The login is safe on the phone.** The refresh token is in the Keychain or Keystore. The access token is only in memory. The
   password and the PIN are never saved.

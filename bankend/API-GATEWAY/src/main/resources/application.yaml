@@ -25,6 +25,7 @@ spring:
                 allowed-origin-patterns: ${CORS_ALLOWED_ORIGINS:http://localhost:3000,http://localhost:5173}
                 allowed-methods: GET,POST,PUT,PATCH,DELETE,OPTIONS
                 allowed-headers: "*"
+                exposed-headers: X-Total-Count,X-Next-Cursor
                 allow-credentials: true
           default-filters:
             # payment-service also adds CORS headers; keep only one copy

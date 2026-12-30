@@ -8,7 +8,11 @@ import { Button } from '../../components/buttons/Button';
 import { TicketRows } from '../../components/support/TicketRows';
 import { TicketTalk } from '../../components/support/TicketTalk';
 import { useCloseTicketMutation, useOpenTicketMutation, useTicketQuery, useTicketsQuery, useWriteTicketMutation } from '../../store/api';
+import { ListFilters } from '../../components/common/ListFilters';
 import { CATEGORIES } from '../../utils/tickets';
+import { newest, oldest, useList } from '../../utils/useList';
+
+const SORTS = [newest('updatedAt'), oldest('updatedAt')];
 
 const LIVE = { pollingInterval: 10000, skipPollingIfUnfocused: true, refetchOnMountOrArgChange: true };
 
@@ -16,7 +20,8 @@ const LIVE = { pollingInterval: 10000, skipPollingIfUnfocused: true, refetchOnMo
 export function SupportPage({ setView, showToast, ticketId, setTicketId }) {
   const tickets = useTicketsQuery(undefined, LIVE);
   const [openTicket, opening] = useOpenTicketMutation();
-  const rows = tickets.data || [];
+  const all = tickets.data || [];
+  const { rows, tools, pager } = useList(all, { textOf: (row) => `${row.subject} ${row.id} ${row.status}`, sorts: SORTS });
   const send = async (event) => {
     event.preventDefault();
     const fields = new FormData(event.currentTarget);
@@ -41,7 +46,8 @@ export function SupportPage({ setView, showToast, ticketId, setTicketId }) {
 
       <div className="mb-6 grid items-start gap-5 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]">
         <div className={ticketId ? 'hidden lg:block' : ''}>
-          <ListPanel title="Your tickets" icon={MessageSquare} query={tickets} rows={rows} empty="You have no tickets yet" action="New ticket" onAction={() => setTicketId('new')}>
+          {all.length > 0 && <ListFilters {...tools} placeholder="Subject or number" className="mb-3" />}
+          <ListPanel title="Your tickets" icon={MessageSquare} query={tickets} rows={rows} pager={pager} empty={all.length ? 'No ticket matches' : 'You have no tickets yet'} action="New ticket" onAction={() => setTicketId('new')}>
             <TicketRows tickets={rows} selected={ticketId === 'new' ? undefined : ticketId} onSelect={setTicketId} />
           </ListPanel>
         </div>
@@ -117,7 +123,7 @@ export function SupportPage({ setView, showToast, ticketId, setTicketId }) {
             ],
             [
               'Where can I download my account statement?',
-              'Navigate to Transactions and click "Download statement". You get a file with the date, description, amount and balance of every movement. It opens in Excel or Google Sheets.',
+              'Navigate to Transactions and click "Download statement". Choose PDF, to read, print or send, or CSV, for Excel and Google Sheets. It has the date, description, amount and balance of every movement.',
             ],
             [
               'How do I upgrade my account limits?',

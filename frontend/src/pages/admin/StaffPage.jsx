@@ -5,12 +5,15 @@ import { Panel } from '../../components/common/Panel';
 import { Field } from '../../components/common/Field';
 import { Button } from '../../components/buttons/Button';
 import { ListPanel } from '../../components/common/ListPanel';
+import { ListFilters } from '../../components/common/ListFilters';
 import { ApprovalDecisionModal } from '../../components/modals/ApprovalDecisionModal';
 import { StatusBadge } from '../../components/feedback/StatusBadge';
 import { useCreateStaffMutation, useUpdateUserMutation, useUsersQuery } from '../../store/api';
 import { hasPermission, roleLabel, staffRoles } from '../../utils/permissions';
 import { localTime } from '../../utils/time';
+import { named, newest, oldest, useList } from '../../utils/useList';
 
+const SORTS = [newest('createdAt'), oldest('createdAt'), named((user) => user.fullName), ['ROLE', 'Role A to Z', named((user) => roleLabel(user.role))[2]]];
 const normal = (role) => (role === 'ADMIN' ? 'ROLE_SUPER_ADMIN' : role);
 
 /** Staff only. Giving access waits for a second super admin; taking access away works at once. The backend enforces both. */
@@ -26,7 +29,10 @@ export function StaffPage({ currentUser, showToast, setView }) {
   const [update, updateState] = useUpdateUserMutation();
   const [create, createState] = useCreateStaffMutation();
   const users = query.data || [];
-  const staff = users.filter((user) => user.role !== 'USER');
+  const { rows: staff, total, tools, pager } = useList(users.filter((user) => user.role !== 'USER'), {
+    textOf: (user) => `${user.fullName} ${user.email} ${roleLabel(user.role)} ${user.enabled ? 'active' : 'disabled'}`,
+    sorts: SORTS,
+  });
 
   const ask = (user, body, title, effect) => {
     setError('');
@@ -79,7 +85,8 @@ export function StaffPage({ currentUser, showToast, setView }) {
         </Panel>
       )}
 
-      <ListPanel title={`${staff.length} staff`} icon={UserCog} query={query} rows={staff} empty="No staff yet">
+      <ListFilters {...tools} placeholder="Name, email or role" />
+      <ListPanel title={`${total} staff`} icon={UserCog} query={query} rows={staff} pager={pager} empty="Nobody matches">
         <ul className="divide-y divide-slate-100">
           {staff.map((user) => {
             const self = user.id === currentUser?.id;

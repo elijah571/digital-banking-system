@@ -1,4 +1,5 @@
 import { baseApi } from './baseApi';
+import { onePage } from './onePage';
 
 export const accountsApi = baseApi.injectEndpoints({
   endpoints: (build) => ({
@@ -26,6 +27,11 @@ export const accountsApi = baseApi.injectEndpoints({
         url: '/api/v1/accounts',
         params: { limit, ...(cursor ? { cursor } : {}) },
       }),
+      providesTags: ['Account'],
+    }),
+    searchAccounts: build.query({
+      query: (params) => ({ url: '/api/v1/accounts', params }),
+      transformResponse: onePage,
       providesTags: ['Account'],
     }),
     accountStatement: build.query({
@@ -112,6 +118,7 @@ export const {
   useAccountBalanceQuery,
   useLazyAccountBalanceQuery,
   useAllAccountsQuery,
+  useSearchAccountsQuery,
   useLazyAllAccountsQuery,
   useAccountStatementQuery,
   useLazyAccountStatementQuery,

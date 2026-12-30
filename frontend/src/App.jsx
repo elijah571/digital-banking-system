@@ -46,7 +46,6 @@ import {
 import {
   baseApi,
   refreshSession,
-  useAdminAuditQuery,
   useAdjustAccountMutation,
   useNotificationsQuery,
   useReadNotificationsMutation,
@@ -257,10 +256,6 @@ function Session({ restore, onEnd }) {
   const { data: reconciliationData } = useReconciliationQuery(undefined, {
     skip: !hasSession || !adminMode || !hasPermission(currentUser, 'reconciliation.read'),
   });
-  const { data: auditData, isError: auditFailed } = useAdminAuditQuery(
-    { limit: 100 },
-    { skip: !hasSession || !adminMode || view !== 'audit-log' || !hasPermission(currentUser, 'audit.logs.read') }
-  );
   const { data: adminUsers = [] } = useUsersQuery(undefined, {
     skip: !hasSession || !adminMode || !hasPermission(currentUser, 'customers.read'),
   });
@@ -271,7 +266,7 @@ function Session({ restore, onEnd }) {
     skip: !hasSession || !adminMode || !hasPermission(currentUser, 'transactions.read'),
   });
   const { data: payoutRows = [], refetch: refetchPayouts, isFetching: payoutsFetching } = usePendingPayoutsQuery(
-    { state: 'PENDING_APPROVAL' },
+    { state: 'PENDING_APPROVAL', limit: 200 },
     { skip: !hasSession || !adminMode || !hasPermission(currentUser, 'payouts.read') }
   );
 
@@ -321,6 +316,7 @@ function Session({ restore, onEnd }) {
         } · •••• ${payout.destinationAccountNumber?.slice(-4) || ''}`,
         amount: Number(payout.amount),
         risk: payout.state || payout.status || 'PENDING_APPROVAL',
+        createdAt: payout.createdAt,
         requested: localTime(payout.createdAt),
       }))
     );
@@ -983,19 +979,8 @@ function Session({ restore, onEnd }) {
             onSubmit={submitTransfer}
             demoRecipient={accountNumbers.includes(demoRecipient) ? undefined : demoRecipient}
             bankOptions={bankRows.filter((bank) => !bank.own)}
-            onEnquiry={async () => {
-              const result = await nameEnquiryRequest({
-                bankCode:
-                  transfer.type === 'Internal transfer' ? bankRows.find((bank) => bank.own)?.code : transfer.bankCode,
-                accountNumber: transfer.accountNumber,
-              }).unwrap();
-              setTransfer((old) => ({
-                ...old,
-                recipientName: result.accountName,
-                nameEnquiryRef: result.nameEnquiryRef,
-              }));
-              return result;
-            }}
+            ownBankCode={bankRows.find((bank) => bank.own)?.code}
+            onEnquiry={(account) => nameEnquiryRequest(account).unwrap()}
           />
         );
       case 'transfer-review':
@@ -1028,18 +1013,7 @@ function Session({ restore, onEnd }) {
             setWithdrawal={setWithdrawal}
             onSubmit={submitWithdrawal}
             bankOptions={bankRows.filter((bank) => !bank.own)}
-            onEnquiry={async () => {
-              const result = await nameEnquiryRequest({
-                bankCode: withdrawal.bankCode,
-                accountNumber: withdrawal.accountNumber,
-              }).unwrap();
-              setWithdrawal((old) => ({
-                ...old,
-                recipient: result.accountName,
-                nameEnquiryRef: result.nameEnquiryRef,
-              }));
-              return result;
-            }}
+            onEnquiry={(account) => nameEnquiryRequest(account).unwrap()}
           />
         );
       case 'kyc':
@@ -1063,6 +1037,7 @@ function Session({ restore, onEnd }) {
           <TransactionsPage
             transactions={transactions}
             accounts={accounts}
+            customerName={currentUser?.fullName}
             onSelect={(tx) => setModal({ kind: 'transaction', transaction: tx })}
           />
         );
@@ -1070,6 +1045,7 @@ function Session({ restore, onEnd }) {
         return (
           <BeneficiariesPage
             banks={bankRows}
+            onEnquiry={(account) => nameEnquiryRequest(account).unwrap()}
             showToast={notify}
             onSend={sendToBeneficiary}
           />
@@ -1143,12 +1119,10 @@ function Session({ restore, onEnd }) {
       case 'risk-alerts':
         return <RiskAlertsPage showToast={notify} currentUser={currentUser} />;
       case 'audit-log':
-        return <AuditLogPage entries={auditData?.entries || []} failed={auditFailed} />;
+        return <AuditLogPage currentUser={currentUser} />;
       case 'customers':
         return (
           <CustomersPage
-            users={adminUsers}
-            accounts={adminAccounts}
             currentUser={currentUser}
             onAdjust={adjustAccount}
             onUserStatus={setUserEnabled}

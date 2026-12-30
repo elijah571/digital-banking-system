@@ -1,4 +1,5 @@
 import { baseApi } from './baseApi';
+import { onePage } from './onePage';
 
 export const transactionsApi = baseApi.injectEndpoints({
   endpoints: (build) => ({
@@ -40,6 +41,11 @@ export const transactionsApi = baseApi.injectEndpoints({
       }),
       providesTags: ['Transaction'],
     }),
+    searchTransactions: build.query({
+      query: (params) => ({ url: '/api/v1/transactions', params }),
+      transformResponse: onePage,
+      providesTags: ['Transaction'],
+    }),
     riskAlerts: build.query({
       query: (reviewed = false) => ({ url: '/api/v1/transactions/risk-alerts', params: { reviewed, limit: 200 } }),
       providesTags: ['RiskAlert'],
@@ -75,6 +81,7 @@ export const {
   useTransactionQuery,
   useLazyTransactionQuery,
   useAllTransactionsQuery,
+  useSearchTransactionsQuery,
   useLazyAllTransactionsQuery,
   useTransactionHistoryQuery,
   useRiskAlertsQuery,

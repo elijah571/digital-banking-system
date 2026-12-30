@@ -50,6 +50,34 @@ class HiddenEmailsFilterTest {
     }
 
     @Test
+    void shortensTheNamesInTheStaffListOfPayouts() {
+        assertEquals("{\"destinationAccountName\":\"NGOZI A*** E***\",\"state\":\"SENT TO BANK\"}",
+                HiddenEmailsFilter.hidePayees("{\"destinationAccountName\":\"NGOZI ADA EZE\",\"state\":\"SENT TO BANK\"}"));
+        String simulated = "{\"destinationAccountName\":\"SIMULATED ACCOUNT 6785\"}";
+        assertEquals(simulated, HiddenEmailsFilter.hidePayees(simulated));
+        assertEquals("{\"destinationAccountName\":null}", HiddenEmailsFilter.hidePayees("{\"destinationAccountName\":null}"));
+    }
+
+    @Test
+    void aSharedLoginCannotSearchInTheHiddenEmails() {
+        assertEquals("q=jane%40gm&page=0&contacts=false", queryOf("support@demo.elipay.example", "q=jane%40gm&contacts=true&page=0"));
+        assertEquals("q=jane%40gm&contacts=true&page=0", queryOf("jane@gmail.com", "q=jane%40gm&contacts=true&page=0"));
+        assertEquals("limit=50", queryOf("support@demo.elipay.example", "limit=50"));
+    }
+
+    private String queryOf(String email, String query) {
+        var request = MockServerHttpRequest.method(org.springframework.http.HttpMethod.GET, java.net.URI.create("/api/v1/users?" + query)).header(SharedLoginsFilter.FROM_INTERNET, "1");
+        var jwt = Jwt.withTokenValue("t").header("alg", "ES256").subject("user-1").claim("email", email).build();
+        var exchange = MockServerWebExchange.from(request.build()).mutate().principal(Mono.<Principal>just(new JwtAuthenticationToken(jwt))).build();
+        var seen = new java.util.concurrent.atomic.AtomicReference<String>();
+        filter.filter(exchange, next -> {
+            seen.set(next.getRequest().getURI().getRawQuery());
+            return Mono.empty();
+        }).block();
+        return seen.get();
+    }
+
+    @Test
     void aLongTextWithoutAnEmailIsFast() {
         String text = "a".repeat(300_000);
         assertEquals(text, assertTimeoutPreemptively(Duration.ofSeconds(2), () -> filter.hideEmails(text)));

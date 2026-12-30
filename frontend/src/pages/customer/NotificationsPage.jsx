@@ -6,10 +6,22 @@ import { Panel } from '../../components/common/Panel';
 import { Button } from '../../components/buttons/Button';
 import { Modal } from '../../components/modals/Modal';
 import { NoticeList } from '../../components/notifications/NoticeList';
+import { ListFilters } from '../../components/common/ListFilters';
+import { Pager } from '../../components/common/Pager';
+import { newest, oldest, useList } from '../../utils/useList';
+
+const KINDS = [['', 'All'], ['NEW', 'Not read'], ['MONEY', 'Money'], ['SECURITY', 'Security']];
+const SORTS = [newest('createdAt'), oldest('createdAt')];
 
 export function NotificationsPage({ notices, failed, onReadAll, onOpen, onDelete, onDeleteAll, currentUser }) {
   const [asking, setAsking] = useState(false);
+  const [kind, setKind] = useState('');
   const items = notices?.items || [];
+  const list = useList(items.filter((item) => !kind || (kind === 'NEW' ? !item.read : item.kind.startsWith(kind))), {
+    textOf: (item) => `${item.title} ${item.message}`,
+    sorts: SORTS,
+    about: kind,
+  });
   return (
     <div className="fade-in">
       <PageHeader
@@ -22,11 +34,17 @@ export function NotificationsPage({ notices, failed, onReadAll, onOpen, onDelete
           </div>
         )}
       />
+      {items.length > 0 && <div className="max-w-3xl"><ListFilters {...list.tools} placeholder="Search messages" options={KINDS} value={kind} onChange={setKind} /></div>}
       <Panel className="max-w-3xl px-5 py-2 sm:px-6">
         {failed && !notices ? (
           <p role="alert" className="py-8 text-center text-xs text-rose-700">Your notifications could not be loaded. We try again in a moment.</p>
+        ) : notices && items.length > 0 && !list.total ? (
+          <p className="py-8 text-center text-xs text-slate-500">No message matches.</p>
         ) : notices ? (
-          <NoticeList items={items} onOpen={onOpen} onDelete={onDelete} />
+          <>
+            <NoticeList items={list.rows} onOpen={onOpen} onDelete={onDelete} />
+            <Pager {...list.pager} className="border-t border-slate-100 py-3" />
+          </>
         ) : (
           <p className="py-8 text-center text-xs text-slate-500">Loading…</p>
         )}

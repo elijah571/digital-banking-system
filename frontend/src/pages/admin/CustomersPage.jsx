@@ -1,22 +1,27 @@
 import React, { useState } from 'react';
-import { Search } from 'lucide-react';
 import { PageHeader } from '../../components/layout/PageHeader';
 import { Panel } from '../../components/common/Panel';
 import { StatusBadge } from '../../components/feedback/StatusBadge';
 import { AdjustBalanceModal } from '../../components/modals/AdjustBalanceModal';
+import { ListFilters } from '../../components/common/ListFilters';
+import { Pager } from '../../components/common/Pager';
+import { useSearchAccountsQuery, useSearchUsersQuery } from '../../store/api';
 import { money } from '../../data';
+import { isSharedLogin } from '../../utils/demo';
+import { useServerList } from '../../utils/useList';
 import { hasPermission, isSuperAdmin, staffRoles } from '../../utils/permissions';
 
+const SORTS = [['NEWEST', 'Newest first'], ['OLDEST', 'Oldest first'], ['NAME', 'Name A to Z']];
+const STATUSES = [['', 'All'], ['true', 'Active'], ['false', 'Disabled']];
+
 export function CustomersPage({
-  users = [],
-  accounts = [],
   onBlock,
   onAdjust,
   onUserStatus,
   onRoleChange,
   currentUser,
 }) {
-  const [query, setQuery] = useState('');
+  const [enabled, setEnabled] = useState('');
   const [adjustingAccount, setAdjustingAccount] = useState(null);
   const [adjustError, setAdjustError] = useState('');
   const [adjustBusy, setAdjustBusy] = useState(false);
@@ -29,9 +34,17 @@ export function CustomersPage({
   const canManageStaff = hasPermission(currentUser, 'admin.users.manage');
   const canAdjustLedger = isSuperAdmin(currentUser);
 
-  const results = users.filter((user) =>
-    `${user.fullName} ${user.email}`.toLowerCase().includes(query.toLowerCase())
+  const { params, tools, pager } = useServerList({ sorts: SORTS, about: enabled });
+  const query = useSearchUsersQuery({ ...params, ...(enabled ? { enabled } : {}) }, { refetchOnMountOrArgChange: true });
+  const { rows: results = [], total = 0 } = query.data || {};
+  // Only the accounts of the people on this page.
+  const { data: owned } = useSearchAccountsQuery(
+    { page: 0, limit: 100, ownerId: results.map((user) => user.id).join(',') },
+    { skip: !results.length || !hasPermission(currentUser, 'accounts.read'), refetchOnMountOrArgChange: true }
   );
+  const accounts = owned?.rows || [];
+  // The shared demo logins do not see the emails of visitors, and the bank does not search in them either.
+  const hidden = isSharedLogin(currentUser?.email) && !currentUser?.roles?.includes('ROLE_SUPER_ADMIN');
 
   const handleAdjustSubmit = async ({ account, action, amount, reason }) => {
     setAdjustError('');
@@ -96,17 +109,7 @@ export function CustomersPage({
         description="Search customer profiles, inspect accounts, and record audited double-entry balance adjustments."
       />
 
-      <div className="mb-4">
-        <label className="relative block w-full max-w-sm">
-          <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-          <input
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            className="form-control pl-9"
-            placeholder="Search name or email..."
-          />
-        </label>
-      </div>
+      <ListFilters {...tools} placeholder={hidden ? 'Name' : 'Name or email'} options={STATUSES} value={enabled} onChange={setEnabled} />
 
       <Panel className="overflow-hidden">
         <div className="overflow-x-auto">
@@ -207,9 +210,10 @@ export function CustomersPage({
 
         {results.length === 0 && (
           <p className="p-8 text-center text-xs text-slate-400">
-            No customer records found matching your search.
+            {query.isError ? 'The customers could not be loaded. Refresh and try again.' : query.isLoading ? 'Loading…' : 'No customer matches.'}
           </p>
         )}
+        <Pager {...pager(total)} />
       </Panel>
 
       {adjustingAccount && (

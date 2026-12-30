@@ -2,13 +2,17 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import { Plus, Send, Users } from 'lucide-react-native';
 import { useDispatch } from 'react-redux';
-import { errorText, useAddBeneficiaryMutation, useBanksQuery, useBeneficiariesQuery, useRemoveBeneficiaryMutation } from '../../store/api';
+import { errorText, useAddBeneficiaryMutation, useBanksQuery, useBeneficiariesQuery, useNameEnquiryMutation, useRemoveBeneficiaryMutation } from '../../store/api';
 import { editTransfer } from '../../store/flow';
 import { c } from '../../theme';
-import { Button, Field, LinkText, Notice, PageHeader, Panel, Select, T, Tile } from '../../ui/kit';
+import { AccountCheck, bankOptions } from '../../ui/bank';
+import { Button, Field, LinkText, ListTools, Notice, PageHeader, Pager, Panel, Select, T, Tile } from '../../ui/kit';
 import { go, Screen, useShell } from '../../ui/shell';
+import { useAccountCheck } from '../../utils/useAccountCheck';
+import { named, newest, oldest, useList } from '../../utils/useList';
 
-const EMPTY = { name: '', bankCode: '', accountNumber: '' };
+const EMPTY = { name: '', nameEnquiryRef: '', bankCode: '', accountNumber: '' };
+const SORTS = [named((row) => row.name), newest('createdAt'), oldest('createdAt'), ['BANK', 'Bank A to Z', named((row) => row.bankName)[2]]];
 
 export default function Beneficiaries() {
   const dispatch = useDispatch();
@@ -20,14 +24,29 @@ export default function Beneficiaries() {
   const { data: banks = [] } = useBanksQuery();
   const [adding, setAdding] = useState(false);
   const [form, setForm] = useState(EMPTY);
+  const { rows, total, tools, pager } = useList(saved, { textOf: (row) => `${row.name} ${row.bankName} ${row.accountNumber}`, sorts: SORTS });
+  const [enquire] = useNameEnquiryMutation();
+  const { bankCode, accountNumber } = form;
+  const check = useAccountCheck({
+    bankCode,
+    accountNumber,
+    done: Boolean(form.name),
+    check: () => enquire({ bankCode, accountNumber }).unwrap(),
+    onFound: (found) => setForm((old) => ({ ...old, name: found.accountName, nameEnquiryRef: found.nameEnquiryRef })),
+  });
+  // Another account must be checked again.
+  const edit = (changes) => {
+    setError('');
+    setForm((old) => ({ ...old, ...changes, name: '', nameEnquiryRef: '' }));
+  };
 
   const add = async () => {
     setError('');
     try {
-      await addOne({ ...form, name: form.name.trim() }).unwrap();
+      await addOne({ bankCode, accountNumber, nameEnquiryRef: form.nameEnquiryRef }).unwrap();
       setForm(EMPTY);
       setAdding(false);
-      notify('Beneficiary saved.', 'success');
+      notify(`${form.name} was saved.`, 'success');
     } catch (failure) {
       setError(errorText(failure, 'The beneficiary could not be saved.'));
     }
@@ -58,15 +77,17 @@ export default function Beneficiaries() {
       {adding && (
         <Panel style={{ padding: 18, gap: 16, marginBottom: 14 }}>
           <T size={15} w={700}>Add a beneficiary</T>
-          <Field label="Recipient name" required placeholder="Full legal name" maxLength={120} value={form.name} onChangeText={(name) => setForm({ ...form, name })} />
-          <Select label="Bank" required placeholder="Select a bank" value={form.bankCode} options={banks.map((bank) => ({ value: bank.code, label: bank.name }))} onChange={(bankCode) => setForm({ ...form, bankCode })} />
-          <Field label="Account number" required placeholder="10-digit account number" keyboardType="number-pad" maxLength={10} value={form.accountNumber} onChangeText={(text) => setForm({ ...form, accountNumber: text.replace(/\D/g, '') })}
-            hint="Saved to your profile, so you see it on every device." />
+          <T color={c.slate[500]} style={{ marginTop: -10 }}>Choose the bank and type the account number. The bank gives us the name.</T>
+          <Select label="Bank" required placeholder="Select a bank" searchable value={bankCode} options={bankOptions(banks)} onChange={(code) => edit({ bankCode: code })} />
+          <Field label="Account number" required placeholder="10-digit account number" keyboardType="number-pad" maxLength={10} value={accountNumber} onChangeText={(text) => edit({ accountNumber: text.replace(/\D/g, '') })} />
+          <AccountCheck check={check} name={form.name} />
           <Notice>{error}</Notice>
-          <Button title="Save beneficiary" loading={saving} loadingText="Saving…" disabled={!form.name.trim() || !form.bankCode || form.accountNumber.length !== 10} onPress={add} />
+          <Button title="Save beneficiary" loading={saving} loadingText="Saving…" disabled={!form.name} onPress={add} />
         </Panel>
       )}
-      {saved.map((person) => (
+      {saved.length > 0 && <ListTools {...tools} placeholder="Name, bank or account number" />}
+      {saved.length > 0 && !total && <T color={c.slate[500]} style={{ textAlign: 'center', padding: 24 }}>No beneficiary matches.</T>}
+      {rows.map((person) => (
         <Panel key={person.id} style={{ padding: 18, marginBottom: 14 }}>
           <View style={{ flexDirection: 'row', gap: 12 }}>
             <View style={{ width: 44, height: 44, borderRadius: 12, backgroundColor: c.gold[50], alignItems: 'center', justifyContent: 'center' }}>
@@ -81,6 +102,7 @@ export default function Beneficiaries() {
           <Button variant="secondary" icon={Send} title="Send money" style={{ marginTop: 14 }} onPress={() => send(person)} />
         </Panel>
       ))}
+      <Pager {...pager} />
       {!saved.length && !adding && (
         <Panel style={{ padding: 30, alignItems: 'center' }}>
           <Tile icon={Users} size={48} bg={c.slate[100]} color={c.slate[500]} />

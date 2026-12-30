@@ -21,7 +21,10 @@ import {
   useUsersQuery,
 } from '../../store/api';
 import { hasPermission, isSuperAdmin, roleLabel } from '../../utils/permissions';
+import { ListFilters } from '../../components/common/ListFilters';
+import { Pager } from '../../components/common/Pager';
 import { localTime } from '../../utils/time';
+import { newest, oldest, useList } from '../../utils/useList';
 
 const STATUSES = [
   ['PENDING', 'Waiting'],
@@ -31,6 +34,7 @@ const STATUSES = [
 ];
 const TONES = { PENDING: 'amber', APPROVED: 'green', REJECTED: 'red', EXPIRED: 'slate' };
 const POLL_MS = 30000;
+const SORTS = [newest('createdAt'), oldest('createdAt')];
 
 const when = localTime;
 const same = (a, b) => Boolean(a && b) && String(a).toLowerCase() === String(b).toLowerCase();
@@ -314,6 +318,11 @@ function RequestList({ title, icon, query, status, toItem, personName }) {
   // currentData is empty while another status loads, so old rows never show under the new heading.
   const rows = query.currentData;
   const label = STATUSES.find(([value]) => value === status)[1].toLowerCase();
+  const list = useList((rows || []).map(toItem).map((item) => ({ ...item, createdAt: item.raw.createdAt })), {
+    textOf: (item) => `${item.title} ${item.detail} ${item.reason || ''} ${personName(item.raw.requestedBy, item.raw.requestedByEmail)}`,
+    sorts: SORTS,
+    about: status,
+  });
   return (
     <Panel className="overflow-hidden">
       <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
@@ -329,11 +338,14 @@ function RequestList({ title, icon, query, status, toItem, personName }) {
       ) : rows.length === 0 ? (
         <EmptyState icon={icon} title={status === 'PENDING' ? 'Nothing is waiting' : `No ${label} requests`} />
       ) : (
-        <ul className="divide-y divide-slate-100">
-          {rows.map((row) => (
-            <RequestRow key={row.id} item={toItem(row)} personName={personName} />
-          ))}
-        </ul>
+        <>
+          <ListFilters {...list.tools} placeholder="Name, account or reason" className="border-b border-slate-100 p-4" />
+          {!list.total && <p className="p-6 text-center text-xs text-slate-500">No request matches.</p>}
+          <ul className="divide-y divide-slate-100">
+            {list.rows.map((item) => <RequestRow key={item.id} item={item} personName={personName} />)}
+          </ul>
+          <Pager {...list.pager} />
+        </>
       )}
     </Panel>
   );

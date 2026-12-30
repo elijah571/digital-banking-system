@@ -1,16 +1,17 @@
 import { useState } from 'react';
 import { View } from 'react-native';
-import { ArrowRight, BadgeCheck, Clock3 } from 'lucide-react-native';
+import { ArrowRight, Clock3 } from 'lucide-react-native';
 import { useDispatch, useSelector } from 'react-redux';
 import { DEMO, DEMO_OWN_ACCOUNT } from '../../config';
 import { errorText, useBanksQuery, useCreateWithdrawalMutation, useCurrentUserQuery, useNameEnquiryMutation } from '../../store/api';
 import { editWithdrawal, pendingFound, submitted } from '../../store/flow';
 import { c } from '../../theme';
-import { accountOptions, moneyPage, PinDialog, useBank } from '../../ui/bank';
+import { AccountCheck, accountOptions, bankOptions, moneyPage, PinDialog, useBank } from '../../ui/bank';
 import { Button, Checks, Field, LinkText, Notice, PageHeader, Panel, Select, T } from '../../ui/kit';
 import { afterLastPayment } from '../../ui/pending';
 import { go, Screen } from '../../ui/shell';
 import { BANK_PAYOUT_MIN } from '../../utils/limits';
+import { useAccountCheck } from '../../utils/useAccountCheck';
 import { exceedsBalance, isValidAmount, money, toAmountString, toMinorUnits } from '../../utils/money';
 import { pay } from '../../utils/payment';
 
@@ -21,28 +22,23 @@ function Withdraw() {
   const { data: user } = useCurrentUserQuery();
   const { data: allBanks = [] } = useBanksQuery();
   const banks = allBanks.filter((bank) => !bank.own);
-  const [enquire, { isLoading: checking }] = useNameEnquiryMutation();
+  const [enquire] = useNameEnquiryMutation();
   const [send, { isLoading }] = useCreateWithdrawalMutation();
   const [asking, setAsking] = useState(false);
-  const [error, setError] = useState('');
   const [pinError, setPinError] = useState('');
 
   const edit = (changes) => dispatch(editWithdrawal(changes));
-  const editBank = (changes) => {
-    setError('');
-    edit({ ...changes, recipientName: '', nameEnquiryRef: '' });
-  };
+  const editBank = (changes) => edit({ ...changes, recipientName: '', nameEnquiryRef: '' });
   const source = accounts.find((account) => account.id === form.accountId) || accounts[0];
 
-  const verify = async () => {
-    setError('');
-    try {
-      const answer = await enquire({ bankCode: form.bankCode, accountNumber: form.accountNumber }).unwrap();
-      edit({ recipientName: answer.accountName, nameEnquiryRef: answer.nameEnquiryRef });
-    } catch (failure) {
-      setError(errorText(failure, 'Could not verify recipient bank account.'));
-    }
-  };
+  const { bankCode, accountNumber } = form;
+  const check = useAccountCheck({
+    bankCode,
+    accountNumber,
+    done: Boolean(form.recipientName),
+    check: () => enquire({ bankCode, accountNumber }).unwrap(),
+    onFound: (found) => edit({ recipientName: found.accountName, nameEnquiryRef: found.nameEnquiryRef }),
+  });
 
   const confirm = async (pin) => {
     setPinError('');
@@ -86,14 +82,12 @@ function Withdraw() {
           </Notice>
         )}
         <Select label="From account" required value={source?.id} options={accountOptions(accounts)} onChange={(accountId) => edit({ accountId })} />
-        <Select label="Destination bank" required placeholder="Select destination bank" value={form.bankCode} options={banks.map((bank) => ({ value: bank.code, label: bank.name }))}
+        <Select label="Destination bank" required placeholder="Search for a bank" searchable value={bankCode} options={bankOptions(banks)}
           onChange={(code) => editBank({ bankCode: code, bank: banks.find((bank) => bank.code === code)?.name || '' })} />
-        <Field label="Account number" required placeholder="Enter 10-digit account number" keyboardType="number-pad" maxLength={10} editable={!checking}
-          value={form.accountNumber} onChangeText={(text) => editBank({ accountNumber: text.replace(/\D/g, '') })} />
-        {form.recipientName
-          ? <Notice kind="success" icon={BadgeCheck}>{`Verified account name: ${form.recipientName}`}</Notice>
-          : <Button variant="secondary" title="Verify account" loading={checking} loadingText="Verifying…" disabled={form.accountNumber.length !== 10 || !form.bankCode} onPress={verify} />}
-        <Notice>{error}</Notice>
+        <Field label="Account number" required placeholder="Enter 10-digit account number" keyboardType="number-pad" maxLength={10}
+          hint={bankCode ? 'We find the name when all 10 digits are there.' : 'Choose the bank first. Then we find the name.'}
+          value={accountNumber} onChangeText={(text) => editBank({ accountNumber: text.replace(/\D/g, '') })} />
+        <AccountCheck check={check} name={form.recipientName} />
         <Field label="Amount (NGN)" required placeholder="0.00" keyboardType="decimal-pad" value={form.amount} onChangeText={(amount) => edit({ amount })} error={amountError} hint={`Minimum withdrawal amount: ${money(BANK_PAYOUT_MIN)}`} />
         <Button title="Review withdrawal" after={ArrowRight} disabled={!source || !form.recipientName || !form.amount || Boolean(amountError)} onPress={() => { setPinError(''); setAsking(true); }} />
       </Panel>
