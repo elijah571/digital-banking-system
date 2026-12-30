@@ -50,7 +50,7 @@ The transfer PIN of the three customers is `1234`. Only Ada's email codes are sh
 | Feature | What happens |
 |---|---|
 | **Account** | Sign up with a 6-digit email code, open a savings or current account, and see the balance and activity |
-| **Send money** | To another customer at once, or to another bank after a check of the receiver's name. Saved beneficiaries make it faster |
+| **Send money** | To another customer at once, or to another bank after a check of the receiver's name. The name appears as soon as the account number is complete. Save a beneficiary with only the bank and the number |
 | **Add money** | By card, with Stripe. Card details never touch our servers |
 | **Withdraw** | To a bank account in the customer's own name |
 | **Transfer PIN** | Protects every payment. An unusual transfer also needs a code from the email |
@@ -58,7 +58,7 @@ The transfer PIN of the three customers is `1234`. Only Ada's email codes are sh
 | **Identity check** | Send a picture of a paper and a short face video. An approved upgrade raises the daily limit to ₦5,000,000 |
 | **Support tickets** | Report a problem and talk with the support team in the app |
 | **Notifications** | A notice in the app and an email about money and security. Open, read and delete them |
-| **History** | Search and filter transactions, share a receipt, and download a statement |
+| **History** | Search, sort and page through transactions. Receipts are PDF files, and statements are PDF or CSV |
 
 | Send money | Talk with support |
 |---|---|

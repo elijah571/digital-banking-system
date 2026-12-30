@@ -96,6 +96,30 @@ class StaffAccessApprovalTest {
     }
 
     @Test
+    void staffSearchTheUsersPageByPage() throws Exception {
+        String person = user("USER");
+        String colleague = user("ROLE_AUDITOR");
+        String mark = "Find " + person.substring(0, 8);
+        jdbc.update("UPDATE users SET full_name = CONCAT(?, ' B') WHERE id = ?", mark, person);
+        jdbc.update("UPDATE users SET full_name = CONCAT(?, ' A'), enabled = b'0' WHERE id = ?", mark, colleague);
+        String url = "/api/v1/users?page=0&q=" + mark.replace(" ", "%20");
+
+        assertEquals(List.of(colleague, person), found(first, "ADMIN", url + "&sort=NAME"));
+        assertEquals(List.of(person), found(first, "ADMIN", url + "&enabled=true"));
+        assertEquals(List.of(person), found(first, "ADMIN", "/api/v1/users?page=0&q=" + person + "%40role"));
+        assertEquals(List.of(), found(first, "ADMIN", "/api/v1/users?page=0&contacts=false&q=" + person + "%40role"), "emails stay hidden");
+    }
+
+    private List<String> found(String who, String role, String url) throws Exception {
+        var answer = mvc.perform(request(HttpMethod.GET, java.net.URI.create(url))
+                .header("Authorization", "Bearer " + TestTokens.userToken(who, role))).andReturn().getResponse();
+        assertEquals(200, answer.getStatus(), answer.getContentAsString());
+        List<String> ids = JsonPath.read(answer.getContentAsString(), "$[*].id");
+        assertEquals(String.valueOf(ids.size()), answer.getHeader("X-Total-Count"));
+        return ids;
+    }
+
+    @Test
     void takingAccessAwayWorksAtOnce() throws Exception {
         String staff = user("ROLE_AUDITOR");
         assertEquals(200, patch(first, staff, "{\"role\":\"USER\"}").getStatus());

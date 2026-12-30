@@ -234,7 +234,7 @@ public class AccountService {
         return accountNumber;
     }
 
-    private AccountResponse mapToResponse(Account account) {
+    public AccountResponse mapToResponse(Account account) {
         AccountResponse response = new AccountResponse();
         response.setId(account.getId());
         response.setOwnerId(account.getOwnerId());

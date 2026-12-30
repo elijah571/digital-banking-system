@@ -1,10 +1,8 @@
 import React from 'react';
-import { Download } from 'lucide-react';
 import { Modal } from './Modal';
-import { Button } from '../buttons/Button';
 import { StatusBadge } from '../feedback/StatusBadge';
 import { money } from '../../data';
-import { printReceipt } from '../../utils/receipt';
+import { ReceiptButton } from '../transactions/ReceiptButton';
 
 export function TransactionDetailsModal({
   isOpen = true,
@@ -48,13 +46,12 @@ export function TransactionDetailsModal({
       </div>
 
       {transaction.status === 'COMPLETED' && (
-        <Button
-          variant="secondary"
-          className="mt-5 w-full"
-          onClick={() => printReceipt(money(Math.abs(Number(transaction.amount) || 0)), [['Description', transaction.title], ...details])}
-        >
-          <Download size={15} /> Download receipt
-        </Button>
+        <ReceiptButton
+          className="mt-5"
+          amount={money(Math.abs(Number(transaction.amount) || 0))}
+          rows={[['Description', transaction.title], ...details]}
+          reference={transaction.id}
+        />
       )}
     </Modal>
   );

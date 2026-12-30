@@ -12,8 +12,10 @@ import { useAllAccountsQuery, useReviewRiskAlertMutation, useRiskAlertsQuery, us
 import { money } from '../../data';
 import { hasPermission } from '../../utils/permissions';
 import { localTime } from '../../utils/time';
+import { highest, lowest, newest, oldest, useList } from '../../utils/useList';
 
 const VIEWS = [['open', 'To review'], ['done', 'Reviewed']];
+const SORTS = [newest('createdAt'), oldest('createdAt'), highest((row) => row.amount), lowest((row) => row.amount)];
 const OUTCOMES = {
   FRAUD: ['Fraud', 'Someone else tried to use this account. Keep it blocked.', 'red'],
   SAFE: ['Safe', 'It was the customer, who made a mistake. You can then ask to unblock the account.', 'green'],
@@ -21,7 +23,6 @@ const OUTCOMES = {
 
 export function RiskAlertsPage({ currentUser, showToast }) {
   const [view, setView] = useState('open');
-  const [text, setText] = useState('');
   const [reviewing, setReviewing] = useState(null);
   const [unblocking, setUnblocking] = useState(null);
   const mayDecide = hasPermission(currentUser, 'risk.alerts.resolve');
@@ -30,17 +31,19 @@ export function RiskAlertsPage({ currentUser, showToast }) {
   const { data: accounts = [] } = useAllAccountsQuery(undefined, { skip: !hasPermission(currentUser, 'accounts.read'), refetchOnMountOrArgChange: true });
   const { data: waiting = [] } = useUnblockRequestsQuery('PENDING', { skip: !mayUnblock, refetchOnMountOrArgChange: true });
 
-  const wanted = text.trim().toLowerCase();
-  const rows = (query.currentData || []).filter((row) =>
-    `${row.id} ${row.senderAccountNumber} ${row.receiverAccountNumber} ${row.description || ''}`.toLowerCase().includes(wanted));
+  const { rows, total, tools, pager } = useList(query.currentData || [], {
+    textOf: (row) => `${row.id} ${row.senderAccountNumber} ${row.receiverAccountNumber} ${row.description || ''} ${row.note || ''}`,
+    sorts: SORTS,
+    about: view,
+  });
 
   return (
     <div className="fade-in">
       <PageHeader title="Risk alerts"
         description="Transfers that were stopped after three wrong security codes. The money already went back to the sender, and the sender's account was blocked." />
-      <ListFilters text={text} onText={setText} placeholder="Account number or description" options={VIEWS} value={view} onChange={setView} />
-      <ListPanel title={`${rows.length} alert${rows.length === 1 ? '' : 's'}`} icon={ShieldAlert}
-        query={{ ...query, isLoading: !query.currentData && !query.isError && !query.isUninitialized }} rows={rows}
+      <ListFilters {...tools} placeholder="Account number or description" options={VIEWS} value={view} onChange={setView} />
+      <ListPanel title={`${total} alert${total === 1 ? '' : 's'}`} icon={ShieldAlert}
+        query={{ ...query, isLoading: !query.currentData && !query.isError && !query.isUninitialized }} rows={rows} pager={pager}
         empty={view === 'open' ? 'Nothing to review' : 'No reviewed alerts'}>
         <ul className="divide-y divide-slate-100">
           {rows.map((row) => {

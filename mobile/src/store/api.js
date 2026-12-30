@@ -134,7 +134,7 @@ export const api = createApi({
     changePin: build.mutation({ query: (body) => ({ url: '/api/v1/wallet/pin', method: 'PUT', body }) }),
 
     // { unread, items: [{ id, kind, title, message, createdAt, read }] }, the newest first
-    notifications: build.query({ query: () => '/api/v1/notifications', providesTags: ['Notification'] }),
+    notifications: build.query({ query: () => '/api/v1/notifications?limit=100', providesTags: ['Notification'] }),
     readNotifications: build.mutation({
       query: (upTo) => ({ url: '/api/v1/notifications/read', method: 'POST', params: { upTo } }),
       // The app shows it at once. The next load brings what the server says.

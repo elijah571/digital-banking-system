@@ -98,7 +98,7 @@ The last 14 copies are in `~/elipay-backups`. To put one back, run `./scripts/de
 - **The super admins are private.** Their passwords are random and are only in `demo.env` on the server.
 - **It repairs itself.** `demo-keeper` checks every 5 minutes. It adds demo money, opens the blocked accounts of the demo logins after 20 minutes, and keeps a payout, a risk alert, a support ticket and sample identity papers for staff to work on.
 - **No live keys.** The script refuses a live Stripe key, and any Monnify address that is not the sandbox.
-- **No names of real people.** The name check of the Monnify sandbox answers with real names, so the demo shows only a part: `ELIJAH P***`.
+- **Names of account owners.** A signed-in customer sees the whole name before sending money, as in every bank app, at most 20 checks in 10 minutes. The Monnify sandbox can answer with the names of real people. So the shared staff logins see only a part in the payout queue (`ELIJAH P***`), and what is saved in the shared customer logins is removed after an hour. The staff search of a shared login does not look in emails or phone numbers.
 
 ## Emails: let people create an account
 

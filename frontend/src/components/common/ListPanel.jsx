@@ -1,9 +1,10 @@
 import React from 'react';
 import { Panel } from './Panel';
+import { Pager } from './Pager';
 import { EmptyState } from '../feedback/EmptyState';
 
-/** A titled list that always says if it is loading, failed or empty. */
-export function ListPanel({ title, subtitle, icon, query, rows, empty, action, onAction, children }) {
+/** A titled list that always says if it is loading, failed or empty. With {@code pager}, it has page buttons. */
+export function ListPanel({ title, subtitle, icon, query, rows, empty, action, onAction, pager, children }) {
   return (
     <Panel className="overflow-hidden">
       <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
@@ -26,7 +27,10 @@ export function ListPanel({ title, subtitle, icon, query, rows, empty, action, o
       ) : rows.length === 0 ? (
         <EmptyState icon={icon} title={empty} />
       ) : (
-        children
+        <>
+          {children}
+          {pager && <Pager {...pager} />}
+        </>
       )}
     </Panel>
   );

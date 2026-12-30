@@ -1,9 +1,15 @@
 import { baseApi } from './baseApi';
+import { onePage } from './onePage';
 
 export const adminApi = baseApi.injectEndpoints({
   endpoints: (build) => ({
     users: build.query({
       query: (params) => ({ url: '/api/v1/users', params }),
+      providesTags: ['User'],
+    }),
+    searchUsers: build.query({
+      query: (params) => ({ url: '/api/v1/users', params }),
+      transformResponse: onePage,
       providesTags: ['User'],
     }),
     user: build.query({
@@ -132,6 +138,7 @@ export const adminApi = baseApi.injectEndpoints({
 
 export const {
   useUsersQuery,
+  useSearchUsersQuery,
   useLazyUsersQuery,
   useUserQuery,
   useLazyUserQuery,

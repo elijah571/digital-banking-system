@@ -49,9 +49,8 @@ class DemoPayoutProviderTest {
     }
 
     @Test
-    void neverShowsTheWholeNameOfARealPerson() {
-        assertEquals("ELIJAH O*** P***", demo.resolveAccount("058", "0123456785").accountName());
-        assertEquals("M***", DemoPayoutProvider.hide(" MADONNA "));
+    void showsTheWholeNameSoTheSenderCanCheckIt() {
+        assertEquals("ELIJAH OBI PETER", demo.resolveAccount("058", "0123456785").accountName());
         assertEquals("SIMULATED ACCOUNT 6785", demo.resolveAccount("001", "0123456785").accountName());
     }
 
@@ -60,7 +59,14 @@ class DemoPayoutProviderTest {
         when(monnify.send("out-1", AMOUNT, "058", "0123456785", "ELIJAH OBI PETER", "Rent")).thenReturn(new SendResult("ref", SendStatus.ACCEPTED));
 
         assertEquals(new SendResult("ref", SendStatus.ACCEPTED, "monnify"),
-                demo.send("out-1", AMOUNT, "058", "0123456785", "ELIJAH O*** P***", "Rent"));
+                demo.send("out-1", AMOUNT, "058", "0123456785", "ELIJAH OBI PETER", "Rent"));
+    }
+
+    @Test
+    void aPayoutThatWasSavedWithAPartOfTheNameStillGoesOut() {
+        when(monnify.send("out-1", AMOUNT, "058", "0123456785", "ELIJAH OBI PETER", "Rent")).thenReturn(new SendResult("ref", SendStatus.ACCEPTED));
+
+        assertEquals(SendStatus.ACCEPTED, demo.send("out-1", AMOUNT, "058", "0123456785", "ELIJAH O*** P***", "Rent").status());
     }
 
     @Test
@@ -73,11 +79,11 @@ class DemoPayoutProviderTest {
 
     @Test
     void nothingIsSentWhenTheAccountIsGoneOrBelongsToAnotherPerson() {
-        assertEquals(SendStatus.FAILED, demo.send("out-1", AMOUNT, "058", "0123456785", "SOMEBODY E***", "").status());
+        assertEquals(SendStatus.FAILED, demo.send("out-1", AMOUNT, "058", "0123456785", "SOMEBODY ELSE", "").status());
         when(monnify.resolveAccount("058", "0123456785")).thenReturn(new Resolution(Outcome.NOT_FOUND, null));
-        assertEquals(SendStatus.FAILED, demo.send("out-1", AMOUNT, "058", "0123456785", "ELIJAH O*** P***", "").status());
+        assertEquals(SendStatus.FAILED, demo.send("out-1", AMOUNT, "058", "0123456785", "ELIJAH OBI PETER", "").status());
         when(monnify.resolveAccount("058", "0123456785")).thenReturn(new Resolution(Outcome.UNAVAILABLE, null));
-        assertThrows(IllegalStateException.class, () -> demo.send("out-1", AMOUNT, "058", "0123456785", "ELIJAH O*** P***", ""));
+        assertThrows(IllegalStateException.class, () -> demo.send("out-1", AMOUNT, "058", "0123456785", "ELIJAH OBI PETER", ""));
         verify(monnify, never()).send(any(), any(), any(), any(), any(), any());
     }
 

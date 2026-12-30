@@ -4,10 +4,13 @@ import { Pressable, View } from 'react-native';
 import { ArrowRight, ChevronDown, CircleHelp, Plus, ShieldCheck } from 'lucide-react-native';
 import { c } from '../../theme';
 import { useTicketsQuery } from '../../store/api';
-import { Badge, Button, PageHeader, Panel, T, Tile } from '../../ui/kit';
+import { Badge, Button, ListTools, PageHeader, Pager, Panel, T, Tile } from '../../ui/kit';
 import { go, Screen } from '../../ui/shell';
 import { NewTicket, TicketTalk, ticketState } from '../../ui/tickets';
 import { localTime } from '../../utils/time';
+import { newest, oldest, useList } from '../../utils/useList';
+
+const SORTS = [newest('updatedAt'), oldest('updatedAt')];
 
 const SHORTCUTS = [
   [CircleHelp, 'Transfer status', 'See your transaction history and share a receipt.', 'Open transactions', '/transactions'],
@@ -16,7 +19,7 @@ const SHORTCUTS = [
 const QUESTIONS = [
   ['How long do transfers take?', 'Transfers between Eli‑Pay accounts are instant. A transfer to another bank usually takes a few minutes.'],
   ['How do I change my transaction PIN?', 'Open Settings, then Security & PIN. Press “Email me a code”, and enter the 6-digit code with your password and your new PIN.'],
-  ['Where can I get my account statement?', 'Open Transactions and press “Share statement”. You can save the file or send it to someone.'],
+  ['Where can I get my account statement?', 'Open Transactions and press “Statement”. Choose PDF or CSV. You can save the file or send it to someone.'],
   ['How do I get a higher limit?', 'Open Upgrade account. You need your 11-digit BVN, a proof of address and a short face video.'],
 ];
 
@@ -25,6 +28,7 @@ export default function Support() {
   const { ticket: wanted } = useLocalSearchParams();   // from a notification
   const [ticket, setTicket] = useState(Number(wanted) || null);
   const { data: tickets = [], isLoading, isError } = useTicketsQuery(undefined, { pollingInterval: 10000, skipPollingIfUnfocused: true });
+  const { rows, total, tools, pager } = useList(tickets, { textOf: (item) => `${item.subject} ${item.id} ${ticketState(item.status)[0]}`, sorts: SORTS });
   if (ticket === 'new') return <NewTicket onBack={() => setTicket(null)} onOpened={setTicket} />;
   if (ticket) return <TicketTalk number={ticket} onBack={() => setTicket(null)} />;
   return (
@@ -36,7 +40,9 @@ export default function Support() {
         {!tickets.length && (
           <T color={c.slate[500]} style={{ paddingBottom: 12 }}>{isLoading ? 'Loading…' : isError ? 'Your tickets could not be loaded.' : 'You have no tickets yet.'}</T>
         )}
-        {tickets.map((item) => (
+        {tickets.length > 0 && <ListTools {...tools} placeholder="Subject or number" />}
+        {tickets.length > 0 && !total && <T color={c.slate[500]} style={{ paddingBottom: 12 }}>No ticket matches.</T>}
+        {rows.map((item) => (
           <Pressable key={item.id} accessibilityRole="button" onPress={() => setTicket(item.id)}
             style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 13, borderTopWidth: 1, borderColor: c.slate[100], opacity: pressed ? 0.6 : 1 })}>
             <View style={{ flex: 1 }}>
@@ -47,6 +53,7 @@ export default function Support() {
             <Badge text={ticketState(item.status)[0]} tone={ticketState(item.status)[1]} />
           </Pressable>
         ))}
+        <Pager {...pager} />
       </Panel>
       {SHORTCUTS.map(([icon, title, text, action, path]) => (
         <Panel key={path} style={{ padding: 18, marginBottom: 14 }}>

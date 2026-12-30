@@ -16,7 +16,7 @@ export const notificationsApi = baseApi.injectEndpoints({
   endpoints: (build) => ({
     // { unread, items: [{ id, kind, title, message, createdAt, read }] }, the newest first
     notifications: build.query({
-      query: () => '/api/v1/notifications',
+      query: () => '/api/v1/notifications?limit=100',
       providesTags: ['Notification'],
     }),
     readNotifications: build.mutation({

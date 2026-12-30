@@ -1,14 +1,15 @@
 import { useMemo, useState } from 'react';
-import { Pressable, Share, View } from 'react-native';
-import { ArrowDownLeft, ArrowRight, ArrowUpRight, Download, Fingerprint, Landmark, Lock, Mail, Send } from 'lucide-react-native';
+import { ActivityIndicator, Pressable, Share, View } from 'react-native';
+import { ArrowDownLeft, ArrowRight, ArrowUpRight, BadgeCheck, Download, Fingerprint, Landmark, Lock, Mail, Send } from 'lucide-react-native';
 import { DEMO } from '../config';
 import { useAccountActivityQuery, useDemoInboxQuery, useDemoPeopleQuery, useMyAccountsQuery, useTransactionHistoryQuery } from '../store/api';
 import { c } from '../theme';
 import { buildHistory } from '../utils/activity';
 import { money } from '../utils/money';
+import { shareReceiptPdf } from '../utils/statement';
 import { localTime } from '../utils/time';
 import { go, Screen } from './shell';
-import { Badge, Button, Dialog, Facts, Field, LinkText, Panel, T, Tile } from './kit';
+import { Badge, Button, Dialog, Facts, Field, LinkText, Notice, Panel, T, Tile } from './kit';
 
 /** The customer's accounts and one list of everything that happened on them. */
 export function useBank() {
@@ -136,7 +137,44 @@ export function TransactionRow({ tx, onPress, showStatus }) {
   );
 }
 
-export const shareReceipt = (rows) =>
+export const bankOptions = (banks) => banks.map((bank) => ({ value: bank.code, label: bank.name }));
+
+/** What useAccountCheck found, under the account number. */
+export function AccountCheck({ check, name }) {
+  if (name) return <Notice kind="success" icon={BadgeCheck}>{`Account verified · ${name}`}</Notice>;
+  if (check.loading) {
+    return (
+      <View accessibilityLiveRegion="polite" style={{ flexDirection: 'row', gap: 9, alignItems: 'center' }}>
+        <ActivityIndicator size="small" color={c.gold[800]} /><T color={c.slate[600]}>Checking who has this account…</T>
+      </View>
+    );
+  }
+  if (!check.error) return null;
+  return <Notice><T color={c.rose[700]}>{check.error}</T><LinkText title="Check again" color={c.rose[700]} style={{ marginTop: 6 }} onPress={check.retry} /></Notice>;
+}
+
+/** The receipt as a PDF file, or as a message for WhatsApp or SMS. */
+export function ReceiptButtons({ amount, rows, reference, variant = 'secondary', style }) {
+  const [state, setState] = useState('');
+  const pdf = async () => {
+    setState('busy');
+    try {
+      await shareReceiptPdf(amount, rows, reference);
+      setState('');
+    } catch {
+      setState('failed');
+    }
+  };
+  return (
+    <View style={[{ gap: 9 }, style]}>
+      <Button variant={variant} icon={Download} title="Receipt as PDF" loading={state === 'busy'} loadingText="Preparing…" onPress={pdf} />
+      <Button variant="secondary" icon={Send} title="Receipt as text" onPress={() => shareReceipt([['Amount', amount], ...rows])} />
+      {state === 'failed' && <Notice>The receipt could not be made. Please try again.</Notice>}
+    </View>
+  );
+}
+
+const shareReceipt = (rows) =>
   Share.share({ title: 'Eli-Pay receipt', message: ['ELI-PAY RECEIPT', ...rows.map(([name, value]) => `${name}: ${value}`), ...(DEMO ? ['Demo project: no real money.'] : [])].join('\n') }).catch(() => {});
 
 export function TransactionDialog({ tx, onClose }) {
@@ -149,7 +187,7 @@ export function TransactionDialog({ tx, onClose }) {
       <Badge text={tx.status} />
       <T size={26} w={700} color={tx.amount > 0 ? c.green[600] : c.ink} style={{ marginTop: 14, marginBottom: 8 }}>{amount}</T>
       <Facts rows={rows} />
-      <Button style={{ marginTop: 12 }} variant="secondary" icon={Download} title="Share receipt" onPress={() => shareReceipt([['Payment', tx.title], ['Amount', amount], ...rows])} />
+      <ReceiptButtons style={{ marginTop: 12 }} amount={amount} rows={[['Payment', tx.title], ...rows]} reference={tx.id} />
     </Dialog>
   );
 }

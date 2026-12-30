@@ -5,6 +5,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import org.elibanking.walletservice.enquiry.BankListService;
+import org.elibanking.walletservice.enquiry.NameEnquiryService;
 import org.elibanking.walletservice.exception.RequestRefusedException;
 import org.elibanking.walletservice.security.Caller;
 import org.springframework.beans.factory.annotation.Value;
@@ -29,9 +30,12 @@ import java.util.List;
 public class BeneficiaryController {
 
     static final int MOST = 50;
+    private static final int LONGEST_NAME = 120;
 
-    public record NewBeneficiary(@NotBlank @Size(max = 120) String name, @NotBlank @Size(max = 20) String bankCode,
-                                 @NotBlank @Pattern(regexp = "^\\d{10}$", message = "accountNumber must be 10 digits") String accountNumber) {
+    /** No name here: the bank says who has the account. {@code nameEnquiryRef} is the check that the customer already saw, if there was one. */
+    public record NewBeneficiary(@NotBlank @Size(max = 20) String bankCode,
+                                 @NotBlank @Pattern(regexp = "^\\d{10}$", message = "accountNumber must be 10 digits") String accountNumber,
+                                 @Size(max = 64) String nameEnquiryRef) {
     }
 
     /** {@code own} is true for an account at our own bank. */
@@ -40,11 +44,14 @@ public class BeneficiaryController {
 
     private final JdbcTemplate jdbc;
     private final BankListService banks;
+    private final NameEnquiryService enquiries;
     private final String ownBankCode;
 
-    public BeneficiaryController(JdbcTemplate jdbc, BankListService banks, @Value("${wallet.own-bank.code}") String ownBankCode) {
+    public BeneficiaryController(JdbcTemplate jdbc, BankListService banks, NameEnquiryService enquiries,
+                                 @Value("${wallet.own-bank.code}") String ownBankCode) {
         this.jdbc = jdbc;
         this.banks = banks;
+        this.enquiries = enquiries;
         this.ownBankCode = ownBankCode;
     }
 
@@ -65,13 +72,27 @@ public class BeneficiaryController {
         if (saved != null && saved >= MOST) {
             throw new RequestRefusedException(HttpStatus.CONFLICT, "You can save at most " + MOST + " beneficiaries. Remove one first.");
         }
+        Integer same = jdbc.queryForObject("SELECT COUNT(*) FROM beneficiary WHERE user_id = ? AND bank_code = ? AND account_number = ?",
+                Integer.class, caller.userId(), body.bankCode(), body.accountNumber());
+        if (same != null && same > 0) throw alreadySaved();
         try {
             jdbc.update("INSERT INTO beneficiary (user_id, name, bank_code, bank_name, account_number) VALUES (?, ?, ?, ?, ?)",
-                    caller.userId(), body.name().trim(), body.bankCode(), bankName, body.accountNumber());
+                    caller.userId(), holder(body, caller), body.bankCode(), bankName, body.accountNumber());
         } catch (DuplicateKeyException already) {
-            throw new RequestRefusedException(HttpStatus.CONFLICT, "This bank account is already saved as a beneficiary");
+            throw alreadySaved();
         }
         return list(caller);
+    }
+
+    private String holder(NewBeneficiary body, Caller caller) {
+        String name = body.nameEnquiryRef() == null || body.nameEnquiryRef().isBlank()
+                ? enquiries.enquire(caller.userId(), caller.fullName(), body.bankCode(), body.accountNumber()).accountName()
+                : enquiries.validate(caller.userId(), body.nameEnquiryRef(), body.bankCode(), body.accountNumber()).getAccountName();
+        return name.length() > LONGEST_NAME ? name.substring(0, LONGEST_NAME) : name;
+    }
+
+    private static RequestRefusedException alreadySaved() {
+        return new RequestRefusedException(HttpStatus.CONFLICT, "This bank account is already saved as a beneficiary");
     }
 
     /** Removing somebody else's, or one that is gone, changes nothing and says the same. */

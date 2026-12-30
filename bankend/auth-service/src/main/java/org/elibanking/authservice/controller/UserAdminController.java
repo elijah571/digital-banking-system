@@ -14,6 +14,7 @@ import org.elibanking.authservice.dto.UpdateUserRequest;
 import org.elibanking.authservice.dto.UserResponse;
 import org.elibanking.authservice.exception.AuthException;
 import org.elibanking.authservice.service.UserAdminService;
+import org.elibanking.authservice.service.UserSearch;
 import org.elibanking.common.security.AdminRbac;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
@@ -32,15 +33,25 @@ import java.util.List;
 public class UserAdminController {
 
     private final UserAdminService userAdminService;
+    private final UserSearch search;
 
     @GetMapping
-    @Operation(summary = "List all users (newest first)")
+    @Operation(summary = "List all users (newest first)", description = "With `page` (from 0) this is a search instead: `q` looks in the name and "
+            + "the email, and the `X-Total-Count` header has the number of matches.")
     @ApiResponse(responseCode = "200", description = "Users")
     @ApiResponse(responseCode = "403", description = "Not an admin")
-    public List<UserResponse> list(@Parameter(hidden = true) @AuthenticationPrincipal Jwt jwt) {
-        if (hasPermission(jwt, AdminRbac.ADMIN_USERS_READ)) return userAdminService.listUsers(true);
-        requirePermission(jwt, AdminRbac.CUSTOMERS_READ);
-        return userAdminService.listUsers(false);
+    public ResponseEntity<List<UserResponse>> list(@Parameter(hidden = true) @AuthenticationPrincipal Jwt jwt,
+                                                   @RequestParam(required = false) Integer page,
+                                                   @RequestParam(defaultValue = "20") int limit,
+                                                   @RequestParam(required = false) String q,
+                                                   @RequestParam(defaultValue = "true") boolean contacts,
+                                                   @RequestParam(required = false) Boolean enabled,
+                                                   @RequestParam(defaultValue = "NEWEST") UserSearch.Order sort) {
+        boolean includeStaff = hasPermission(jwt, AdminRbac.ADMIN_USERS_READ);
+        if (!includeStaff) requirePermission(jwt, AdminRbac.CUSTOMERS_READ);
+        if (page == null) return ResponseEntity.ok(userAdminService.listUsers(includeStaff));
+        var found = search.find(new UserSearch.Wanted(q, contacts, enabled, includeStaff), sort, page, limit);
+        return ResponseEntity.ok().header("X-Total-Count", String.valueOf(found.getTotalElements())).body(found.getContent());
     }
 
     @GetMapping("/{id}")

@@ -5,10 +5,11 @@ import { ListPanel } from '../../components/common/ListPanel';
 import { ListFilters } from '../../components/common/ListFilters';
 import { Modal } from '../../components/modals/Modal';
 import { StatusBadge } from '../../components/feedback/StatusBadge';
-import { useAllTransactionsQuery } from '../../store/api';
+import { useSearchTransactionsQuery } from '../../store/api';
 import { money } from '../../data';
 import { hasPermission } from '../../utils/permissions';
 import { localTime } from '../../utils/time';
+import { useServerList } from '../../utils/useList';
 
 const GROUPS = [['', 'All'], ['done', 'Completed'], ['open', 'In progress'], ['FLAGGED', 'Stopped'], ['failed', 'Failed']];
 const groupOf = (status) => {
@@ -16,23 +17,22 @@ const groupOf = (status) => {
   if (status === 'FLAGGED') return 'FLAGGED';
   return ['FAILED', 'EXPIRED'].includes(status) ? 'failed' : 'open';
 };
+const STATUSES = { done: 'COMPLETED', open: 'PROCESSING,PENDING,PENDING_VERIFICATION,SETTLING,REFUNDING', FLAGGED: 'FLAGGED', failed: 'FAILED,EXPIRED' };
+const SORTS = [['NEWEST', 'Newest first'], ['OLDEST', 'Oldest first'], ['HIGHEST', 'Highest amount'], ['LOWEST', 'Lowest amount']];
 const TONES = { done: 'green', open: 'amber', FLAGGED: 'amber', failed: 'red' };
 
 export function TransactionsAdminPage({ currentUser }) {
-  const [text, setText] = useState('');
   const [group, setGroup] = useState('');
   const [selected, setSelected] = useState(null);
-  const query = useAllTransactionsQuery(undefined, { skip: !hasPermission(currentUser, 'transactions.read'), refetchOnMountOrArgChange: true });
-
-  const wanted = text.trim().toLowerCase();
-  const rows = (query.data || []).filter((row) => (!group || groupOf(row.status) === group)
-    && `${row.id} ${row.referenceNumber || ''} ${row.senderAccountNumber} ${row.receiverAccountNumber} ${row.description || ''}`.toLowerCase().includes(wanted));
+  const { params, tools, pager } = useServerList({ sorts: SORTS, about: group });
+  const query = useSearchTransactionsQuery({ ...params, ...(group ? { status: STATUSES[group] } : {}) }, { skip: !hasPermission(currentUser, 'transactions.read'), refetchOnMountOrArgChange: true });
+  const { rows = [], total = 0 } = query.data || {};
 
   return (
     <div className="fade-in">
-      <PageHeader title="Transactions" description="The newest 200 transfers inside the bank. Payouts to other banks are not in this list." />
-      <ListFilters text={text} onText={setText} placeholder="Reference, account number or description" options={GROUPS} value={group} onChange={setGroup} />
-      <ListPanel title={`${rows.length} transaction${rows.length === 1 ? '' : 's'}`} icon={ReceiptText} query={query} rows={rows} empty="No transaction matches">
+      <PageHeader title="Transactions" description="All transfers inside the bank. Payouts to other banks are not in this list." />
+      <ListFilters {...tools} placeholder="Reference, account number or description" options={GROUPS} value={group} onChange={setGroup} />
+      <ListPanel title={`${total} transaction${total === 1 ? '' : 's'}`} icon={ReceiptText} query={query} rows={rows} pager={pager(total)} empty="No transaction matches">
         <div className="overflow-x-auto">
           <table className="w-full min-w-[780px] text-left text-xs">
             <thead>

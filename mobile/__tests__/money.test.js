@@ -1,11 +1,12 @@
 import { exceedsBalance, isValidAmount, money, toAmountString } from '../src/utils/money';
 import { openDeposit } from '../src/utils/payment';
-import { statementCsv } from '../src/utils/statement';
+import { receiptHtml, statementCsv, statementHtml } from '../src/utils/statement';
 
 let mockCount = 0;
 jest.mock('expo-secure-store', () => ({}));
 jest.mock('expo-crypto', () => ({ randomUUID: () => `key-${++mockCount}` }));
 jest.mock('expo-file-system', () => ({}));
+jest.mock('expo-print', () => ({}));
 jest.mock('expo-sharing', () => ({}));
 
 test('money is written with the naira sign, commas and kobo', () => {
@@ -56,4 +57,14 @@ describe('openDeposit', () => {
 test('a statement cell cannot become a spreadsheet formula', () => {
   const csv = statementCsv([{ lineId: 1, entryType: 'TRANSFER_HOLD', reference: '=HYPERLINK("x")', direction: 'DEBIT', amount: '5.00', runningBalance: '10.00', createdAt: '2026-12-29T10:00:00Z' }]);
   expect(csv.split('\n')[1]).toContain('"Transfer sent","\'=HYPERLINK(""x"")","","5.00","10.00"');
+});
+
+test('the PDF of a statement has the totals, and a description cannot put code into it', () => {
+  const line = (direction, amount, runningBalance, reference) => ({ createdAt: '2026-12-30T10:00:00', entryType: 'TRANSFER_HOLD', direction, amount, runningBalance, reference });
+  const html = statementHtml([line('CREDIT', '100.10', '100.10', '<img src=x>'), line('CREDIT', '0.20', '100.30', 'b'), line('DEBIT', '50.00', '50.30', 'c')],
+    { accountNumber: '0123456789', customerName: 'Ọlá & Sons' });
+  expect(html).toContain('₦100.30</b>');
+  expect(html).toContain('Ọlá &#38; Sons');
+  expect(html).not.toContain('<img');
+  expect(receiptHtml('₦5.00', [['Payment', '<script>x</script>']])).not.toContain('<script');
 });

@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { router } from 'expo-router';
-import { ArrowRight, Check, Clock3, Download, X } from 'lucide-react-native';
+import { ArrowRight, Check, Clock3, X } from 'lucide-react-native';
 import { useDispatch, useSelector } from 'react-redux';
 import { api, errorText, useCancelWithdrawalMutation, usePayoutQuery, useTransactionQuery, useWithdrawalQuery } from '../../store/api';
 import { c } from '../../theme';
-import { shareReceipt } from '../../ui/bank';
+import { ReceiptButtons } from '../../ui/bank';
 import { Badge, Button, Facts, Notice, PageHeader, Panel, T, Tile } from '../../ui/kit';
 import { go, Screen } from '../../ui/shell';
 import { money } from '../../utils/money';
@@ -65,7 +65,7 @@ export default function TransferStatus() {
         <View style={{ gap: 9, marginTop: 14 }}>
           {status === 'PENDING_VERIFICATION' && <Button title="Enter the code" after={ArrowRight} onPress={() => router.push('/verify')} />}
           {sent.kind === 'withdrawal' && status === 'PENDING_APPROVAL' && <Button variant="secondary" title="Cancel withdrawal" loading={cancelState.isLoading} loadingText="Cancelling…" onPress={() => cancel(sent.id)} />}
-          {done && <Button variant="dark" icon={Download} title="Share receipt" onPress={() => shareReceipt([['Amount', money(sent.amount)], ...rows, ['Status', text]])} />}
+          {done && <ReceiptButtons variant="dark" amount={money(sent.amount)} rows={[...rows, ['Status', text]]} reference={sent.id} />}
           <Button variant={status === 'PENDING_VERIFICATION' ? 'secondary' : 'primary'} title="Back to overview" onPress={() => go('/')} />
         </View>
       </Panel>

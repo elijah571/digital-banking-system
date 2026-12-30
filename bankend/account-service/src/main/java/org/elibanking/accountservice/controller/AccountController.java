@@ -12,7 +12,9 @@ import lombok.extern.slf4j.Slf4j;
 import org.elibanking.accountservice.dto.AccountResponse;
 import org.elibanking.accountservice.dto.CreateAccountRequest;
 import org.elibanking.accountservice.dto.MoneyJson;
+import org.elibanking.accountservice.entity.AccountStatus;
 import org.elibanking.accountservice.security.Caller;
+import org.elibanking.accountservice.service.AccountSearch;
 import org.elibanking.accountservice.service.AccountService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
@@ -32,6 +34,7 @@ import java.util.List;
 public class AccountController {
 
     private final AccountService accountService;
+    private final AccountSearch search;
 
     @PostMapping("/create")
     @Operation(summary = "Open a new account",
@@ -74,7 +77,8 @@ public class AccountController {
     @Operation(summary = "List all accounts (ADMIN)",
             description = "Accounts in the bank, newest first. Keyset-paginated (Issue 15): pass `limit` (default 50, "
                     + "max 200) and the opaque `cursor` returned in the `X-Next-Cursor` response header to fetch the next "
-                    + "page. The response body stays a plain JSON array for backward compatibility.")
+                    + "page. The response body stays a plain JSON array for backward compatibility. With `page` (from 0) this is a search "
+                    + "instead: `q` looks in the name, account number, email and phone, and the `X-Total-Count` header has the number of matches.")
     @ApiResponse(responseCode = "200", description = "A page of accounts; `X-Next-Cursor` header carries the next cursor (absent on the last page)")
     @ApiResponse(responseCode = "400", description = "Invalid pagination cursor",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
@@ -83,14 +87,27 @@ public class AccountController {
             @Parameter(description = "Max accounts per page (default 50, hard max 200)")
             @RequestParam(defaultValue = "50") int limit,
             @Parameter(description = "Opaque keyset cursor from a previous page's X-Next-Cursor header")
-            @RequestParam(required = false) String cursor
+            @RequestParam(required = false) String cursor,
+            @Parameter(description = "Page number from 0. Turns on the search")
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) String q,
+            @Parameter(description = "Also search in emails and phone numbers")
+            @RequestParam(defaultValue = "true") boolean contacts,
+            @RequestParam(required = false) AccountStatus status,
+            @Parameter(description = "Only the accounts of these users")
+            @RequestParam(required = false) List<String> ownerId,
+            @RequestParam(defaultValue = "NEWEST") AccountSearch.Order sort
     ) {
-        AccountService.AccountPage page = accountService.getAllAccounts(cursor, limit);
-        ResponseEntity.BodyBuilder response = ResponseEntity.ok();
-        if (page.nextCursor() != null) {
-            response.header("X-Next-Cursor", page.nextCursor());
+        if (page != null) {
+            var found = search.find(new AccountSearch.Wanted(q, contacts, status, ownerId), sort, page, limit).map(accountService::mapToResponse);
+            return ResponseEntity.ok().header("X-Total-Count", String.valueOf(found.getTotalElements())).body(found.getContent());
         }
-        return response.body(page.items());
+        AccountService.AccountPage newest = accountService.getAllAccounts(cursor, limit);
+        ResponseEntity.BodyBuilder response = ResponseEntity.ok();
+        if (newest.nextCursor() != null) {
+            response.header("X-Next-Cursor", newest.nextCursor());
+        }
+        return response.body(newest.items());
     }
 
     @GetMapping("/{accountNumber}")

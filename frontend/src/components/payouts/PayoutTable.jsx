@@ -9,6 +9,7 @@ export function PayoutTable({
   onDecision,
   compact = false,
   decisionLoadingId = null,
+  empty = 'No payouts are waiting for review.',
 }) {
   const displayPayouts = compact ? payouts.slice(0, 3) : payouts;
 
@@ -75,7 +76,7 @@ export function PayoutTable({
           ) : (
             <tr>
               <td colSpan="6" className="p-10 text-center text-xs text-slate-400">
-                No payouts are waiting for review.
+                {empty}
               </td>
             </tr>
           )}

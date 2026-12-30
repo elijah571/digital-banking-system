@@ -2,11 +2,17 @@ import React from 'react';
 import { CheckCheck } from 'lucide-react';
 import { PageHeader } from '../../components/layout/PageHeader';
 import { Panel } from '../../components/common/Panel';
+import { ListFilters } from '../../components/common/ListFilters';
+import { Pager } from '../../components/common/Pager';
 import { StatusBadge } from '../../components/feedback/StatusBadge';
+import { named, useList } from '../../utils/useList';
+
+const SORTS = [['REPORT', 'Order of the report', () => 0], named((issue) => issue)];
 
 export function ReconciliationPage({ data }) {
   const clean = Boolean(data?.clean);
   const issues = data?.issues || [];
+  const list = useList(issues, { textOf: String, sorts: SORTS });
 
   return (
     <div className="fade-in">
@@ -51,8 +57,9 @@ export function ReconciliationPage({ data }) {
       {issues.length > 0 && (
         <Panel className="p-5">
           <h2 className="text-sm font-bold text-ink">Issues requiring manual review</h2>
+          <ListFilters {...list.tools} placeholder="Search issues" className="mt-3" />
           <ul className="mt-3 space-y-2">
-            {issues.map((issue, index) => (
+            {list.rows.map((issue, index) => (
               <li
                 key={`${index}-${issue}`}
                 className="rounded-lg bg-amber-50 p-3 text-xs text-amber-900 border border-amber-200"
@@ -61,6 +68,7 @@ export function ReconciliationPage({ data }) {
               </li>
             ))}
           </ul>
+          <Pager {...list.pager} className="mt-3" />
         </Panel>
       )}
     </div>

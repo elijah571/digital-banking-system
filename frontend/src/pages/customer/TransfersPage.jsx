@@ -1,10 +1,13 @@
-import React, { useState } from 'react';
+import React from 'react';
 import PropTypes from 'prop-types';
-import { ArrowRight, BadgeCheck, Check, Clock3, ShieldCheck } from 'lucide-react';
+import { ArrowRight, Check, Clock3, ShieldCheck } from 'lucide-react';
 import { PageHeader } from '../../components/layout/PageHeader';
 import { Panel } from '../../components/common/Panel';
 import { Button } from '../../components/buttons/Button';
 import { Field } from '../../components/common/Field';
+import { BankPicker } from '../../components/common/BankPicker';
+import { AccountCheck } from '../../components/common/AccountCheck';
+import { useAccountCheck } from '../../utils/useAccountCheck';
 import { money } from '../../data';
 import { useTransferLimitsQuery } from '../../store/api';
 import { isValidAmount } from '../../utils/money';
@@ -16,12 +19,10 @@ export function TransfersPage({
   setTransfer,
   onSubmit,
   onEnquiry,
+  ownBankCode,
   bankOptions = [],
   demoRecipient,
 }) {
-  const [enquiryDone, setEnquiryDone] = useState(Boolean(transfer.recipientName));
-  const [enquiryLoading, setEnquiryLoading] = useState(false);
-  const [enquiryError, setEnquiryError] = useState('');
 
   const source = accounts.find((account) => account.id === transfer.accountId) || accounts[0];
   const { currentData: limits } = useTransferLimitsQuery(source?.number, {
@@ -37,28 +38,14 @@ export function TransfersPage({
     setTransfer((old) => ({ ...old, [key]: value }));
   };
 
-  const handleEnquiry = async () => {
-    setEnquiryLoading(true);
-    setEnquiryError('');
-    try {
-      const result = await onEnquiry?.();
-      if (result?.accountName) {
-        setTransfer((old) => ({
-          ...old,
-          recipientName: result.accountName,
-          nameEnquiryRef: result.nameEnquiryRef || '',
-        }));
-        setEnquiryDone(true);
-      }
-    } catch (err) {
-      setEnquiryError(
-        err?.data?.detail || err?.data?.message || err?.message || 'Could not verify recipient account. Check details.'
-      );
-      setEnquiryDone(false);
-    } finally {
-      setEnquiryLoading(false);
-    }
-  };
+  const bankCode = transfer.type === 'Internal transfer' ? ownBankCode : transfer.bankCode;
+  const check = useAccountCheck({
+    bankCode,
+    accountNumber: transfer.accountNumber,
+    done: Boolean(transfer.recipientName),
+    check: () => onEnquiry({ bankCode, accountNumber: transfer.accountNumber }),
+    onFound: (found) => setTransfer((old) => ({ ...old, recipientName: found.accountName, nameEnquiryRef: found.nameEnquiryRef || '' })),
+  });
 
   return (
     <div className="fade-in">
@@ -109,8 +96,6 @@ export function TransfersPage({
                   setTransfer((old) => ({
                     ...old, type: 'Internal transfer', accountNumber: demoRecipient, bank: '', bankCode: '', recipientName: '', nameEnquiryRef: '',
                   }));
-                  setEnquiryDone(false);
-                  setEnquiryError('');
                 }}
               >
                 Use Bola’s account number
@@ -126,8 +111,6 @@ export function TransfersPage({
               onChange={(e) => {
                 // Another kind of transfer goes to another account, so the bank and the checked name are not right any more.
                 setTransfer((old) => ({ ...old, type: e.target.value, bank: '', bankCode: '', recipientName: '', nameEnquiryRef: '' }));
-                setEnquiryDone(false);
-                setEnquiryError('');
               }}
             >
               <option value="Bank transfer">To another bank</option>
@@ -135,77 +118,29 @@ export function TransfersPage({
             </Field>
 
             {transfer.type === 'Bank transfer' && (
-              <Field
+              <BankPicker
                 label="Destination bank"
-                as="select"
-                value={transfer.bankCode || ''}
-                onChange={(e) => {
-                  const selected = bankOptions.find((b) => b.code === e.target.value);
-                  setTransfer((old) => ({
-                    ...old,
-                    bankCode: e.target.value,
-                    bank: selected?.name || '',
-                    recipientName: '',
-                    nameEnquiryRef: '',
-                  }));
-                  setEnquiryDone(false);
-                  setEnquiryError('');
-                }}
-                required
-              >
-                <option value="">Select a bank</option>
-                {bankOptions.map((bank) => (
-                  <option key={bank.code} value={bank.code}>
-                    {bank.name}
-                  </option>
-                ))}
-              </Field>
-            )}
-
-            <div className="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
-              <Field
-                label="Account number"
-                placeholder="Enter 10-digit account number"
-                inputMode="numeric"
-                maxLength={10}
-                value={transfer.accountNumber}
-                onChange={(e) => {
-                  update('accountNumber', e.target.value.replace(/\D/g, ''));
-                  setEnquiryDone(false);
-                  setEnquiryError('');
-                  update('recipientName', '');
-                }}
+                banks={bankOptions}
+                value={transfer.bankCode}
+                onChange={(bank) => setTransfer((old) => ({ ...old, bankCode: bank.code, bank: bank.name, recipientName: '', nameEnquiryRef: '' }))}
                 required
               />
-              <Button
-                type="button"
-                variant="secondary"
-                className="h-[44px]"
-                onClick={handleEnquiry}
-                disabled={
-                  transfer.accountNumber?.length !== 10 ||
-                  (transfer.type === 'Bank transfer' && !transfer.bankCode) ||
-                  enquiryLoading
-                }
-                isLoading={enquiryLoading}
-                loadingText="Verifying…"
-              >
-                Verify account
-              </Button>
-            </div>
-
-            {enquiryDone && transfer.recipientName && (
-              <div className="flex items-center gap-2 rounded-xl border border-green-100 bg-green-50 px-3.5 py-3 text-xs font-semibold text-green-800 fade-in">
-                <BadgeCheck size={16} className="text-green-700 shrink-0" />
-                <span>Account verified · {transfer.recipientName}</span>
-              </div>
             )}
 
-            {enquiryError && (
-              <p role="alert" className="rounded-xl bg-rose-50 p-3 text-xs text-rose-700">
-                {enquiryError}
-              </p>
-            )}
+            <Field
+              label="Account number"
+              placeholder="Enter 10-digit account number"
+              inputMode="numeric"
+              autoComplete="off"
+              maxLength={10}
+              value={transfer.accountNumber}
+              onChange={(e) => setTransfer((old) => ({
+                ...old, accountNumber: e.target.value.replace(/\D/g, ''), recipientName: '', nameEnquiryRef: '',
+              }))}
+              hint={transfer.type === 'Bank transfer' && !transfer.bankCode ? 'Choose the bank first. Then we find the name.' : 'We find the name when all 10 digits are there.'}
+              required
+            />
+            <AccountCheck check={check} name={transfer.recipientName} />
 
             <Field
               label="From account"

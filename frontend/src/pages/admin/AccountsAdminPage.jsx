@@ -7,28 +7,30 @@ import { ListFilters } from '../../components/common/ListFilters';
 import { Modal } from '../../components/modals/Modal';
 import { StatusBadge } from '../../components/feedback/StatusBadge';
 import { UnblockRequestModal } from '../../components/modals/UnblockRequestModal';
-import { useAllAccountsQuery, useBlockAccountMutation, useUnblockRequestsQuery } from '../../store/api';
+import { useSearchAccountsQuery, useBlockAccountMutation, useUnblockRequestsQuery } from '../../store/api';
 import { money } from '../../data';
 import { hasPermission } from '../../utils/permissions';
+import { isSharedLogin } from '../../utils/demo';
 import { localTime } from '../../utils/time';
+import { useServerList } from '../../utils/useList';
 
 const STATUSES = [['', 'All'], ['ACTIVE', 'Active'], ['BLOCKED', 'Blocked'], ['CLOSED', 'Closed']];
+const SORTS = [['NEWEST', 'Newest first'], ['OLDEST', 'Oldest first'], ['NAME', 'Name A to Z'], ['HIGHEST', 'Highest balance'], ['LOWEST', 'Lowest balance']];
 const TONES = { ACTIVE: 'green', BLOCKED: 'red', CLOSED: 'slate' };
 
 export function AccountsAdminPage({ currentUser, showToast }) {
-  const [text, setText] = useState('');
   const [status, setStatus] = useState('');
   const [blocking, setBlocking] = useState(null);
   const [unblocking, setUnblocking] = useState(null);
   const [error, setError] = useState('');
-  const query = useAllAccountsQuery(undefined, { skip: !hasPermission(currentUser, 'accounts.read'), refetchOnMountOrArgChange: true });
+  const { params, tools, pager } = useServerList({ sorts: SORTS, about: status });
+  const query = useSearchAccountsQuery({ ...params, ...(status ? { status } : {}) }, { skip: !hasPermission(currentUser, 'accounts.read'), refetchOnMountOrArgChange: true });
   const [block, blockState] = useBlockAccountMutation();
   const mayBlock = hasPermission(currentUser, 'accounts.freeze');
   const { data: waiting = [] } = useUnblockRequestsQuery('PENDING', { skip: !mayBlock, refetchOnMountOrArgChange: true });
-
-  const wanted = text.trim().toLowerCase();
-  const rows = (query.data || []).filter((row) => (!status || row.status === status)
-    && `${row.accountNumber} ${row.accountHolderName} ${row.email} ${row.phone}`.toLowerCase().includes(wanted));
+  const { rows = [], total = 0 } = query.data || {};
+  // The shared demo logins do not see emails and phone numbers, and the bank does not search in them either.
+  const hidden = isSharedLogin(currentUser?.email) && !currentUser?.roles?.includes('ROLE_SUPER_ADMIN');
 
   const confirm = async () => {
     setError('');
@@ -43,9 +45,9 @@ export function AccountsAdminPage({ currentUser, showToast }) {
 
   return (
     <div className="fade-in">
-      <PageHeader title="Accounts" description="The newest 200 accounts in the bank, with their balance and status." />
-      <ListFilters text={text} onText={setText} placeholder="Name, email, phone or account number" options={STATUSES} value={status} onChange={setStatus} />
-      <ListPanel title={`${rows.length} account${rows.length === 1 ? '' : 's'}`} icon={Wallet} query={query} rows={rows} empty="No account matches">
+      <PageHeader title="Accounts" description="All accounts in the bank, with their balance and status." />
+      <ListFilters {...tools} placeholder={hidden ? 'Name or account number' : 'Name, email, phone or account number'} options={STATUSES} value={status} onChange={setStatus} />
+      <ListPanel title={`${total} account${total === 1 ? '' : 's'}`} icon={Wallet} query={query} rows={rows} pager={pager(total)} empty="No account matches">
         <div className="overflow-x-auto">
           <table className="w-full min-w-[820px] text-left text-xs">
             <thead>

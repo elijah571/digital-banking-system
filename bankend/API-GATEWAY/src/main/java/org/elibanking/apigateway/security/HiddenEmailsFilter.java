@@ -13,17 +13,21 @@ import org.springframework.http.server.reactive.ServerHttpResponseDecorator;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ServerWebExchange;
+import org.springframework.web.util.UriComponentsBuilder;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
  * In the public demo anybody can sign in as a staff member, and visitors sign up with their real email. So every answer to a shared
  * login ({@code SHARED_LOGINS_DOMAIN}) hides the emails of other people, and all phone numbers: person@gmail.com becomes p***@gmail.com.
- * This is done here, in one place, so a new staff page cannot forget it.
+ * This is done here, in one place, so a new staff page cannot forget it. The search of the staff lists then also does not look in emails
+ * and phone numbers, or a visitor could find a hidden email one letter at a time. In the staff list of payouts, the names of the people
+ * at other banks are shortened too: a sender sees the whole name, but a login that everybody has must not collect them.
  */
 @Component
 @ConditionalOnExpression("!'${demo.shared-logins-domain:}'.isBlank()")
@@ -34,6 +38,11 @@ public class HiddenEmailsFilter implements GlobalFilter, Ordered {
 
     /** The phone field of an account, whatever country it is from. Without the name of the field, some look like an account number. */
     private static final Pattern PHONE_FIELD = Pattern.compile("(\"phone\"\\s*:\\s*\"[^\"]{0,3})[^\"]*?([^\"]{0,3}\")");
+
+    private static final Pattern PAYEE = Pattern.compile("(\"destinationAccountName\"\\s*:\\s*\")(?!SIMULATED )([^\"\\\\]*)\"");
+    private static final Pattern LATER_WORD = Pattern.compile("(?<=\\s)(\\S)\\S*");
+    private static final String STAFF_PATH = "/api/v1/admin/";
+    private static final String CONTACTS = "contacts";
 
     private final String sharedDomain;
     private final Pattern realEmail;
@@ -62,7 +71,9 @@ public class HiddenEmailsFilter implements GlobalFilter, Ordered {
         return SharedLoginsFilter.isPublic(login, sharedDomain);
     }
 
-    private ServerWebExchange hidden(ServerWebExchange exchange) {
+    private ServerWebExchange hidden(ServerWebExchange original) {
+        ServerWebExchange exchange = original.getRequest().getQueryParams().containsKey("q") ? withoutContacts(original) : original;
+        boolean staffPath = exchange.getRequest().getPath().value().startsWith(STAFF_PATH);
         var response = new ServerHttpResponseDecorator(exchange.getResponse()) {
             @Override
             public Mono<Void> writeWith(Publisher<? extends DataBuffer> body) {
@@ -70,7 +81,7 @@ public class HiddenEmailsFilter implements GlobalFilter, Ordered {
                     byte[] bytes = new byte[joined.readableByteCount()];
                     joined.read(bytes);
                     DataBufferUtils.release(joined);
-                    byte[] safe = isText(getHeaders()) ? hideEmails(new String(bytes, StandardCharsets.UTF_8)).getBytes(StandardCharsets.UTF_8) : bytes;
+                    byte[] safe = isText(getHeaders()) ? hide(new String(bytes, StandardCharsets.UTF_8), staffPath).getBytes(StandardCharsets.UTF_8) : bytes;
                     getHeaders().setContentLength(safe.length);
                     return super.writeWith(Mono.just(bufferFactory().wrap(safe)));
                 });
@@ -82,6 +93,22 @@ public class HiddenEmailsFilter implements GlobalFilter, Ordered {
             }
         };
         return exchange.mutate().response(response).build();
+    }
+
+    private static ServerWebExchange withoutContacts(ServerWebExchange exchange) {
+        var uri = UriComponentsBuilder.fromUri(exchange.getRequest().getURI()).replaceQueryParam(CONTACTS, "false").build(true).toUri();
+        return exchange.mutate().request(exchange.getRequest().mutate().uri(uri).build()).build();
+    }
+
+    private String hide(String text, boolean staffPath) {
+        String safe = hideEmails(text);
+        return staffPath ? hidePayees(safe) : safe;
+    }
+
+    /** NGOZI ADA EZE becomes NGOZI A*** E***. */
+    static String hidePayees(String text) {
+        return PAYEE.matcher(text).replaceAll(found -> Matcher.quoteReplacement(
+                found.group(1) + LATER_WORD.matcher(found.group(2)).replaceAll("$1***") + '"'));
     }
 
     private static boolean isText(HttpHeaders headers) {

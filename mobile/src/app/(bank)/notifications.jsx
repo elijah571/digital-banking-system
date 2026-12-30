@@ -6,9 +6,13 @@ import {
   useReadNotificationMutation, useReadNotificationsMutation,
 } from '../../store/api';
 import { c } from '../../theme';
-import { Button, Dialog, LinkText, Notice, PageHeader, Panel, T, Tile } from '../../ui/kit';
+import { Button, Dialog, LinkText, ListTools, Notice, PageHeader, Pager, Panel, T, Tile } from '../../ui/kit';
 import { go, Screen, useShell } from '../../ui/shell';
 import { localTime } from '../../utils/time';
+import { newest, oldest, useList } from '../../utils/useList';
+
+const KINDS = [['', 'All'], ['NEW', 'Not read'], ['MONEY', 'Money'], ['SECURITY', 'Security']];
+const SORTS = [newest('createdAt'), oldest('createdAt')];
 
 const LOOKS = {
   MONEY_IN: [ArrowDownLeft, c.green[50], c.green[600]],
@@ -29,6 +33,10 @@ export default function Notifications() {
   const [shown, setShown] = useState(null);
   const [asking, setAsking] = useState(false);
   const items = notices?.items || [];
+  const [kind, setKind] = useState('');
+  const { rows, total, tools, pager } = useList(items.filter((item) => !kind || (kind === 'NEW' ? !item.read : item.kind.startsWith(kind))), {
+    textOf: (item) => `${item.title} ${item.message}`, sorts: SORTS, about: kind,
+  });
 
   const failed = (failure) => notify(errorText(failure, 'This did not work. Please try again.'), 'error');
   const open = (item) => {
@@ -54,10 +62,12 @@ export default function Notifications() {
           <LinkText title="Delete all" color={c.rose[700]} onPress={() => setAsking(true)} />
         </View>
       )}
+      {items.length > 0 && <ListTools {...tools} placeholder="Search messages" options={KINDS} value={kind} onChange={setKind} />}
       {notices && (
         <Panel style={{ paddingLeft: 16, paddingRight: 6, paddingVertical: 4 }}>
           {!items.length && <T color={c.slate[500]} style={{ textAlign: 'center', paddingVertical: 28 }}>Nothing here yet. We tell you here when something happens on your account.</T>}
-          {items.map((item, index) => {
+          {items.length > 0 && !total && <T color={c.slate[500]} style={{ textAlign: 'center', paddingVertical: 28 }}>No message matches.</T>}
+          {rows.map((item, index) => {
             const [icon, background, color] = LOOKS[item.kind] || LOOKS.ACCOUNT;
             return (
               <View key={item.id} style={{ flexDirection: 'row', borderTopWidth: index ? 1 : 0, borderColor: c.slate[100] }}>
@@ -80,6 +90,7 @@ export default function Notifications() {
           })}
         </Panel>
       )}
+      <Pager {...pager} />
       <T size={12} color={c.slate[500]} style={{ marginTop: 14 }}>Money and security messages also go to {user?.email || 'your email'}.</T>
 
       {shown && (

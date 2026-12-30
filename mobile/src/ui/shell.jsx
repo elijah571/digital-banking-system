@@ -9,6 +9,7 @@ import {
 } from 'lucide-react-native';
 import { CODE_URL, DEMO } from '../config';
 import { signOut } from '../session';
+import { forgetFiles } from '../utils/statement';
 import { signedOut } from '../store/auth';
 import { api, useCurrentUserQuery, useNotificationsQuery } from '../store/api';
 import { c } from '../theme';
@@ -182,6 +183,7 @@ function Drawer({ onClose }) {
 export function useSignOut() {
   const dispatch = useDispatch();
   return () => {
+    forgetFiles();
     signOut();
     dispatch(signedOut());
   };
