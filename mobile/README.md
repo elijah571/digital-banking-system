@@ -56,8 +56,9 @@ These values are built into the app, so anybody can read them. Never put a secre
 
 - **The login is safe on the phone.** The refresh token is in the Keychain or Keystore. The access token is only in memory. The
   password and the PIN are never saved.
-- **A lost connection never sends money twice.** If the answer does not arrive, the next try uses the same `Idempotency-Key`, and
-  the backend gives back the first payment.
+- **A lost connection or a restart never sends money twice.** The `Idempotency-Key` is saved in the secure storage before the
+  request leaves. If there is no answer, the app asks the bank what happened to that key, also after it was closed and opened
+  again. The send button comes back only after a clear answer. A payment that cannot be saved is not sent.
 - **Amounts are compared in kobo**, not with decimal numbers. The backend always decides.
 
 ## Not in the app

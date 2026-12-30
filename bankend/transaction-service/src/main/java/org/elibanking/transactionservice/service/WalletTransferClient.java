@@ -2,6 +2,7 @@ package org.elibanking.transactionservice.service;
 
 import org.elibanking.common.security.ServiceTokens;
 import org.elibanking.common.web.RequestIdContext;
+import org.elibanking.transactionservice.dto.PaymentAttempt;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
@@ -80,6 +81,25 @@ public class WalletTransferClient {
         } catch (RestClientResponseException e) {
             throw downstream(e);
         } catch (RestClientException e) {
+            throw new WalletUnavailableException();
+        }
+    }
+
+    /** What wallet-service knows about the key of a transfer to another bank. It closes a key that opened no payout. */
+    public PaymentAttempt settle(String userId, String idempotencyKey) {
+        try {
+            PaymentAttempt attempt = wallet.post().uri("/internal/v1/outbound-transfers/settle")
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokens.token())
+                    .headers(RequestIdContext::apply)
+                    .header("Idempotency-Key", idempotencyKey)
+                    .contentType(MediaType.APPLICATION_JSON).body(Map.of("userId", userId))
+                    .retrieve().body(PaymentAttempt.class);
+            if (attempt == null || attempt.state() == null) {
+                throw new WalletUnavailableException();
+            }
+            return attempt;
+        } catch (RestClientException e) {
+            // Never guess: without an answer the client must ask again.
             throw new WalletUnavailableException();
         }
     }

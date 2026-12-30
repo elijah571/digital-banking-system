@@ -132,6 +132,17 @@ Settle and refund use the **same** idempotency key, `tx-<id>-final`. The ledger 
 
 Money requests carry an `Idempotency-Key` header. The first answer is saved in MySQL. A retry with the same key gets that answer, and a different request with the same key is refused.
 
+**When the answer is lost.** The app and the website save the key before they send, and ask `POST /api/v1/transactions/attempts/settle` (or `/api/v1/wallet/withdrawals/attempts/settle`) with that key, also after a restart. There is no send button until the answer is clear:
+
+| Answer | Meaning |
+|---|---|
+| `ACCEPTED` | The bank has the payment. The answer has its id, and the app follows it |
+| `REFUSED` | The bank said no, and no money moved |
+| `PROCESSING` | The first request is still running. Ask again |
+| `NEVER_RECEIVED` | Nothing happened, and the key is now closed. If the first request was only slow, it is refused when it arrives |
+
+For a transfer to another bank, transaction-service closes its own key first and then asks wallet-service, because the payout can exist there although the answer between the two services was lost. If wallet-service cannot answer, the result is an error and never "nothing happened".
+
 ### 4.4 No event is lost
 
 A service saves its change and its event in **one** database transaction (the *transactional outbox*). A small job then sends the event to Kafka and marks it sent only after Kafka confirms. An event can arrive twice, so readers must be safe to repeat. The readers that change money or payout state remember each event id, or check the current state first.

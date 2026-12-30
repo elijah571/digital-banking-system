@@ -93,6 +93,14 @@ export const api = createApi({
     nameEnquiry: build.mutation({ query: (body) => ({ url: '/api/v1/transfers/name-enquiry', method: 'POST', body }) }),
 
     transfer: build.mutation({ query: withKey('/api/v1/transactions'), invalidatesTags: ['Account', 'Transaction', 'Payout'] }),
+    // What happened to a payment whose answer was lost. If the bank never got it, the bank also closes its key.
+    settlePayment: build.mutation({
+      query: ({ kind, idempotencyKey }) => ({
+        url: `${kind === 'withdrawal' ? '/api/v1/wallet/withdrawals' : '/api/v1/transactions'}/attempts/settle`,
+        method: 'POST',
+        headers: { 'Idempotency-Key': idempotencyKey },
+      }),
+    }),
     verifyTransfer: build.mutation({
       query: ({ transactionId, otp }) => ({ url: `/api/v1/transactions/${id(transactionId)}/verify`, method: 'POST', body: { otp } }),
       invalidatesTags: ['Account', 'Transaction'],
@@ -173,7 +181,7 @@ export const api = createApi({
 export const {
   useCurrentUserQuery, useRegisterMutation, useResendVerificationMutation, useForgotPasswordMutation, useChangePasswordMutation,
   useMyAccountsQuery, useAccountActivityQuery, useLazyAccountStatementQuery, useOpenAccountMutation, useVerificationStatusQuery,
-  useFreezeMyAccountsMutation, useBanksQuery, useBeneficiariesQuery, useAddBeneficiaryMutation, useRemoveBeneficiaryMutation, useNameEnquiryMutation, useTransferMutation, useVerifyTransferMutation,
+  useFreezeMyAccountsMutation, useBanksQuery, useBeneficiariesQuery, useAddBeneficiaryMutation, useRemoveBeneficiaryMutation, useNameEnquiryMutation, useTransferMutation, useSettlePaymentMutation, useVerifyTransferMutation,
   useTransactionQuery, useTransactionHistoryQuery, useCreateDepositMutation, useDepositQuery, useCreateWithdrawalMutation,
   useWithdrawalQuery, usePayoutQuery, useCancelWithdrawalMutation, useTransferLimitsQuery, useRequestPinCodeMutation,
   useChangePinMutation, useDemoInboxQuery, useDemoPeopleQuery, useDemoSettingsQuery, useVerifyEmailMutation,

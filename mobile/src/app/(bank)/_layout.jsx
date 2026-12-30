@@ -5,6 +5,7 @@ import { WEBSITE_URL } from '../../config';
 import { errorText, useCurrentUserQuery } from '../../store/api';
 import { c } from '../../theme';
 import { Button, LinkText, Notice, T, Tile } from '../../ui/kit';
+import { useLastPayment } from '../../ui/pending';
 import { DemoBanner, TopBar, useSignOut } from '../../ui/shell';
 
 export const unstable_settings = { initialRouteName: 'index' };
@@ -14,6 +15,7 @@ const isStaff = (user) => Boolean(user.role !== 'USER' || user.roles?.length);
 export default function BankLayout() {
   const { data: user, error, refetch } = useCurrentUserQuery();
   const leave = useSignOut();
+  useLastPayment(user && !isStaff(user) ? user.id : undefined);
   if (user && !isStaff(user)) {
     return (
       <View style={{ flex: 1 }}>

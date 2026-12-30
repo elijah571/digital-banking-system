@@ -1,30 +1,62 @@
 import { randomUUID } from 'expo-crypto';
+import * as SecureStore from 'expo-secure-store';
 
-// A phone can lose its connection after the money was sent and before the answer came. So the same payment keeps the same
-// key until the bank gives a clear answer, and the bank never sends it twice.
-let open = null;
+// A phone can lose its connection, or close the app, after the money was sent and before the answer came. So the key of a payment
+// is saved on the phone before the first request. Until the bank says what happened to that key, the app offers no new payment.
+const OPTIONS = { keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY };
+const place = (owner) => `elipay.payment.${String(owner).replace(/[^\w.-]/g, '_')}`;
 
-export function paymentKey(body) {
-  const { pin: _pin, ...payment } = body;
-  const text = JSON.stringify(payment);
-  if (open?.text !== text) open = { text, key: randomUUID() };
-  return open.key;
+export const NOT_SAVED_TEXT = 'Your phone could not save this payment safely, so it was not sent. Please try again.';
+
+/** The payment that this customer sent from this phone and that has no answer yet, or null. */
+export async function savedPayment(owner) {
+  try {
+    return JSON.parse((await SecureStore.getItemAsync(place(owner), OPTIONS)) || 'null');
+  } catch {
+    return null;
+  }
 }
+
+export const forgetPayment = (owner) => SecureStore.deleteItemAsync(place(owner), OPTIONS).catch(() => {});
 
 const unclear = (failure) => typeof failure?.status !== 'number' || failure.status >= 500 || failure.status === 409;
 
-/** Sends a payment. An error without a clear answer from the bank gets `unknown: true`. */
-export async function pay(send, body) {
+/**
+ * Sends a payment that takes money out of the account. `about` is what the app shows about it later; the PIN is never saved.
+ * An error without a clear answer from the bank has `unanswered`: the saved payment to ask about.
+ */
+export async function pay(owner, send, body, about) {
+  const open = await savedPayment(owner);
+  if (open) throw { unanswered: open };
+  const payment = { ...about, key: randomUUID(), sentAt: new Date().toISOString() };
   try {
-    const result = await send({ body, idempotencyKey: paymentKey(body) }).unwrap();
-    open = null;
+    await SecureStore.setItemAsync(place(owner), JSON.stringify(payment), OPTIONS);
+  } catch {
+    throw { data: { detail: NOT_SAVED_TEXT } };
+  }
+  try {
+    const result = await send({ body, idempotencyKey: payment.key }).unwrap();
+    await forgetPayment(owner);
     return result;
   } catch (failure) {
-    if (unclear(failure)) throw { ...failure, unknown: true };
-    open = null;
+    if (unclear(failure)) throw { ...failure, unanswered: payment };
+    await forgetPayment(owner);
     throw failure;
   }
 }
 
-export const UNKNOWN_TEXT =
-  'We did not get an answer from the bank, so the money may be on its way. Check your transactions, or press the button again: it is never sent twice.';
+// Opening a card deposit moves no money: the customer still has to pay it with the card. So its key only lives in memory.
+let deposit = null;
+
+export async function openDeposit(send, body) {
+  const text = JSON.stringify(body);
+  if (deposit?.text !== text) deposit = { text, key: randomUUID() };
+  try {
+    const result = await send({ body, idempotencyKey: deposit.key }).unwrap();
+    deposit = null;
+    return result;
+  } catch (failure) {
+    if (!unclear(failure)) deposit = null;
+    throw failure;
+  }
+}

@@ -3,18 +3,20 @@ import { View } from 'react-native';
 import { router } from 'expo-router';
 import { ArrowLeft, ArrowRight, LockKeyhole } from 'lucide-react-native';
 import { useDispatch, useSelector } from 'react-redux';
-import { errorText, useTransferMutation } from '../../store/api';
-import { submitted } from '../../store/flow';
+import { errorText, useCurrentUserQuery, useTransferMutation } from '../../store/api';
+import { pendingFound, submitted } from '../../store/flow';
 import { c } from '../../theme';
 import { PinDialog, useBank } from '../../ui/bank';
 import { Badge, Button, Facts, Notice, PageHeader, Panel, T } from '../../ui/kit';
+import { afterLastPayment } from '../../ui/pending';
 import { go, Screen } from '../../ui/shell';
 import { money, toAmountString } from '../../utils/money';
-import { pay, UNKNOWN_TEXT } from '../../utils/payment';
+import { pay } from '../../utils/payment';
 
-export default function TransferReview() {
+function TransferReview() {
   const dispatch = useDispatch();
   const transfer = useSelector((state) => state.flow.transfer);
+  const { data: user } = useCurrentUserQuery();
   const { accounts } = useBank();
   const [asking, setAsking] = useState(false);
   const [error, setError] = useState('');
@@ -23,8 +25,12 @@ export default function TransferReview() {
 
   const confirm = async (pin) => {
     setError('');
+    const about = {
+      kind: 'transfer', amount: Number(toAmountString(transfer.amount)), recipientName: transfer.recipientName,
+      bank: transfer.bank || 'Eli‑Pay', note: transfer.note.trim(),
+    };
     try {
-      const result = await pay(send, {
+      const result = await pay(user.id, send, {
         senderAccountNumber: source.number,
         receiverAccountNumber: transfer.accountNumber,
         amount: toAmountString(transfer.amount),
@@ -33,21 +39,19 @@ export default function TransferReview() {
         pin,
         ...(transfer.type === 'Bank transfer' ? { bankCode: transfer.bankCode } : {}),
         nameEnquiryRef: transfer.nameEnquiryRef,
-      });
+      }, about);
       setAsking(false);
       go('/transfer-status');
       dispatch(submitted({
+        ...about,
         kind: result.payoutId ? 'payout' : 'transfer',
         id: String(result.payoutId || result.transactionId || result.id),
         status: result.status || 'PROCESSING',
-        amount: Number(toAmountString(transfer.amount)),
-        recipientName: transfer.recipientName,
-        bank: transfer.bank || 'Eli‑Pay',
-        note: transfer.note.trim(),
         sentAt: new Date().toISOString(),
       }));
     } catch (failure) {
-      setError(failure.unknown ? UNKNOWN_TEXT : errorText(failure, 'Transfer could not be submitted. Please check your PIN and try again.'));
+      if (failure.unanswered) dispatch(pendingFound(failure.unanswered));
+      else setError(errorText(failure, 'Transfer could not be submitted. Please check your PIN and try again.'));
     }
   };
 
@@ -83,3 +87,5 @@ export default function TransferReview() {
     </Screen>
   );
 }
+
+export default afterLastPayment(TransferReview);

@@ -192,6 +192,34 @@ public class WithdrawalService {
         }
     }
 
+    /** What happened to the caller's withdrawal with this key. A key that opened no payout is closed, so it can never open one later. */
+    public PaymentAttempt settle(String userId, String key) {
+        return settle(userId, key, ROUTE);
+    }
+
+    /** The same for a transfer to another bank, asked by transaction-service. */
+    public PaymentAttempt settleExternalTransfer(String userId, String key) {
+        return settle(userId, key, OUTBOUND_ROUTE);
+    }
+
+    private PaymentAttempt settle(String userId, String key, String route) {
+        if (!key.matches("[A-Za-z0-9-]{16,100}")) {
+            throw new RequestRefusedException(HttpStatus.BAD_REQUEST, "The Idempotency-Key is not valid");
+        }
+        IdempotencyService.Settled settled = idempotency.settle(userId + " " + route, key);
+        return switch (settled.fate()) {
+            case RUNNING -> PaymentAttempt.of(PaymentAttempt.State.PROCESSING);
+            case CLOSED -> PaymentAttempt.of(PaymentAttempt.State.NEVER_RECEIVED);
+            case SAVED -> new PaymentAttempt(PaymentAttempt.State.ACCEPTED, Long.valueOf(settled.resourceId()), null);
+            case ANSWERED -> {
+                var body = mapper.readTree(settled.stored().body());
+                yield settled.stored().status() == HttpStatus.ACCEPTED.value()
+                        ? new PaymentAttempt(PaymentAttempt.State.ACCEPTED, body.path("payoutId").asLong(), null)
+                        : new PaymentAttempt(PaymentAttempt.State.REFUSED, null, body.path("detail").asString("The payment was refused"));
+            }
+        };
+    }
+
     /** The caller's withdrawal, with its status. Another user's withdrawal is not found, so its existence is not revealed. */
     public WithdrawalResponse view(Caller caller, long id) {
         OutboundPayout payout = payouts.findById(id)

@@ -68,7 +68,7 @@ The transfer PIN of the three customers is `1234`. Only Ada's email codes are sh
 
 ### On the phone
 
-The [mobile app](mobile/README.md) is built with React Native and Expo for Android and iPhone. It uses the same API as the website, keeps the login in the secure storage of the phone, and never sends the same payment twice after a lost connection.
+The [mobile app](mobile/README.md) is built with React Native and Expo for Android and iPhone. It uses the same API as the website, keeps the login in the secure storage of the phone, and never sends the same payment twice after a lost connection or a restart.
 
 ![Phone app: sign in, overview, send money, history](docs/images/mobile-1.png)
 
@@ -115,6 +115,8 @@ Each role has its own home page and sees only what it needs. The gateway **and**
 |---|---|
 | Balances must always add up | A **double-entry ledger** that cannot be edited. One service writes it, and database triggers protect it |
 | A customer taps "Send" twice | **Idempotency keys** in MySQL. The second request gets the first answer, and no new money moves |
+| The app closes before the answer comes | The key is **saved on the phone before the request**. The app opens with "Checking your last transfer" and has no send button until the bank answers |
+| The first request arrives late | When the bank says "never received", it also **closes that key**, so the late request is refused |
 | A server stops in the middle of a transfer | Money is **held, then settled or refunded**. Recovery jobs finish the work, and one shared key makes a double finish impossible |
 | The database saves, but Kafka is down | **Transactional outbox**: the event is saved with the change and sent later |
 | The bank provider times out | The payout **waits and asks for the status**. It never sends again on a guess |
@@ -350,7 +352,7 @@ All calls go through the gateway, under `/api/v1`. Money requests carry an `Idem
 | Login | `POST /auth/register`, `POST /auth/verify-email`, `POST /auth/login`, `POST /auth/refresh` |
 | Accounts | `POST /accounts/create`, `GET /accounts/me`, `GET /accounts/{number}/statement`, `POST /accounts/me/freeze` |
 | Transfers | `POST /transfers/name-enquiry`, `POST /transactions`, `POST /transactions/{id}/verify` |
-| Wallet | `POST /wallet/deposits`, `POST /wallet/withdrawals`, `PUT /wallet/pin`, `GET /wallet/limits` |
+| Wallet | `POST /wallet/deposits`, `POST /wallet/withdrawals`, `POST /wallet/withdrawals/attempts/settle`, `PUT /wallet/pin`, `GET /wallet/limits` |
 | Support and notices | `POST /support/tickets`, `POST /support/tickets/{id}/messages`, `GET /notifications` |
 | Staff | `GET /admin/payouts`, `GET /transactions/risk-alerts`, `GET /admin/ledger/reconciliation`, `POST /users/staff` |
 

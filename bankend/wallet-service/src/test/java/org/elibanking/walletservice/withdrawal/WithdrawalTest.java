@@ -169,6 +169,63 @@ class WithdrawalTest {
     }
 
     @Test
+    void afterALostAnswerTheCustomerLearnsThatTheWithdrawalWasAccepted() throws Exception {
+        Fixture f = new Fixture();
+        f.accountIsActive(new BigDecimal("1000000.00"));
+        when(accounts.postEntry(anyString(), anyString(), anyString(), anyString(), anyList())).thenReturn(new PostResult(1L, false));
+        String key = java.util.UUID.randomUUID().toString();
+        long payoutId = payoutIdOf(mvc.perform(f.withdraw(key, "5000.00", OTHER_BANK)).andExpect(status().isAccepted()).andReturn());
+
+        mvc.perform(settle(f.user, key)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.state").value("ACCEPTED")).andExpect(jsonPath("$.payoutId").value(payoutId));
+        mvc.perform(settle("somebody-else", key)).andExpect(jsonPath("$.state").value("NEVER_RECEIVED"));
+    }
+
+    @Test
+    void aWithdrawalThatNeverArrivedIsClosedSoALateRequestOpensNothing() throws Exception {
+        Fixture f = new Fixture();
+        f.accountIsActive(new BigDecimal("1000000.00"));
+        String key = java.util.UUID.randomUUID().toString();
+
+        mvc.perform(settle(f.user, key)).andExpect(status().isOk()).andExpect(jsonPath("$.state").value("NEVER_RECEIVED"));
+        mvc.perform(f.withdraw(key, "5000.00", OTHER_BANK)).andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.detail").value("This payment was closed before it arrived, and no money moved. Start it again"));
+
+        assertEquals(0, payoutsFor(f.user));
+        verify(accounts, never()).postEntry(anyString(), anyString(), anyString(), anyString(), anyList());
+    }
+
+    @Test
+    void aWithdrawalThatWasSavedBeforeTheCrashIsAccepted() throws Exception {
+        Fixture f = new Fixture();
+        f.accountIsActive(new BigDecimal("1000000.00"));
+        when(accounts.postEntry(anyString(), anyString(), anyString(), anyString(), anyList()))
+                .thenThrow(new RequestRefusedException(HttpStatus.SERVICE_UNAVAILABLE, "account-service is down"));
+        String key = java.util.UUID.randomUUID().toString();
+        mvc.perform(f.withdraw(key, "5000.00", OTHER_BANK)).andExpect(status().isServiceUnavailable());
+
+        mvc.perform(settle(f.user, key)).andExpect(jsonPath("$.state").value("ACCEPTED"));
+        assertEquals(1, payoutsFor(f.user));
+    }
+
+    @Test
+    void transactionServiceCanAskAboutATransferToAnotherBankAndNobodyElseCan() throws Exception {
+        String body = "{\"userId\":\"user-1\"}";
+        String key = java.util.UUID.randomUUID().toString();
+        mvc.perform(post("/internal/v1/outbound-transfers/settle").header("Authorization", "Bearer " + TestTokens.serviceToken())
+                        .header("Idempotency-Key", key).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.state").value("NEVER_RECEIVED"));
+        mvc.perform(post("/internal/v1/outbound-transfers/settle").header("Authorization", "Bearer " + TestTokens.serviceTokenAs("fraud-detection-service"))
+                        .header("Idempotency-Key", key).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isForbidden());
+        mvc.perform(post(PATH + "/attempts/settle").header("Idempotency-Key", key)).andExpect(status().isUnauthorized());
+    }
+
+    private static org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder settle(String user, String key) {
+        return post(PATH + "/attempts/settle").header("Authorization", "Bearer " + TestTokens.userToken(user, "USER")).header("Idempotency-Key", key);
+    }
+
+    @Test
     void onlyTransactionServiceCanUseExternalTransferInternals() throws Exception {
         Fixture f = new Fixture();
 

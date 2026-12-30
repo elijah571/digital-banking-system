@@ -3,7 +3,7 @@ import { baseApi } from './baseApi';
 export const walletApi = baseApi.injectEndpoints({
   endpoints: (build) => ({
     createDeposit: build.mutation({
-      query: ({ body, idempotencyKey = crypto.randomUUID() }) => ({
+      query: ({ body, idempotencyKey }) => ({
         url: '/api/v1/wallet/deposits',
         method: 'POST',
         body,
@@ -16,7 +16,7 @@ export const walletApi = baseApi.injectEndpoints({
       providesTags: ['Deposit'],
     }),
     createWithdrawal: build.mutation({
-      query: ({ body, idempotencyKey = crypto.randomUUID() }) => ({
+      query: ({ body, idempotencyKey }) => ({
         url: '/api/v1/wallet/withdrawals',
         method: 'POST',
         body,

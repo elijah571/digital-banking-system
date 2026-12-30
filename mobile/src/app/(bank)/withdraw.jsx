@@ -3,20 +3,22 @@ import { View } from 'react-native';
 import { ArrowRight, BadgeCheck, Clock3 } from 'lucide-react-native';
 import { useDispatch, useSelector } from 'react-redux';
 import { DEMO, DEMO_OWN_ACCOUNT } from '../../config';
-import { errorText, useBanksQuery, useCreateWithdrawalMutation, useNameEnquiryMutation } from '../../store/api';
-import { editWithdrawal, submitted } from '../../store/flow';
+import { errorText, useBanksQuery, useCreateWithdrawalMutation, useCurrentUserQuery, useNameEnquiryMutation } from '../../store/api';
+import { editWithdrawal, pendingFound, submitted } from '../../store/flow';
 import { c } from '../../theme';
 import { accountOptions, moneyPage, PinDialog, useBank } from '../../ui/bank';
 import { Button, Checks, Field, LinkText, Notice, PageHeader, Panel, Select, T } from '../../ui/kit';
+import { afterLastPayment } from '../../ui/pending';
 import { go, Screen } from '../../ui/shell';
 import { BANK_PAYOUT_MIN } from '../../utils/limits';
 import { exceedsBalance, isValidAmount, money, toAmountString, toMinorUnits } from '../../utils/money';
-import { pay, UNKNOWN_TEXT } from '../../utils/payment';
+import { pay } from '../../utils/payment';
 
 function Withdraw() {
   const dispatch = useDispatch();
   const form = useSelector((state) => state.flow.withdrawal);
   const { accounts } = useBank();
+  const { data: user } = useCurrentUserQuery();
   const { data: allBanks = [] } = useBanksQuery();
   const banks = allBanks.filter((bank) => !bank.own);
   const [enquire, { isLoading: checking }] = useNameEnquiryMutation();
@@ -45,7 +47,7 @@ function Withdraw() {
   const confirm = async (pin) => {
     setPinError('');
     try {
-      const result = await pay(send, {
+      const result = await pay(user.id, send, {
         accountNumber: source.number,
         amount: toAmountString(form.amount),
         bankCode: form.bankCode,
@@ -53,12 +55,13 @@ function Withdraw() {
         nameEnquiryRef: form.nameEnquiryRef,
         narration: 'Customer withdrawal',
         pin,
-      });
+      }, { kind: 'withdrawal', amount: Number(toAmountString(form.amount)), recipientName: form.recipientName, bank: form.bank });
       setAsking(false);
       go('/transfer-status');
       dispatch(submitted({ kind: 'withdrawal', sentAt: new Date().toISOString(), id: String(result.payoutId), status: result.status, amount: Number(toAmountString(form.amount)), recipientName: form.recipientName, bank: form.bank }));
     } catch (failure) {
-      setPinError(failure.unknown ? UNKNOWN_TEXT : errorText(failure, 'Withdrawal could not be submitted.'));
+      if (failure.unanswered) dispatch(pendingFound(failure.unanswered));
+      else setPinError(errorText(failure, 'Withdrawal could not be submitted.'));
     }
   };
 
@@ -112,4 +115,4 @@ function Withdraw() {
   );
 }
 
-export default moneyPage(Withdraw);
+export default moneyPage(afterLastPayment(Withdraw));

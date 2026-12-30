@@ -9,6 +9,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.elibanking.transactionservice.dto.PaymentAttempt;
 import org.elibanking.transactionservice.dto.TransactionRequest;
 import org.elibanking.transactionservice.dto.TransactionResponse;
 import org.elibanking.transactionservice.exception.TransactionAccessDeniedException;
@@ -73,6 +74,22 @@ public class TransactionController {
             return ResponseEntity.status(reply.status()).contentType(MediaType.APPLICATION_JSON).body(json.readTree(reply.body()));
         }
         return ResponseEntity.status(HttpStatus.CREATED).body(idempotentTransfers.transfer(idempotencyKey, request, caller));
+    }
+
+    @PostMapping("/attempts/settle")
+    @Operation(summary = "What happened to my transfer?",
+            description = """
+                    For a client that sent a transfer and never got the answer, also after it was closed and opened again.
+
+                    * **ACCEPTED** → follow `transactionId`, or `payoutId` for another bank
+                    * **REFUSED** → no money moved, see `reason`
+                    * **PROCESSING** → ask again in a few seconds
+                    * **NEVER_RECEIVED** → no money moved, and this key is now closed. If the first request still arrives, it is refused.""")
+    @ApiResponse(responseCode = "200", description = "The state of the attempt")
+    public PaymentAttempt settle(
+            @Parameter(description = "The key of the transfer you ask about", required = true)
+            @RequestHeader("Idempotency-Key") String idempotencyKey, Caller caller) {
+        return idempotentTransfers.settle(idempotencyKey, caller);
     }
 
     @GetMapping("/{transactionId}")

@@ -42,7 +42,8 @@ public class SecurityConfig {
                         // The transfer PIN check: transaction-service only (wallet-plan 3.7, threat model T8).
                         .requestMatchers(HttpMethod.POST, "/internal/v1/pin/verify")
                         .access(CallerAllowList.only(CallerAllowList.TRANSACTION))
-                        .requestMatchers(HttpMethod.POST, "/internal/v1/name-enquiries/validate", "/internal/v1/outbound-transfers")
+                        .requestMatchers(HttpMethod.POST, "/internal/v1/name-enquiries/validate", "/internal/v1/outbound-transfers",
+                                "/internal/v1/outbound-transfers/settle")
                         .access(CallerAllowList.only(CallerAllowList.TRANSACTION))
                         .requestMatchers(HttpMethod.GET, "/internal/v1/audit")
                         .access(CallerAllowList.only(CallerAllowList.WALLET))
