@@ -63,4 +63,13 @@ public class InternalOutboundTransferController {
                 new Caller(request.userId(), null, null, "USER"), key, payout, request.accountName());
         return ResponseEntity.status(HttpStatus.valueOf(reply.status())).contentType(MediaType.APPLICATION_JSON).body(reply.body());
     }
+
+    public record SettleRequest(@NotBlank String userId) {
+    }
+
+    /** What happened to a transfer to another bank whose answer was lost. */
+    @PostMapping("/outbound-transfers/settle")
+    public PaymentAttempt settle(@RequestHeader("Idempotency-Key") String key, @Valid @RequestBody SettleRequest request) {
+        return withdrawals.settleExternalTransfer(request.userId(), key);
+    }
 }

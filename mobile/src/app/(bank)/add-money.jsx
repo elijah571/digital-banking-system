@@ -11,7 +11,7 @@ import { Badge, Button, Field, LinkText, Notice, PageHeader, Panel, Select, T, T
 import { Screen } from '../../ui/shell';
 import { CARD_DEPOSIT_MIN } from '../../utils/limits';
 import { isValidAmount, money, toAmountString, toMinorUnits } from '../../utils/money';
-import { pay, UNKNOWN_TEXT } from '../../utils/payment';
+import { openDeposit } from '../../utils/payment';
 
 const MAX = 5000000;
 const OVER = ['COMPLETED', 'FAILED', 'EXPIRED'];
@@ -38,9 +38,9 @@ function AddMoney() {
   const start = async () => {
     setError('');
     try {
-      setDeposit(await pay(create, { accountNumber: account.number, amount: toAmountString(amount) }));
+      setDeposit(await openDeposit(create, { accountNumber: account.number, amount: toAmountString(amount) }));
     } catch (failure) {
-      setError(failure.unknown ? UNKNOWN_TEXT : errorText(failure, 'Deposit could not be started.'));
+      setError(errorText(failure, 'Deposit could not be started.'));
     }
   };
 

@@ -4,6 +4,7 @@ import { ArrowUpRight, Eye, Plus, ReceiptText, Send, ShieldCheck } from 'lucide-
 import { c } from '../../theme';
 import { AccountCard, ActivityChart, TransactionDialog, TransactionRow, useBank } from '../../ui/bank';
 import { Button, Heading, Notice, PageHeader, Panel, T, Tile } from '../../ui/kit';
+import { LastPayment } from '../../ui/pending';
 import { go, Screen } from '../../ui/shell';
 import { money } from '../../utils/money';
 
@@ -30,6 +31,7 @@ export default function Overview() {
       </PageHeader>
       {failed && <Notice style={{ marginBottom: 14 }}>Some of your numbers could not be loaded. Pull the page down to try again.</Notice>}
 
+      <LastPayment style={{ marginBottom: 14 }} />
       <Panel dark style={{ padding: 22, marginBottom: 14 }}>
         <View style={[s.ring, { width: 220, height: 220, right: -40, top: -80 }]} />
         <View style={[s.ring, { width: 175, height: 175, right: -8, top: -50 }]} />

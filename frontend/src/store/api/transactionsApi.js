@@ -3,13 +3,21 @@ import { baseApi } from './baseApi';
 export const transactionsApi = baseApi.injectEndpoints({
   endpoints: (build) => ({
     transfer: build.mutation({
-      query: ({ body, idempotencyKey = crypto.randomUUID() }) => ({
+      query: ({ body, idempotencyKey }) => ({
         url: '/api/v1/transactions',
         method: 'POST',
         body,
         headers: { 'Idempotency-Key': idempotencyKey },
       }),
       invalidatesTags: ['Account', 'Transaction'],
+    }),
+    // What happened to a payment whose answer was lost. If the bank never got it, the bank also closes its key.
+    settlePayment: build.mutation({
+      query: ({ kind, idempotencyKey }) => ({
+        url: `${kind === 'withdrawal' ? '/api/v1/wallet/withdrawals' : '/api/v1/transactions'}/attempts/settle`,
+        method: 'POST',
+        headers: { 'Idempotency-Key': idempotencyKey },
+      }),
     }),
     verifyTransfer: build.mutation({
       query: ({ transactionId, otp }) => ({
@@ -62,6 +70,7 @@ export const transactionsApi = baseApi.injectEndpoints({
 
 export const {
   useTransferMutation,
+  useSettlePaymentMutation,
   useVerifyTransferMutation,
   useTransactionQuery,
   useLazyTransactionQuery,

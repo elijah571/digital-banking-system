@@ -45,6 +45,16 @@ public class IdempotencyService {
                        boolean live) {
     }
 
+    /** What the server knows about a key when a client asks after a lost answer. */
+    public enum Fate { CLOSED, RUNNING, ANSWERED, SAVED }
+
+    /** {@code stored} is set for ANSWERED, and {@code resourceId} for SAVED. */
+    public record Settled(Fate fate, StoredResponse stored, String resourceId) {
+    }
+
+    /** Takes the place of the request hash in a closed key. A real hash has 64 characters, so no request can match it. */
+    private static final String CLOSED = "closed";
+
     private final JdbcTemplate jdbc;
 
     public IdempotencyService(JdbcTemplate jdbc) {
@@ -61,6 +71,10 @@ public class IdempotencyService {
             return new Begin(null, null);
         } catch (DuplicateKeyException existing) {
             Row row = lockRow(scope, key);
+            if (CLOSED.equals(row.requestHash())) {
+                throw new RequestRefusedException(HttpStatus.UNPROCESSABLE_ENTITY,
+                        "This payment was closed before it arrived, and no money moved. Start it again");
+            }
             if (!row.requestHash().equals(requestHash)) {
                 throw new RequestRefusedException(HttpStatus.UNPROCESSABLE_ENTITY,
                         "Idempotency-Key " + key + " was already used for a different request");
@@ -111,6 +125,37 @@ public class IdempotencyService {
     public void expireLease(String scope, String key) {
         jdbc.update("UPDATE wallet_idempotency_record SET lease_until = CURRENT_TIMESTAMP(6)"
                 + " WHERE scope = ? AND idem_key = ? AND status = 'IN_PROGRESS'", scope, key);
+    }
+
+    /**
+     * Answers "what happened to this key?" for a client that never got its answer. A key that saved nothing is closed for good in the
+     * same step. So a client that is told "nothing happened" may pay again, even when its first request is still on the way: that
+     * request finds the closed key and is refused.
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public Settled settle(String scope, String key) {
+        try {
+            jdbc.update("INSERT INTO wallet_idempotency_record (scope, idem_key, request_hash, status, lease_until)"
+                    + " VALUES (?, ?, ?, 'DONE', CURRENT_TIMESTAMP(6))", scope, key, CLOSED);
+            return new Settled(Fate.CLOSED, null, null);
+        } catch (DuplicateKeyException existing) {
+            Row row = lockRow(scope, key);
+            if (CLOSED.equals(row.requestHash())) {
+                return new Settled(Fate.CLOSED, null, null);
+            }
+            if (row.done()) {
+                return new Settled(Fate.ANSWERED, new StoredResponse(row.responseStatus(), row.responseBody()), null);
+            }
+            if (row.live()) {
+                return new Settled(Fate.RUNNING, null, null);
+            }
+            if (row.resourceId() != null) {
+                return new Settled(Fate.SAVED, null, row.resourceId());
+            }
+            // The attempt died before it saved anything. If it is only slow, it can no longer link a payment to this key.
+            jdbc.update("UPDATE wallet_idempotency_record SET request_hash = ?, status = 'DONE' WHERE scope = ? AND idem_key = ?", CLOSED, scope, key);
+            return new Settled(Fate.CLOSED, null, null);
+        }
     }
 
     /** SHA-256 of the canonical request, as lowercase hex (64 characters). */

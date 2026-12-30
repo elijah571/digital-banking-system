@@ -76,6 +76,7 @@ import {
   useVerificationStatusQuery,
   useVerifyTransferMutation,
 } from './store/api';
+import { LastPayment, useLastPayment } from './components/payments/LastPayment';
 import { DemoBanner } from './components/demo/DemoBanner';
 import { DEMO, isSharedLogin } from './utils/demo';
 import { NoticeModal } from './components/notifications/NoticeModal';
@@ -85,6 +86,7 @@ import { buildHistory } from './utils/activity';
 import { hasPermission, isStaffUser, isSuperAdmin } from './utils/permissions';
 import { homeView, roleOfHome, STAFF_HOMES, staffRole } from './utils/staffHomes';
 import { setAccessToken, clearAuth } from './store/slices/authSlice';
+import { pay } from './utils/lastPayment';
 import { exceedsBalance, isValidAmount, toAmountString } from './utils/money';
 
 // Admin-only views. A non-admin landing on these is redirected to overview.
@@ -115,6 +117,8 @@ const EMPTY_WITHDRAWAL = {
 
 const NEEDS_ACCOUNT = new Set(['transfers', 'transfer-review', 'add-money', 'withdraw', 'kyc', 'account-upgrade']);
 const MOVES_MONEY = new Set(['transfers', 'transfer-review', 'add-money', 'withdraw']);
+// These pages have a send button. It stays away until the bank says what happened to the last payment.
+const SENDS_MONEY = new Set(['transfers', 'transfer-review', 'withdraw']);
 // These pages show something that was just typed or sent, so they make no sense after a reload or with the Back button.
 const NOT_LATER = new Set(['transfer-review', 'transfer-status', 'verify']);
 
@@ -467,6 +471,21 @@ function Session({ restore, onEnd }) {
     setOpenAccount(false);
   };
 
+  // A payment without an answer. When the bank says that it has the payment, the page follows it.
+  const [lastPayment, setLastPayment, closeLastPayment] = useLastPayment(currentUser && !isAdmin ? currentUser.id : undefined, (payment, answer) => {
+    const isWithdrawal = payment.kind === 'withdrawal';
+    setSent({
+      ...payment,
+      transactionId: String(answer.payoutId || answer.transactionId),
+      status: 'PROCESSING',
+      isPayout: !isWithdrawal && Boolean(answer.payoutId),
+      isWithdrawal,
+    });
+    if (isWithdrawal) setWithdrawal(EMPTY_WITHDRAWAL);
+    else setTransfer(EMPTY_TRANSFER);
+    moveTo('transfer-status');
+  });
+
   // A page that the person opens. The message of the last action belongs to the old page.
   const navigate = (nextView) => {
     setActionStatus({ status: 'idle', title: '', message: '' });
@@ -545,6 +564,13 @@ function Session({ restore, onEnd }) {
     error: reason === 'Set a PIN first' ? 'You have no PIN yet. Set one first. We email you a code for it.' : reason,
   });
 
+  // The answer to a payment was lost. The page asks the bank what happened, and offers no new payment until then.
+  const askAbout = (payment) => {
+    setModal(null);
+    setActionStatus({ status: 'idle', title: '', message: '' });
+    setLastPayment(payment);
+  };
+
   const completeTransfer = async (pin = pinValue) => {
     const source = accounts.find((account) => account.id === transfer.accountId) || accounts[0];
     setActionStatus({
@@ -553,36 +579,34 @@ function Session({ restore, onEnd }) {
       message: `Sending ${transfer.amount} NGN to ${transfer.recipientName}...`,
     });
     setActionBusy(true);
+    const about = {
+      kind: 'transfer',
+      amount: toAmountString(transfer.amount),
+      recipientName: transfer.recipientName,
+      bank: transfer.type === 'Bank transfer' ? transfer.bank : 'Eli‑Pay',
+      note: transfer.note,
+    };
 
     try {
-      const result = await submitTransferRequest({
-        idempotencyKey: crypto.randomUUID(),
-        body: {
-          senderAccountNumber: source.number,
-          receiverAccountNumber: transfer.accountNumber,
-          // Send a fixed decimal string, consistent with deposit/withdrawal.
-          amount: toAmountString(transfer.amount),
-          description: transfer.note || `Transfer to ${transfer.recipientName}`,
-          type: 'TRANSFER',
-          pin,
-          ...(transfer.type === 'Bank transfer'
-            ? { bankCode: transfer.bankCode }
-            : {}),
-          nameEnquiryRef: transfer.nameEnquiryRef,
-        },
-      }).unwrap();
+      const result = await pay(currentUser.id, submitTransferRequest, {
+        senderAccountNumber: source.number,
+        receiverAccountNumber: transfer.accountNumber,
+        // Send a fixed decimal string, consistent with deposit/withdrawal.
+        amount: toAmountString(transfer.amount),
+        description: transfer.note || `Transfer to ${transfer.recipientName}`,
+        type: 'TRANSFER',
+        pin,
+        ...(transfer.type === 'Bank transfer' ? { bankCode: transfer.bankCode } : {}),
+        nameEnquiryRef: transfer.nameEnquiryRef,
+      }, about);
 
       const id = result.transactionId || result.id || result.payoutId;
       setSent({
+        ...about,
         transactionId: String(id || ''),
         status: result.status || 'PROCESSING',
         isPayout: Boolean(result.payoutId),
         isWithdrawal: false,
-        amount: toAmountString(transfer.amount),
-        recipientName: transfer.recipientName,
-        accountNumber: transfer.accountNumber,
-        bank: transfer.type === 'Bank transfer' ? transfer.bank : 'Eli‑Pay',
-        note: transfer.note,
         sentAt: new Date().toISOString(),
       });
       setTransfer(EMPTY_TRANSFER);
@@ -596,6 +620,7 @@ function Session({ restore, onEnd }) {
       notify('Transfer submitted successfully.', 'success');
       moveTo(result.status === 'PENDING_VERIFICATION' ? 'verify' : 'transfer-status');
     } catch (failure) {
+      if (failure.unanswered) return askAbout(failure.unanswered);
       const errorMsg =
         failure?.data?.detail || failure?.data?.message || 'Transfer could not be submitted. Please check your PIN and try again.';
       setActionStatus({
@@ -675,32 +700,33 @@ function Session({ restore, onEnd }) {
       message: 'Posting debit and submitting outbound clearing request...',
     });
     setActionBusy(true);
+    const about = {
+      kind: 'withdrawal',
+      amount: toAmountString(withdrawal.amount),
+      recipientName: withdrawal.recipient,
+      bank: withdrawal.bank,
+      note: 'Customer withdrawal',
+    };
 
     try {
-      const result = await submitWithdrawalRequest({
-        idempotencyKey: crypto.randomUUID(),
-        body: {
-          accountNumber: source.number,
-          amount: toAmountString(withdrawal.amount),
-          bankCode: withdrawal.bankCode,
-          destinationAccountNumber: withdrawal.accountNumber,
-          nameEnquiryRef: withdrawal.nameEnquiryRef,
-          narration: 'Customer withdrawal',
-          pin,
-        },
-      }).unwrap();
+      const result = await pay(currentUser.id, submitWithdrawalRequest, {
+        accountNumber: source.number,
+        amount: toAmountString(withdrawal.amount),
+        bankCode: withdrawal.bankCode,
+        destinationAccountNumber: withdrawal.accountNumber,
+        nameEnquiryRef: withdrawal.nameEnquiryRef,
+        narration: 'Customer withdrawal',
+        pin,
+      }, about);
 
       setPayouts((old) => [result, ...old]);
       setSent({
+        ...about,
         transactionId: String(result.payoutId),
         status: result.status,
         isPayout: false,
         isWithdrawal: true,
-        amount: toAmountString(withdrawal.amount),
         recipientName: result.destinationAccountName,
-        accountNumber: withdrawal.accountNumber,
-        bank: withdrawal.bank,
-        note: 'Customer withdrawal',
         sentAt: new Date().toISOString(),
       });
       setWithdrawal(EMPTY_WITHDRAWAL);
@@ -714,6 +740,7 @@ function Session({ restore, onEnd }) {
       notify('Withdrawal request submitted.', 'success');
       moveTo('transfer-status');
     } catch (failure) {
+      if (failure.unanswered) return askAbout(failure.unanswered);
       const err = failure?.data?.detail || failure?.data?.message || 'Withdrawal could not be submitted.';
       setActionStatus({
         status: 'error',
@@ -1220,7 +1247,12 @@ function Session({ restore, onEnd }) {
               isLoading={openAccountState.isLoading}
             />
           ) : (
-            screen
+            <>
+              {lastPayment && (view === 'overview' || SENDS_MONEY.has(view)) && (
+                <LastPayment payment={lastPayment} onClose={closeLastPayment} onTransactions={() => navigate('transactions')} />
+              )}
+              {!(lastPayment && SENDS_MONEY.has(view)) && screen}
+            </>
           )}
 
           <Footer />

@@ -8,6 +8,7 @@ import { editTransfer } from '../../store/flow';
 import { c } from '../../theme';
 import { accountOptions, moneyPage, useBank } from '../../ui/bank';
 import { Button, Checks, Facts, Field, LinkText, Notice, PageHeader, Panel, Select, T } from '../../ui/kit';
+import { afterLastPayment } from '../../ui/pending';
 import { Screen } from '../../ui/shell';
 import { BANK_PAYOUT_MIN, INTERNAL_TRANSFER_MIN } from '../../utils/limits';
 import { exceedsBalance, isValidAmount, money, toMinorUnits } from '../../utils/money';
@@ -115,4 +116,4 @@ function Transfers() {
   );
 }
 
-export default moneyPage(Transfers);
+export default moneyPage(afterLastPayment(Transfers));

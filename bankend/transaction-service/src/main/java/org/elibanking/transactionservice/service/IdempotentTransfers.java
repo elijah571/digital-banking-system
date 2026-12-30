@@ -2,6 +2,7 @@ package org.elibanking.transactionservice.service;
 
 import feign.FeignException;
 import lombok.RequiredArgsConstructor;
+import org.elibanking.transactionservice.dto.PaymentAttempt;
 import org.elibanking.transactionservice.dto.TransactionRequest;
 import org.elibanking.transactionservice.dto.TransactionResponse;
 import org.elibanking.transactionservice.exception.TransactionRejectedException;
@@ -11,6 +12,7 @@ import org.elibanking.transactionservice.idempotency.IdempotencyService.StoredRe
 import org.elibanking.transactionservice.security.Caller;
 import org.springframework.stereotype.Service;
 import org.springframework.beans.factory.annotation.Value;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 import java.time.Duration;
@@ -122,6 +124,34 @@ public class IdempotentTransfers {
             idempotency.release(scope, key);
             throw failure;
         }
+    }
+
+    /**
+     * What happened to the transfer with this key (the client lost the answer, or was closed and opened again). Our own key is settled
+     * first, so no new call to wallet-service can start under it. Then wallet-service is asked, because a transfer to another bank can
+     * exist there although its answer never reached us.
+     */
+    public PaymentAttempt settle(String key, Caller caller) {
+        if (caller.userId() == null) {
+            throw new IllegalArgumentException("Only a signed-in customer can ask about a payment");
+        }
+        if (!key.matches("[A-Za-z0-9-]{16,100}")) {
+            throw new IllegalArgumentException("The Idempotency-Key is not valid");
+        }
+        IdempotencyService.Settled own = idempotency.settle(caller.userId() + " " + ROUTE, key);
+        return switch (own.fate()) {
+            case RUNNING -> PaymentAttempt.processing();
+            case SAVED -> PaymentAttempt.transfer(own.resourceId());
+            case CLOSED -> wallet.settle(caller.userId(), key);
+            case ANSWERED -> {
+                JsonNode body = json.readTree(own.stored().body());
+                yield switch (own.stored().status()) {
+                    case 201 -> PaymentAttempt.transfer(body.path("id").asString());
+                    case 202 -> PaymentAttempt.payout(body.path("payoutId").asLong());
+                    default -> PaymentAttempt.refused(body.path("detail").asString("The transfer was refused"));
+                };
+            }
+        };
     }
 
     private TransactionResponse replay(StoredResponse stored) {

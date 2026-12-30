@@ -41,6 +41,12 @@ public class WithdrawalController {
         return ResponseEntity.status(reply.status()).contentType(MediaType.APPLICATION_JSON).body(reply.body());
     }
 
+    /** What happened to a withdrawal whose answer the client never got. "Never received" also closes the key. */
+    @PostMapping(value = "/withdrawals/attempts/settle", produces = MediaType.APPLICATION_JSON_VALUE)
+    public PaymentAttempt settle(@RequestHeader("Idempotency-Key") String key, Caller caller) {
+        return withdrawals.settle(caller.userId(), key);
+    }
+
     @GetMapping(value = "/limits", produces = MediaType.APPLICATION_JSON_VALUE)
     public WithdrawalService.DailyLimit limits(@org.springframework.web.bind.annotation.RequestParam String accountNumber, Caller caller) {
         return withdrawals.dailyLimit(caller, accountNumber);

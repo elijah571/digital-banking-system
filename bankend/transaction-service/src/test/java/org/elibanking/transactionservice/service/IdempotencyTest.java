@@ -9,6 +9,7 @@ import org.elibanking.transactionservice.client.AccountInfo;
 import org.elibanking.transactionservice.client.AccountService;
 import org.elibanking.transactionservice.client.LedgerClient;
 import org.elibanking.transactionservice.client.LedgerClient.LedgerEntryRequest;
+import org.elibanking.transactionservice.dto.PaymentAttempt;
 import org.elibanking.transactionservice.dto.TransactionRequest;
 import org.elibanking.transactionservice.dto.TransactionResponse;
 import org.elibanking.transactionservice.entity.TransactionType;
@@ -71,6 +72,9 @@ class IdempotencyTest {
 
     @Autowired
     ObjectMapper json;
+
+    @Autowired
+    org.springframework.transaction.support.TransactionTemplate transaction;
 
     @MockitoBean
     AccountService accountService;
@@ -210,7 +214,135 @@ class IdempotencyTest {
         verify(ledger, times(0)).post(any());
     }
 
+    @Test
+    void afterALostAnswerTheCustomerLearnsThatTheTransferWasAccepted() {
+        String sender = randomAccount();
+        String receiver = randomAccount();
+        stubAccounts(sender, receiver);
+        when(ledger.post(any())).thenReturn(new LedgerClient.LedgerEntryResponse(1L, false));
+        String key = UUID.randomUUID().toString();
+        TransactionResponse sent = transfers.transfer(key, request(sender, receiver, "100.00"), owner(sender));
+
+        PaymentAttempt answer = transfers.settle(key, owner(sender));
+
+        assertEquals(PaymentAttempt.transfer(sent.getId()), answer);
+        verify(wallet, times(0)).settle(any(), any());
+    }
+
+    @Test
+    void aTransferThatNeverArrivedIsClosedSoALateRequestMovesNothing() {
+        String sender = randomAccount();
+        String receiver = randomAccount();
+        stubAccounts(sender, receiver);
+        when(wallet.settle(any(), any())).thenReturn(NEVER);
+        String key = UUID.randomUUID().toString();
+
+        assertEquals(NEVER, transfers.settle(key, owner(sender)));
+        assertEquals(NEVER, transfers.settle(key, owner(sender)), "asking again gives the same answer");
+        // The first request was only slow, and it arrives now.
+        assertThrows(IdempotencyKeyMismatchException.class,
+                () -> transfers.transfer(key, request(sender, receiver, "100.00"), owner(sender)));
+
+        assertEquals(0, transactions.findHistory(sender).size());
+        verify(ledger, times(0)).post(any());
+    }
+
+    @Test
+    void aTransferThatIsStillRunningIsNotCalledLost() {
+        Caller caller = owner(randomAccount());
+        String scope = caller.userId() + " " + IdempotentTransfers.ROUTE;
+        String key = UUID.randomUUID().toString();
+        idempotency.begin(scope, key, IdempotencyService.hash("x"), Duration.ofMinutes(5));
+
+        assertEquals(PaymentAttempt.State.PROCESSING, transfers.settle(key, caller).state());
+    }
+
+    @Test
+    void anAttemptThatDiedBeforeItSavedATransferIsClosedAndCanNotSaveOneLater() {
+        String sender = randomAccount();
+        Caller caller = owner(sender);
+        String scope = caller.userId() + " " + IdempotentTransfers.ROUTE;
+        String key = UUID.randomUUID().toString();
+        TransactionRequest request = request(sender, randomAccount(), "100.00");
+        idempotency.begin(scope, key, IdempotencyService.hash(IdempotentTransfers.canonical(request)), Duration.ofMinutes(5));
+        jdbc.update("UPDATE transaction_idempotency_record SET lease_until = CURRENT_TIMESTAMP(6) - INTERVAL 1 MINUTE WHERE idem_key = ?", key);
+        when(wallet.settle(caller.userId(), key)).thenReturn(NEVER);
+
+        assertEquals(NEVER, transfers.settle(key, caller));
+
+        assertThrows(IllegalStateException.class, () -> transaction.executeWithoutResult(
+                status -> idempotency.recordTransaction(scope, key, "late-transfer")));
+        assertThrows(IdempotencyKeyMismatchException.class, () -> transfers.transfer(key, request, caller));
+    }
+
+    @Test
+    void anAttemptThatDiedAfterItSavedTheTransferIsAccepted() {
+        String sender = randomAccount();
+        String receiver = randomAccount();
+        stubAccounts(sender, receiver);
+        when(ledger.post(any())).thenThrow(FeignException.errorStatus("LedgerClient#post", failure(503, "{}")));
+        String key = UUID.randomUUID().toString();
+        assertThrows(FeignException.class, () -> transfers.transfer(key, request(sender, receiver, "100.00"), owner(sender)));
+        jdbc.update("UPDATE transaction_idempotency_record SET lease_until = CURRENT_TIMESTAMP(6) - INTERVAL 1 MINUTE WHERE idem_key = ?", key);
+
+        PaymentAttempt answer = transfers.settle(key, owner(sender));
+
+        assertEquals(PaymentAttempt.State.ACCEPTED, answer.state(), "the recovery job finishes this transfer, so a new one would be a second one");
+        assertEquals(transactions.findHistory(sender).getFirst().getId(), answer.transactionId());
+    }
+
+    @Test
+    void aRefusedTransferIsReportedAsRefused() {
+        String sender = randomAccount();
+        String receiver = randomAccount();
+        stubAccounts(sender, receiver);
+        when(ledger.post(any())).thenThrow(FeignException.errorStatus("LedgerClient#post", failure(422, "{\"detail\":\"Insufficient funds\"}")));
+        String key = UUID.randomUUID().toString();
+        assertThrows(FeignException.class, () -> transfers.transfer(key, request(sender, receiver, "100.00"), owner(sender)));
+
+        assertEquals(PaymentAttempt.State.REFUSED, transfers.settle(key, owner(sender)).state());
+    }
+
+    @Test
+    void whenOnlyTheAnswerOfTheWalletWasLostTheWalletIsAsked() {
+        String sender = randomAccount();
+        String receiver = randomAccount();
+        Caller caller = owner(sender);
+        TransactionRequest request = request(sender, receiver, "100.00");
+        request.setBankCode("058");
+        request.setNameEnquiryRef("opaque-reference");
+        String key = UUID.randomUUID().toString();
+        when(wallet.validate(any(), any(), any(), any())).thenReturn(new WalletTransferClient.Name("Destination Example"));
+        when(wallet.transfer(any(), any(), any(), any(), any(), any(), any(), any(), any(), any())).thenThrow(new WalletUnavailableException());
+        assertThrows(WalletUnavailableException.class, () -> transfers.externalTransfer(key, request, caller));
+
+        when(wallet.settle(caller.userId(), key)).thenThrow(new WalletUnavailableException()).thenReturn(PaymentAttempt.payout(7));
+        assertThrows(WalletUnavailableException.class, () -> transfers.settle(key, caller), "no answer is never taken as 'nothing happened'");
+        assertEquals(PaymentAttempt.payout(7), transfers.settle(key, caller));
+    }
+
+    @Test
+    void anotherCustomerCanNotSeeOrCloseMyPayment() {
+        String sender = randomAccount();
+        String receiver = randomAccount();
+        stubAccounts(sender, receiver);
+        when(ledger.post(any())).thenReturn(new LedgerClient.LedgerEntryResponse(1L, false));
+        when(wallet.settle(any(), any())).thenReturn(NEVER);
+        String key = UUID.randomUUID().toString();
+
+        assertEquals(NEVER, transfers.settle(key, owner("somebody-else")));
+
+        assertEquals("PROCESSING", transfers.transfer(key, request(sender, receiver, "100.00"), owner(sender)).getStatus().name());
+        assertThrows(IllegalArgumentException.class, () -> transfers.settle("short", owner(sender)));
+    }
+
     // ------------------------------------------------------------------ helpers
+
+    private static final PaymentAttempt NEVER = new PaymentAttempt(PaymentAttempt.State.NEVER_RECEIVED, null, null, null);
+
+    private static Caller owner(String account) {
+        return new Caller("owner-" + account, "owner@example.test", "USER");
+    }
 
     private void stubAccounts(String sender, String receiver) {
         when(accountService.getAccount(sender)).thenReturn(new AccountInfo(sender, "owner-" + sender, "ACTIVE"));
