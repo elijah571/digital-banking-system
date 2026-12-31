@@ -6,7 +6,11 @@ public class RateLimitedException extends RuntimeException {
     private final long retryAfterSeconds;
 
     public RateLimitedException(long retryAfterSeconds) {
-        super("Too many password checks. Try again later.");
+        this("Too many password checks. Try again later.", retryAfterSeconds);
+    }
+
+    public RateLimitedException(String message, long retryAfterSeconds) {
+        super(message);
         this.retryAfterSeconds = retryAfterSeconds;
     }
 

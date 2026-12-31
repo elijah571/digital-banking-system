@@ -30,6 +30,9 @@ import org.springframework.web.bind.annotation.*;
 @Tag(name = "Authentication", description = "Register, verify email, login, refresh, logout, password reset")
 public class AuthController {
 
+    /** Set by the gateway, which removes what the client sends. */
+    private static final String CLIENT_IP = "X-Client-Ip";
+
     private final AuthService authService;
     private final CookieService cookieService;
 
@@ -74,12 +77,14 @@ public class AuthController {
                     + "refresh token is set as the HttpOnly `refresh_token` cookie, and a readable `XSRF-TOKEN` cookie is set "
                     + "for the CSRF double-submit. The refresh token is never in the JSON body.")
     @ApiResponse(responseCode = "200", description = "Logged in")
+    @ApiResponse(responseCode = "429", description = "Too many wrong passwords. `Retry-After` says when to try again")
     @ApiResponse(responseCode = "401", description = "Wrong email or password",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(responseCode = "403", description = "Email not verified, or account disabled",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
-    public ResponseEntity<TokenResponse> login(@Valid @RequestBody LoginRequest request) {
-        return withAuthCookies(authService.login(request));
+    public ResponseEntity<TokenResponse> login(@Valid @RequestBody LoginRequest request,
+                                               @Parameter(hidden = true) @RequestHeader(name = CLIENT_IP, required = false) String ip) {
+        return withAuthCookies(authService.login(request, ip));
     }
 
     @PostMapping("/refresh")
@@ -141,8 +146,9 @@ public class AuthController {
     @ApiResponse(responseCode = "200", description = "Password changed")
     @ApiResponse(responseCode = "400", description = "Token invalid/expired, or weak password",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
-    public MessageResponse resetPassword(@Valid @RequestBody ResetPasswordRequest request) {
-        authService.resetPassword(request);
+    public MessageResponse resetPassword(@Valid @RequestBody ResetPasswordRequest request,
+                                         @Parameter(hidden = true) @RequestHeader(name = CLIENT_IP, required = false) String ip) {
+        authService.resetPassword(request, ip);
         return new MessageResponse("Password has been reset. You can now log in.");
     }
 

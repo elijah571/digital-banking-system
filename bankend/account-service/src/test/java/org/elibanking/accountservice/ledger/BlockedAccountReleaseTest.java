@@ -20,6 +20,7 @@ import java.util.concurrent.ThreadLocalRandom;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -37,6 +38,9 @@ class BlockedAccountReleaseTest {
 
     @Autowired
     ServicePostings postings;
+
+    @Autowired
+    LedgerPostingService ledger;
 
     @Autowired
     ReconciliationService reconciliation;
@@ -73,6 +77,23 @@ class BlockedAccountReleaseTest {
         assertEquals(0, new BigDecimal("1000").compareTo(walletBalance(id)), "the blocked sender's balance is restored");
         assertEquals(0, inFlightBefore.compareTo(balanceOf(inFlight)), "TRANSFER_IN_FLIGHT is back to where it started");
         assertTrue(reconciliation.check().clean(), () -> "issues: " + reconciliation.check().issues());
+    }
+
+    /** The other services check the status first, but a freeze can come between that check and the hold. */
+    @Test
+    void aBlockedAccountCannotStartAPayment() {
+        String id = idOf(accounts.createAccount(request("1000.00"), Caller.internal()));
+        String number = jdbc.queryForObject("SELECT account_number FROM accounts WHERE id = ?", String.class, id);
+        long wallet = jdbc.queryForObject("SELECT ledger_account_id FROM accounts WHERE id = ?", Long.class, id);
+        accounts.blockAccount(number);
+
+        for (String type : List.of("TRANSFER_HOLD", "OUTBOUND_HOLD")) {
+            PostingRequest hold = PostingRequest.of(type, "tx-" + UUID.randomUUID() + "-hold", List.of(
+                    new PostingLine(wallet, Side.DEBIT, Money.of("250.00", "NGN")),
+                    new PostingLine(systemAccount(IN_FLIGHT), Side.CREDIT, Money.of("250.00", "NGN"))));
+            assertThrows(AccountNotActiveException.class, () -> ledger.post(hold));
+        }
+        assertEquals(0, new BigDecimal("1000").compareTo(walletBalance(id)), "nothing moved");
     }
 
     // ------------------------------------------------------------------ helpers

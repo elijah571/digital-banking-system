@@ -57,6 +57,8 @@ public class SecurityConfig {
                         .pathMatchers(HttpMethod.OPTIONS).permitAll()
                         .pathMatchers(PUBLIC_AUTH).permitAll()
                         .pathMatchers(HttpMethod.POST, "/api/v1/payments/webhook").permitAll()
+                        // An old way to pay in dollars. No page uses it, and it never credits an account, so a payment there would be lost.
+                        .pathMatchers("/api/v1/payments/create-order").denyAll()
                         .pathMatchers(HttpMethod.POST, "/api/v1/webhooks/monnify").permitAll()
                         .pathMatchers(HttpMethod.POST, "/webhooks/flutterwave").permitAll()
                         .pathMatchers("/actuator/health", "/actuator/health/**", "/actuator/info").permitAll()

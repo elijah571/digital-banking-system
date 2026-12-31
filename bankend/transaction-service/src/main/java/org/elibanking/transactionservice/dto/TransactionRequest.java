@@ -2,6 +2,7 @@
 package org.elibanking.transactionservice.dto;
 
 import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
@@ -29,6 +30,7 @@ public class TransactionRequest {
     @Schema(example = "1000")
     @NotNull(message = "Amount is required")
     @Positive(message = "amount must be positive")
+    @DecimalMax(value = "999999999999.99", message = "amount is too large")
     private BigDecimal amount;
 
     @Schema(example = "Rent for November")

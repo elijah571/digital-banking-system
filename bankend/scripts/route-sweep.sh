@@ -136,7 +136,6 @@ for spec in \
   'GET|/api/v1/transactions/SWEEP-NOT-FOUND|' \
   "GET|/api/v1/transactions/account/$account_number|" \
   'POST|/api/v1/transactions/SWEEP-NOT-FOUND/verify|{}' \
-  'POST|/api/v1/payments/create-order|{}' \
   'POST|/api/v1/payments/webhook|{}' \
   'POST|/webhooks/flutterwave|{}'
 do

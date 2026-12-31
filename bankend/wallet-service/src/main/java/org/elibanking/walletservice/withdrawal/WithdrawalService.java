@@ -478,6 +478,10 @@ public class WithdrawalService {
         if (anyPayout(id).getUserId().equals(approver.userId())) {
             throw new RequestRefusedException(HttpStatus.FORBIDDEN, "The requester cannot approve their own withdrawal");
         }
+        // Money that waits must not leave an account that was frozen in the meantime. Staff can reject it, and the money goes back.
+        if (!"ACTIVE".equals(accounts.check(anyPayout(id).getAccountNumber()).status())) {
+            throw new RequestRefusedException(HttpStatus.CONFLICT, "This account is blocked. Unblock it first, or reject this payout.");
+        }
         tx.executeWithoutResult(status -> {
             OutboundPayout payout = awaitingApproval(id);
             refusePendingRelease(payout);

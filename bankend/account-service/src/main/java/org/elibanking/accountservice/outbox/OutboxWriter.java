@@ -1,6 +1,7 @@
 package org.elibanking.accountservice.outbox;
 
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -41,5 +42,11 @@ public class OutboxWriter {
         jdbc.update("INSERT INTO account_outbox (event_id, topic, event_type, aggregate_id, payload) VALUES (?, ?, ?, ?, ?)",
                 eventId, topic, eventType, aggregateId, envelope);
         return eventId;
+    }
+
+    /** An event that was sent long ago has done its work. Some hold names and codes, so they are not kept for ever. */
+    @Scheduled(cron = "0 40 3 * * *")
+    public void forgetSent() {
+        jdbc.update("DELETE FROM account_outbox WHERE sent_at < CURRENT_TIMESTAMP(6) - INTERVAL 30 DAY LIMIT 10000");
     }
 }

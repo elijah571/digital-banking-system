@@ -38,7 +38,7 @@ class FlywayDataUpgradeTest {
             }
 
             Flyway latest = migrate(url, null);
-            assertEquals("6", latest.info().current().getVersion().getVersion());
+            assertEquals("7", latest.info().current().getVersion().getVersion());
             try (Connection connection = DriverManager.getConnection(url, "root", mysql.getPassword());
                  var statement = connection.createStatement();
                  var result = statement.executeQuery("SELECT email, role FROM users WHERE id='upgrade-user'")) {

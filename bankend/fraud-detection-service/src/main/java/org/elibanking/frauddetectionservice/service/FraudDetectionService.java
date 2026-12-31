@@ -141,10 +141,11 @@ public class FraudDetectionService {
 
     /**
      * The check for an outbound payout, asked by wallet-service before it sends (wallet-plan 3.5, step 3). It runs the same rules as a
-     * transfer, and it counts the same velocity, so a burst of payouts is caught too.
+     * transfer, and it counts the same velocity, so a burst of payouts is caught too. The payout is already held, as a transfer is, so
+     * the amount is added back. Without this, a payout that emptied the account left a balance of zero and was never checked.
      */
     public FraudCheckResult checkWithdrawal(String accountNumber, BigDecimal amount) {
-        BigDecimal balance = accountServiceClient.getBalance(accountNumber);
+        BigDecimal balance = accountServiceClient.getBalance(accountNumber).add(amount);
         FraudCheckResult result = performFraudChecks(accountNumber, amount, balance);
         log.info("Payout fraud check - account: {} fraud: {}", Mask.account(accountNumber), result.isFraud());
         return result;

@@ -2,6 +2,7 @@ package org.elibanking.transactionservice.idempotency;
 
 import org.elibanking.transactionservice.exception.IdempotencyInProgressException;
 import org.elibanking.transactionservice.exception.IdempotencyKeyMismatchException;
+import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -89,11 +90,14 @@ public class IdempotencyService {
         }
     }
 
-    /** Links the transfer to its key. Must run inside the transaction that saves the transfer, so the two commit together. */
+    /**
+     * Links the transfer to its key. Must run inside the transaction that saves the transfer, so the two commit together. A key gets one
+     * transfer for good: an attempt that was slower than its lease finds the transfer of the attempt that took over, and saves nothing.
+     */
     @Transactional(propagation = Propagation.MANDATORY)
     public void recordTransaction(String scope, String key, String transactionId) {
         int updated = jdbc.update("UPDATE transaction_idempotency_record SET transaction_id = ?"
-                + " WHERE scope = ? AND idem_key = ? AND status = 'IN_PROGRESS'", transactionId, scope, key);
+                + " WHERE scope = ? AND idem_key = ? AND status = 'IN_PROGRESS' AND transaction_id IS NULL", transactionId, scope, key);
         if (updated != 1) {
             throw new IllegalStateException("no IN_PROGRESS idempotency record for Idempotency-Key " + key);
         }
@@ -160,7 +164,19 @@ public class IdempotencyService {
         }
     }
 
+    /**
+     * Many copies of one request at the same moment: each failed INSERT keeps a shared lock on the row, and then two of them wait for each
+     * other here. MySQL stops one. Its answer is that the other one is running, and not a server error.
+     */
     private Row lockRow(String scope, String key) {
+        try {
+            return readLocked(scope, key);
+        } catch (CannotAcquireLockException another) {
+            throw new IdempotencyInProgressException("A request with Idempotency-Key " + key + " is still in progress; retry after it has finished");
+        }
+    }
+
+    private Row readLocked(String scope, String key) {
         List<Row> rows = jdbc.query("""
                 SELECT request_hash, status, response_status, response_body, transaction_id,
                        lease_until > CURRENT_TIMESTAMP(6) AS live

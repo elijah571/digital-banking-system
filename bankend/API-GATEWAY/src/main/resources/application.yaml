@@ -236,6 +236,10 @@ management:
       exposure:
         include: ${MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE:health,info}
 
+gateway:
+  # True only when a web server of ours is in front and sets X-Forwarded-For (ClientIp).
+  trust-forwarded-for: ${TRUST_FORWARDED_FOR:false}
+
 # The public demo only: visitors cannot change the password or PIN of the logins of this email domain (SharedLoginsFilter).
 demo:
   shared-logins-domain: ${SHARED_LOGINS_DOMAIN:}

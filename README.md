@@ -117,6 +117,8 @@ Each role has its own home page and sees only what it needs. The gateway **and**
 | A customer taps "Send" twice | **Idempotency keys** in MySQL. The second request gets the first answer, and no new money moves |
 | The app closes before the answer comes | The key is **saved on the phone before the request**. The app opens with "Checking your last transfer" and has no send button until the bank answers |
 | The first request arrives late | When the bank says "never received", it also **closes that key**, so the late request is refused |
+| Ten copies of a request at the same moment | **Row locks and "first one wins" updates** in the database. One is paid, and the others get a clear answer |
+| A customer freezes the account while money waits to go | The **ledger itself refuses** a new payment from a frozen account, and a code or a staff approval no longer sends the money |
 | A server stops in the middle of a transfer | Money is **held, then settled or refunded**. Recovery jobs finish the work, and one shared key makes a double finish impossible |
 | The database saves, but Kafka is down | **Transactional outbox**: the event is saved with the change and sent later |
 | The bank provider times out | The payout **waits and asks for the status**. It never sends again on a guess |
@@ -247,6 +249,9 @@ A settle and a refund use the **same** key in the ledger, which accepts a key on
 |---|---|
 | **Passwords and PINs** | BCrypt (cost 12) for passwords. Argon2id with a secret pepper for PINs, with locks from 30 minutes to 24 hours |
 | **Login** | A 15-minute access token. The refresh token works once and only its hash is saved. Using an old one again closes every session |
+| **Password guessing** | 10 wrong tries for one email from one address, and 50 from everywhere, in 15 minutes. The answer is the same for an unknown email |
+| **The public door** | Each visitor has an own limit. Big requests are refused at once, and a Content-Security-Policy lets only our code and Stripe's run |
+| **The books** | Every hour: each entry balances, no customer is below zero, and no money is stuck on its way. The database also refuses a customer balance below zero |
 | **Staff** | Role permissions, checked twice. Manual credits, staff access, unblocking and large payouts need two people |
 | **Identity papers** | AES-256-GCM encryption, and each paper is tied to its owner. Every opening is recorded. Deleted after the decision |
 | **Between services** | Each service signs short tokens with its own private key. The receiver has a list of who may call what |
@@ -421,6 +426,7 @@ digital-banking-system/
 - Support tickets have text only, no files.
 - In the phone app, identity papers are sent through the website.
 - The website has no automated tests yet.
+- A card payment that Stripe takes back later (a chargeback) is not taken out of the account automatically.
 
 The full list is in [ARCHITECTURE.md](ARCHITECTURE.md#12-known-limits).
 

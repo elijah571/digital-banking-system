@@ -33,6 +33,8 @@ import java.util.stream.Collectors;
  *   <li>{@code SELECT … FOR UPDATE} the ledger accounts, in ascending id order;</li>
  *   <li>check the idempotency key <em>under those locks</em>: an existing key returns the original entry, or is a
  *       conflict if the content differs;</li>
+ *   <li>for a hold, check that the paying account is still active, under a lock on it. A freeze waits for that lock or is seen here, so
+ *       no payment starts after a freeze was confirmed;</li>
  *   <li>check the funds rule (customer accounts never go below zero; SYSTEM accounts may);</li>
  *   <li>insert the entry and its lines, then update the cached balances.</li>
  * </ol>
@@ -45,6 +47,8 @@ public class LedgerPostingService {
 
     private static final int KEY_MAX_LENGTH = 100;
     private static final int TYPE_MAX_LENGTH = 50;
+    /** The entries that start a payment. A refund, a settlement or a correction also works on a blocked account. */
+    private static final Set<String> HOLDS = Set.of("TRANSFER_HOLD", "OUTBOUND_HOLD");
 
     private final JdbcTemplate jdbc;
 
@@ -67,6 +71,9 @@ public class LedgerPostingService {
         }
 
         Map<Long, BigDecimal> deltas = balanceDeltas(request.lines(), accounts);
+        if (HOLDS.contains(request.type())) {
+            requireActivePayers(deltas, accounts);
+        }
         requireFunds(deltas, accounts);
 
         long entryId = insertEntry(request);
@@ -224,6 +231,18 @@ public class LedgerPostingService {
             deltas.merge(line.ledgerAccountId(), increases ? amount : amount.negate(), BigDecimal::add);
         }
         return deltas;
+    }
+
+    private void requireActivePayers(Map<Long, BigDecimal> deltas, Map<Long, LockedAccount> accounts) {
+        deltas.forEach((id, delta) -> {
+            if (accounts.get(id).ownerType() == OwnerType.USER && delta.signum() < 0) {
+                jdbc.queryForList("SELECT account_status FROM accounts WHERE ledger_account_id = ? FOR UPDATE", String.class, id).stream()
+                        .filter(status -> !"ACTIVE".equals(status)).findFirst().ifPresent(status -> {
+                            throw new AccountNotActiveException("This account is " + status.toLowerCase(java.util.Locale.ROOT)
+                                    + ", so no money can leave it");
+                        });
+            }
+        });
     }
 
     private static void requireFunds(Map<Long, BigDecimal> deltas, Map<Long, LockedAccount> accounts) {

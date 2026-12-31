@@ -3753,62 +3753,6 @@
           "response": []
         },
         {
-          "name": "Create a payment order",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Status is 201 or 500 or 502 or 503', () => pm.expect(pm.response.code, pm.response.text().slice(0, 300)).to.be.oneOf([201, 500, 502, 503]));"
-                ]
-              }
-            }
-          ],
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": {
-              "raw": "{{baseUrl}}/api/v1/payments/create-order",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "v1",
-                "payments",
-                "create-order"
-              ]
-            },
-            "description": "Older payment flow. It needs Stripe test keys.",
-            "auth": {
-              "type": "bearer",
-              "bearer": [
-                {
-                  "key": "token",
-                  "value": "{{adaToken}}",
-                  "type": "string"
-                }
-              ]
-            },
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"accountNumber\": \"{{adaAccount}}\",\n  \"amount\": 25.5,\n  \"description\": \"Top-up\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
-          },
-          "response": []
-        },
-        {
           "name": "Monnify webhook without a signature is refused",
           "event": [
             {

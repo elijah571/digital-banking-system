@@ -7,7 +7,9 @@ import org.elibanking.authservice.entity.User;
 import org.elibanking.authservice.exception.AuthException;
 import org.elibanking.authservice.repository.AuthTokenRepository;
 import org.springframework.http.HttpStatus;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -48,8 +50,22 @@ public class OpaqueTokenService {
         AuthToken token = find(raw, type)
                 .filter(AuthToken::isUsable)
                 .orElseThrow(() -> new AuthException(HttpStatus.BAD_REQUEST, "Invalid or expired token"));
-        token.setUsedAt(Instant.now());
+        if (!claim(token)) {
+            throw new AuthException(HttpStatus.BAD_REQUEST, "Invalid or expired token");
+        }
         return token.getUser();
+    }
+
+    /** @return false when another request used the token first */
+    public boolean claim(AuthToken token) {
+        return tokenRepository.claim(token.getId(), Instant.now()) == 1;
+    }
+
+    /** A used token is kept until it would have expired, because a thief who uses it again must be noticed. After that nobody needs it. */
+    @Scheduled(cron = "0 20 3 * * *")
+    @Transactional
+    public void forgetExpired() {
+        tokenRepository.deleteByExpiresAtBefore(Instant.now().minus(Duration.ofDays(1)));
     }
 
     public Optional<AuthToken> find(String raw, TokenType type) {

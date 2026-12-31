@@ -5,6 +5,7 @@ import jakarta.servlet.http.Cookie;
 import org.elibanking.authservice.entity.Role;
 import org.elibanking.authservice.entity.User;
 import org.elibanking.authservice.repository.UserRepository;
+import org.elibanking.authservice.service.Concurrently;
 import org.elibanking.authservice.service.CookieService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -16,6 +17,8 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
+import java.util.Collections;
+import java.util.List;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -27,6 +30,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.cookie;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -166,6 +170,64 @@ class CookieAuthIntegrationTest {
         assertTrue(updated >= 1, "the just-issued refresh token row should be present");
 
         mvc.perform(post("/api/v1/auth/refresh").cookie(refresh)).andExpect(status().isUnauthorized());
+    }
+
+    /** Ten requests with one stolen or copied cookie at the same moment must not become ten sessions. */
+    @Test
+    void manyRefreshesAtTheSameMomentGiveOneNewSession() throws Exception {
+        String email = aVerifiedUser();
+        Cookie original = refreshCookieFrom(mvc.perform(login(email, PASSWORD)).andReturn());
+
+        List<Object> answers = Concurrently.together(Collections.nCopies(10, () ->
+                mvc.perform(post("/api/v1/auth/refresh").cookie(original)).andReturn().getResponse().getStatus()));
+
+        assertEquals(1, answers.stream().filter(status -> status.equals(200)).count(), () -> "answers: " + answers);
+        assertEquals(9, answers.stream().filter(status -> status.equals(401)).count(), () -> "answers: " + answers);
+        assertTrue(jdbc.queryForObject("SELECT COUNT(*) FROM auth_tokens t JOIN users u ON u.id = t.user_id"
+                + " WHERE u.email = ? AND t.type = 'REFRESH' AND t.used_at IS NULL", Long.class, email) <= 1);
+    }
+
+    @Test
+    void passwordGuessingStopsAndTheOwnerAtAnotherAddressCanStillLogIn() throws Exception {
+        String email = aVerifiedUser();
+        for (int i = 0; i < 10; i++) {
+            mvc.perform(login(email, "wrong-" + i).header("X-Client-Ip", "203.0.113.7")).andExpect(status().isUnauthorized());
+        }
+
+        // Now even the right password is refused there, so a guess tells nothing.
+        mvc.perform(login(email, PASSWORD).header("X-Client-Ip", "203.0.113.7"))
+                .andExpect(status().isTooManyRequests()).andExpect(header().exists("Retry-After"));
+        mvc.perform(login(email, PASSWORD).header("X-Client-Ip", "198.51.100.4")).andExpect(status().isOk());
+    }
+
+    @Test
+    void manyGuessesAtTheSameMomentDoNotGetPastTheLimit() throws Exception {
+        String email = aVerifiedUser();
+        List<Object> answers = Concurrently.together(Collections.nCopies(20, () ->
+                mvc.perform(login(email, "wrong").header("X-Client-Ip", "203.0.113.8")).andReturn().getResponse().getStatus()));
+
+        assertEquals(10, answers.stream().filter(status -> status.equals(401)).count(), () -> "answers: " + answers);
+        assertEquals(10, answers.stream().filter(status -> status.equals(429)).count(), () -> "answers: " + answers);
+    }
+
+    @Test
+    void guessesFromManyAddressesStopToo() throws Exception {
+        String email = aVerifiedUser();
+        for (int i = 0; i < 50; i++) {
+            mvc.perform(login(email, "wrong").header("X-Client-Ip", "203.0.113." + (100 + i / 5))).andExpect(status().isUnauthorized());
+        }
+        mvc.perform(login(email, "wrong").header("X-Client-Ip", "198.51.100.9")).andExpect(status().isTooManyRequests());
+    }
+
+    @Test
+    void aRightPasswordClearsTheCount() throws Exception {
+        String email = aVerifiedUser();
+        for (int round = 0; round < 2; round++) {
+            for (int i = 0; i < 9; i++) {
+                mvc.perform(login(email, "wrong")).andExpect(status().isUnauthorized());
+            }
+            mvc.perform(login(email, PASSWORD)).andExpect(status().isOk());
+        }
     }
 
     // ------------------------------------------------------------------ helpers

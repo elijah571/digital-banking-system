@@ -10,7 +10,7 @@ import jakarta.validation.constraints.Size;
  */
 public record WithdrawalRequest(
         @NotBlank @Pattern(regexp = "^\\d{10}$", message = "accountNumber must be 10 digits") String accountNumber,
-        @NotBlank @Pattern(regexp = "^\\d+\\.\\d{2}$", message = "amount must be a number with two decimals") String amount,
+        @NotBlank @Pattern(regexp = "^\\d{1,12}\\.\\d{2}$", message = "amount must be a number with two decimals") String amount,
         @NotBlank @Size(max = 20) String bankCode,
         @NotBlank @Pattern(regexp = "^\\d{10}$", message = "destinationAccountNumber must be 10 digits") String destinationAccountNumber,
         @NotBlank @Size(max = 64) String nameEnquiryRef,

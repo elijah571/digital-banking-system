@@ -88,6 +88,7 @@ services:
     <<: *demo
     environment:
       <<: *demo-env
+      TRUST_FORWARDED_FOR: "true"   # the web server below is the only public door, and it sets the address of the visitor
       SHARED_LOGINS_DOMAIN: demo.elipay.example   # visitors cannot change the password or PIN of these, and do not see real emails with them
     ports: !override
       - "127.0.0.1:${DEMO_GATEWAY_PORT:-18099}:8080"   # for the owner on the server itself, not for the internet
