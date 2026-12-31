@@ -19,6 +19,7 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
  * {@code AuditLogWriter} (account_audit_log), {@code OutboxWriter} (account_outbox inserts), {@code OutboxRelay} (account_outbox publish state)
  * {@code IdempotencyService} (account_idempotency_record), {@code ReceiptReview} (receipt_review),
  * {@code AdminAdjustments} (admin_adjustment_request; the money itself goes through LedgerPostingService),
+ * {@code CardReversals} (card_reversal; the money itself goes through LedgerPostingService),
  * {@code AccountBlocks} (account_unblock_request, and only the status of accounts), and verification state and
  * attempt writers. A new writer must be added here on purpose. The SQL inside migrations is reviewed by hand.
  */
@@ -34,6 +35,7 @@ class LedgerWriteArchitectureTest {
             .and().doNotHaveFullyQualifiedName("org.elibanking.accountservice.idempotency.IdempotencyService")
             .and().doNotHaveFullyQualifiedName("org.elibanking.accountservice.ledger.ReceiptReview")
             .and().doNotHaveFullyQualifiedName("org.elibanking.accountservice.ledger.AdminAdjustments")
+            .and().doNotHaveFullyQualifiedName("org.elibanking.accountservice.ledger.CardReversals")
             .and().doNotHaveFullyQualifiedName("org.elibanking.accountservice.service.AccountBlocks")
             .and().doNotHaveFullyQualifiedName("org.elibanking.accountservice.verification.VerificationStateWriter")
             .and().doNotHaveFullyQualifiedName("org.elibanking.accountservice.verification.VerificationAttemptLimiter")

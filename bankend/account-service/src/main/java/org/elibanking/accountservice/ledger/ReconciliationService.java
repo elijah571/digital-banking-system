@@ -19,6 +19,7 @@ import java.util.Map;
  *   <li>no customer balance is below zero;</li>
  *   <li>money on its way ({@code TRANSFER_IN_FLIGHT}, {@code PAYOUT_PAYABLE}) arrives or goes back: no hold stays open for days, and
  *       each end has a hold with the same amount;</li>
+ *   <li>the card debt in the ledger is what the customers still owe after chargebacks;</li>
  *   <li>while the expand phase lasts, {@code accounts.balance} equals its wallet's balance.</li>
  * </ul>
  */
@@ -92,7 +93,16 @@ public class ReconciliationService {
 
         checkEntries(issues);
         checkMoneyOnItsWay(issues);
+        checkCardDebts(issues);
         return new ReconciliationReport(issues);
+    }
+
+    private void checkCardDebts(List<String> issues) {
+        Map<String, Object> debt = jdbc.queryForMap("SELECT la.balance, (SELECT COALESCE(SUM(owed), 0) FROM card_reversal) AS owed"
+                + " FROM ledger_account la WHERE la.code = ?", CardReversals.DEBT);
+        if (((BigDecimal) debt.get("balance")).compareTo((BigDecimal) debt.get("owed")) != 0) {
+            issues.add("card debt in the ledger is " + debt.get("balance") + ", but customers owe " + debt.get("owed"));
+        }
     }
 
     private void checkEntries(List<String> issues) {

@@ -6,9 +6,11 @@ import com.stripe.exception.EventDataObjectDeserializationException;
 import com.stripe.exception.InvalidRequestException;
 import com.stripe.exception.SignatureVerificationException;
 import com.stripe.exception.StripeException;
+import com.stripe.model.Dispute;
 import com.stripe.model.Event;
 import com.stripe.model.EventDataObjectDeserializer;
 import com.stripe.model.PaymentIntent;
+import com.stripe.model.Refund;
 import com.stripe.model.StripeObject;
 import com.stripe.net.Webhook;
 import com.stripe.param.PaymentIntentCreateParams;
@@ -129,6 +131,10 @@ public class PaymentService {
             return;
         }
 
+        if (cardReversal(event)) {
+            return;
+        }
+
         // The legacy (non-wallet) payment path records the status change and the event in the payment_outbox in one transaction, and the
         // Stripe event id guards against a redelivery. A failure throws, so the webhook answers 500 and Stripe retries the event.
         switch (event.getType()) {
@@ -146,6 +152,31 @@ public class PaymentService {
             }
             default -> log.debug("Unhandled Stripe event type: {}", event.getType());
         }
+    }
+
+    /**
+     * A chargeback or a refund: Stripe takes the money of a card payment out of our balance again, so the customer cannot keep it. A won
+     * dispute or a failed refund brings it back. "funds_withdrawn" is used and not "created", because an inquiry moves no money yet.
+     */
+    private boolean cardReversal(Event event) {
+        StripeObject object = switch (event.getType()) {
+            case "charge.dispute.funds_withdrawn", "charge.dispute.funds_reinstated", "refund.created", "refund.updated", "refund.failed" ->
+                    dataObject(event);
+            default -> null;
+        };
+        if (object instanceof Dispute dispute) {
+            deposits.recordReversal(event, dispute.getId(), dispute.getPaymentIntent(), dispute.getAmount(), dispute.getCurrency(),
+                    "charge.dispute.funds_reinstated".equals(event.getType()));
+            return true;
+        }
+        if (object instanceof Refund refund) {
+            boolean ended = "failed".equals(refund.getStatus()) || "canceled".equals(refund.getStatus());
+            if (ended || "refund.created".equals(event.getType())) {
+                deposits.recordReversal(event, refund.getId(), refund.getPaymentIntent(), refund.getAmount(), refund.getCurrency(), ended);
+            }
+            return true;
+        }
+        return false;
     }
 
     /**
@@ -184,6 +215,14 @@ public class PaymentService {
     }
 
     private PaymentIntent extractPaymentIntent(Event event) {
+        if (dataObject(event) instanceof PaymentIntent paymentIntent) {
+            return paymentIntent;
+        }
+        log.warn("Webhook data object is not a PaymentIntent for event type: {}", event.getType());
+        return null;
+    }
+
+    private static StripeObject dataObject(Event event) {
         EventDataObjectDeserializer deserializer = event.getDataObjectDeserializer();
         StripeObject stripeObject = deserializer.getObject().orElse(null);
 
@@ -197,11 +236,6 @@ public class PaymentService {
             }
         }
 
-        if (stripeObject instanceof PaymentIntent paymentIntent) {
-            return paymentIntent;
-        }
-
-        log.warn("Webhook data object is not a PaymentIntent for event type: {}", event.getType());
-        return null;
+        return stripeObject;
     }
 }

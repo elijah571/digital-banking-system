@@ -110,7 +110,7 @@ Without a mailbox the demo works, but nobody can create an account. To turn it o
 
 ## Optional: card payments
 
-Put your Stripe **test** keys in `bankend/demo.env`. In the Stripe dashboard (test mode), add a webhook for `https://<your domain>/api/v1/payments/webhook` with the events `payment_intent.succeeded` and `payment_intent.payment_failed`, and put its secret in `STRIPE_WEBHOOK_SECRET`. Then run `./scripts/demo.sh up` again, and pay with card `4242 4242 4242 4242`.
+Put your Stripe **test** keys in `bankend/demo.env`. In the Stripe dashboard (test mode), add a webhook for `https://<your domain>/api/v1/payments/webhook` with the events `payment_intent.succeeded`, `payment_intent.payment_failed`, `charge.dispute.funds_withdrawn`, `charge.dispute.funds_reinstated`, `refund.created`, `refund.updated` and `refund.failed`, and put its secret in `STRIPE_WEBHOOK_SECRET`. Then run `./scripts/demo.sh up` again, and pay with card `4242 4242 4242 4242`. To see a chargeback, pay with Stripe's test card `4000 0000 0000 0259`: the payment works, and then the card's bank takes it back.
 
 ## Optional: bank transfers with the Monnify sandbox
 

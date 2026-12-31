@@ -119,7 +119,8 @@ class CustomerNoticesTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"OPENED", "FROZEN_BY_CUSTOMER", "BLOCKED", "UNBLOCKED", "CREDITED", "DEBITED", "IDENTITY_PENDING_REVIEW",
+    @ValueSource(strings = {"OPENED", "FROZEN_BY_CUSTOMER", "BLOCKED", "UNBLOCKED", "CREDITED", "DEBITED", "CARD_REVERSED",
+            "CARD_REVERSAL_GIVEN_BACK", "CARD_DEBT_PAID", "IDENTITY_PENDING_REVIEW",
             "IDENTITY_VERIFIED", "IDENTITY_REJECTED", "UPGRADE_PENDING_REVIEW", "UPGRADE_VERIFIED", "UPGRADE_REJECTED"})
     void everyAccountActionIsTold(String action) {
         new AccountActivityListener(messages).consume(event("userId", "ada", "action", action, "accountNumber", "1000001111", "amount", "5000.00"));

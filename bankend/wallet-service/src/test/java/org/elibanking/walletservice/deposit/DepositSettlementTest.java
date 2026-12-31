@@ -261,6 +261,66 @@ class DepositSettlementTest {
                 java.sql.Timestamp.class, deposit.getId()));
     }
 
+    @Autowired
+    CardReversalService reversals;
+
+    @Test
+    void aChargebackOfACompletedDepositIsTakenFromTheCustomerOnce() {
+        Deposit deposit = depositWith(DepositStatus.COMPLETED, "20000.00");
+        String message = reversal(deposit.getPaymentIntentId(), "dp_1", "20000.00", "NGN", false);
+
+        reversals.apply(message);
+        reversals.apply(message);
+        reversals.apply(reversal(deposit.getPaymentIntentId(), "dp_1", "20000.00", "NGN", true));
+
+        verify(accounts, times(1)).reverseCardMoney("dp_1", deposit.getId(), deposit.getAccountNumber(), "20000.00", false);
+        verify(accounts, times(1)).reverseCardMoney("dp_1", deposit.getId(), deposit.getAccountNumber(), "20000.00", true);
+        assertEquals(1, auditRows(deposit.getId(), "DEPOSIT_REVERSED"));
+    }
+
+    @Test
+    void theCustomerNeverGivesBackMoreThanTheDepositGave() {
+        Deposit deposit = depositWith(DepositStatus.COMPLETED, "20000.00");
+
+        reversals.apply(reversal(deposit.getPaymentIntentId(), "dp_2", "20500.00", "NGN", false));
+
+        verify(accounts).reverseCardMoney("dp_2", deposit.getId(), deposit.getAccountNumber(), "20000.00", false);
+        verify(accounts).postEntry(eq("DEPOSIT_SUSPENSE"), eq("card-reversal-dp_2-suspense"), anyString(), anyString(),
+                argThat(lines -> lines.stream().allMatch(line -> "500.00".equals(line.amount()))));
+    }
+
+    @Test
+    void aDepositThatWasNeverCreditedIsPaidBackFromSuspense() {
+        Deposit deposit = depositWith(DepositStatus.FAILED, "20000.00");
+
+        reversals.apply(reversal(deposit.getPaymentIntentId(), "re_3", "19000.00", "NGN", false));
+
+        verify(accounts, never()).reverseCardMoney(anyString(), anyString(), anyString(), anyString(), org.mockito.ArgumentMatchers.anyBoolean());
+        verify(accounts).postEntry(eq("DEPOSIT_SUSPENSE"), eq("card-reversal-re_3-suspense"), anyString(), anyString(), anyList());
+    }
+
+    @Test
+    void anUnknownPaymentIsKeptForAPersonAndAnUnsettledDepositWaits() {
+        reversals.apply(reversal("pi_unknown_" + UUID.randomUUID(), "dp_4", "10.00", "USD", false));
+        verify(accounts).quarantineReceipt(eq("STRIPE"), eq("dp_4"), any(), eq("REVERSAL_OF_UNKNOWN_DEPOSIT"), eq("USD"), eq("10.00"), anyString());
+
+        Deposit open = depositWith(DepositStatus.PENDING, "20000.00");
+        assertThrows(IllegalStateException.class,
+                () -> reversals.apply(reversal(open.getPaymentIntentId(), "dp_5", "20000.00", "NGN", false)));
+    }
+
+    private Deposit depositWith(DepositStatus status, String amount) {
+        Deposit deposit = newDeposit(amount);
+        deposit.setStatus(status);
+        deposit.setPaymentIntentId("pi_" + UUID.randomUUID());
+        return deposits.save(deposit);
+    }
+
+    private static String reversal(String intent, String reference, String amount, String currency, boolean givenBack) {
+        return "{\"eventId\":\"evt-" + UUID.randomUUID() + "\",\"type\":\"payment.card.reversal\",\"payload\":{\"reference\":\"" + reference
+                + "\",\"paymentIntentId\":\"" + intent + "\",\"amount\":\"" + amount + "\",\"currency\":\"" + currency + "\",\"givenBack\":" + givenBack + "}}";
+    }
+
     @SuppressWarnings({"unchecked", "rawtypes"})
     private static ProducerRecord<String, Object> anyRecord() {
         return (ProducerRecord) any(ProducerRecord.class);

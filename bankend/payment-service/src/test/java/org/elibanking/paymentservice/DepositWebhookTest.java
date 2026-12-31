@@ -186,6 +186,41 @@ class DepositWebhookTest {
                 Integer.class, eventId);
     }
 
+    @Test
+    void aChargebackAndARefundAreRecordedOnceWithTheirStripeId() throws Exception {
+        String dispute = "dp_" + UUID.randomUUID().toString().replace("-", "");
+        String refund = "re_" + UUID.randomUUID().toString().replace("-", "");
+        String taken = moneyEvent("charge.dispute.funds_withdrawn", "dispute", dispute, "needs_response");
+
+        deliver(taken).andExpect(status().isOk());
+        deliver(taken).andExpect(status().isOk());
+        deliver(moneyEvent("charge.dispute.funds_reinstated", "dispute", dispute, "won")).andExpect(status().isOk());
+        deliver(moneyEvent("refund.created", "refund", refund, "succeeded")).andExpect(status().isOk());
+        deliver(moneyEvent("refund.updated", "refund", refund, "succeeded")).andExpect(status().isOk());
+
+        assertEquals(java.util.List.of("false", "true"), jdbc.queryForList("SELECT JSON_EXTRACT(payload, '$.payload.givenBack') FROM payment_outbox"
+                + " WHERE aggregate_id = ? AND topic = 'payment.card.reversal' ORDER BY id", String.class, dispute));
+        assertEquals(1, outboxRows(refund, "payment.card.reversal"), "an update that changes no money is not sent on");
+        JsonNode body = new ObjectMapper().readTree(jdbc.queryForObject("SELECT payload FROM payment_outbox WHERE aggregate_id = ?",
+                String.class, refund)).get("payload");
+        assertEquals("5000.00", body.get("amount").asString());
+        assertEquals("NGN", body.get("currency").asString());
+        assertEquals("pi_123", body.get("paymentIntentId").asString());
+    }
+
+    @Test
+    void anOpenedDisputeThatMovedNoMoneyYetIsNotAChargeback() throws Exception {
+        String dispute = "dp_" + UUID.randomUUID().toString().replace("-", "");
+        deliver(moneyEvent("charge.dispute.created", "dispute", dispute, "warning_needs_response")).andExpect(status().isOk());
+        assertEquals(0, outboxRows(dispute, "payment.card.reversal"));
+    }
+
+    private static String moneyEvent(String type, String object, String id, String status) {
+        return "{\"id\":\"evt_" + UUID.randomUUID() + "\",\"object\":\"event\",\"api_version\":\"" + API_VERSION + "\",\"type\":\"" + type
+                + "\",\"data\":{\"object\":{\"id\":\"" + id + "\",\"object\":\"" + object + "\",\"amount\":500000,\"currency\":\"ngn\","
+                + "\"payment_intent\":\"pi_123\",\"status\":\"" + status + "\"}}}";
+    }
+
     private int outboxRows(String deposit, String topic) {
         return jdbc.queryForObject("SELECT COUNT(*) FROM payment_outbox WHERE aggregate_id = ? AND topic = ?",
                 Integer.class, deposit, topic);

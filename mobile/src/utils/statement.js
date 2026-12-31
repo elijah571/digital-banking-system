@@ -8,6 +8,9 @@ import { localTime } from './time';
 const NAMES = {
   OPENING_BALANCE: 'Opening deposit',
   DEPOSIT_CREDIT: 'Card deposit',
+  CARD_REVERSAL: 'Card payment taken back',
+  CARD_REVERSAL_RETURN: 'Card payment returned',
+  CARD_DEBT_PAID: 'Paid for a returned card payment',
   TRANSFER_HOLD: 'Transfer sent',
   TRANSFER_SETTLE: 'Transfer received',
   TRANSFER_RELEASE: 'Transfer returned',

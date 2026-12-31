@@ -37,6 +37,14 @@ public class AccountActivityListener {
             case "UNBLOCKED" -> new Notice(Kind.SECURITY, "Your account is open again", "You can use account " + account + " again.");
             case "CREDITED" -> new Notice(Kind.MONEY_IN, "Money added by the bank", amount + " was added to account " + account + "." + why);
             case "DEBITED" -> new Notice(Kind.MONEY_OUT, "Money taken by the bank", amount + " was taken from account " + account + "." + why);
+            // The "reason" of these is what the customer still owes.
+            case "CARD_REVERSED" -> new Notice(Kind.MONEY_OUT, "A card payment was taken back", "The card's bank took back " + amount
+                    + " that was added to account " + account + "." + (reason.isBlank() ? "" : " The account did not have enough money. "
+                    + Notice.money(reason, "NGN") + " is still to be paid, and the account is blocked. Contact support."));
+            case "CARD_REVERSAL_GIVEN_BACK" -> new Notice(Kind.MONEY_IN, "A card payment came back", "The card's bank returned the payment. "
+                    + amount + " is in account " + account + " again.");
+            case "CARD_DEBT_PAID" -> new Notice(Kind.MONEY_OUT, "You paid for a returned card payment", amount + " was taken from account "
+                    + account + "." + (reason.isBlank() ? " Nothing more is owed." : " " + Notice.money(reason, "NGN") + " is still to be paid."));
             case "IDENTITY_PENDING_REVIEW" -> new Notice(Kind.ACCOUNT, "We got your identity papers", "Our staff will check them. We will tell you the result.");
             case "IDENTITY_VERIFIED" -> new Notice(Kind.ACCOUNT, "Your identity is verified", "Thank you. Nothing more to do.");
             case "IDENTITY_REJECTED" -> new Notice(Kind.ACCOUNT, "We could not verify your identity", "Please send your papers again." + why);

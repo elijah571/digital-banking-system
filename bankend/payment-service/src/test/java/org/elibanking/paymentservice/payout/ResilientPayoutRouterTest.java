@@ -16,20 +16,47 @@ class ResilientPayoutRouterTest {
     private static final PayoutProvider.PayoutRequest REQUEST = new PayoutProvider.PayoutRequest("out-7",
             new BigDecimal("100.00"), "058", "0123456789", "Ada Okafor", "Rent");
 
+    /** The request can arrive a minute after the timeout. If Monnify sent too, the customer's money would leave twice. */
     @Test
-    void fallsBackOnlyAfterPrimaryStatusConfirmsNotFoundAndPersistsRailBeforeSend() {
+    void notFoundRightAfterATimeoutIsNotTrustedSoTheSecondRailDoesNotSend() {
         StubProvider primary = new StubProvider("flutterwave");
-        primary.sendFailure = new IllegalStateException("503");
+        primary.sendFailure = new IllegalStateException("read timeout");
         StubProvider secondary = new StubProvider("monnify");
         List<String> selections = new ArrayList<>();
-        ResilientPayoutRouter router = new ResilientPayoutRouter(primary, secondary);
 
-        PayoutProvider.SendResult result = router.route(REQUEST, selections::add);
+        var unclear = assertThrows(ResilientPayoutRouter.AmbiguousPayoutException.class,
+                () -> new ResilientPayoutRouter(primary, secondary).route(REQUEST, selections::add));
 
-        assertEquals(List.of("flutterwave", "monnify"), selections);
-        assertEquals(1, primary.statusCalls);
-        assertEquals(1, secondary.sendCalls);
-        assertEquals("monnify", result.providerName());
+        assertEquals("flutterwave", unclear.providerName());
+        assertEquals(List.of("flutterwave"), selections);
+        assertEquals(0, secondary.sendCalls);
+    }
+
+    @Test
+    void theSameRuleHoldsForMonnify() {
+        StubProvider secondary = new StubProvider("monnify");
+        secondary.sendFailure = new IllegalStateException("read timeout");
+
+        var unclear = assertThrows(ResilientPayoutRouter.AmbiguousPayoutException.class,
+                () -> new ResilientPayoutRouter(new StubProvider("flutterwave"), secondary).route(REQUEST, "monnify", false, ignored -> { }));
+
+        assertEquals("monnify", unclear.providerName());
+    }
+
+    @Test
+    void anEarlierAttemptMayStillArriveSoNeitherARefusalNorAnOpenCircuitChangesTheRail() {
+        StubProvider refusing = new StubProvider("flutterwave");
+        refusing.sendStatus = PayoutProvider.SendStatus.FAILED;
+        CircuitBreakerRegistry open = ResilientPayoutRouter.newRegistry();
+        for (int i = 0; i < 10; i++) open.circuitBreaker("flutterwave").onError(1, TimeUnit.MILLISECONDS, new IllegalStateException("down"));
+        StubProvider secondary = new StubProvider("monnify");
+
+        for (ResilientPayoutRouter router : List.of(new ResilientPayoutRouter(refusing, secondary),
+                new ResilientPayoutRouter(new StubProvider("flutterwave"), secondary, open))) {
+            assertThrows(ResilientPayoutRouter.AmbiguousPayoutException.class,
+                    () -> router.route(REQUEST, "flutterwave", true, ignored -> { }));
+        }
+        assertEquals(0, secondary.sendCalls);
     }
 
     @Test
@@ -153,7 +180,7 @@ class ResilientPayoutRouterTest {
         secondary.status = PayoutProvider.PayoutStatus.PENDING;
         ResilientPayoutRouter router = new ResilientPayoutRouter(primary, secondary);
 
-        PayoutProvider.SendResult result = router.route(REQUEST, "monnify", ignored -> { });
+        PayoutProvider.SendResult result = router.route(REQUEST, "monnify", false, ignored -> { });
 
         assertEquals(PayoutProvider.SendStatus.PENDING, result.status());
         assertEquals(1, secondary.sendCalls);
@@ -167,7 +194,7 @@ class ResilientPayoutRouterTest {
         List<String> selections = new ArrayList<>();
 
         PayoutProvider.SendResult result = new ResilientPayoutRouter(primary, secondary)
-                .route(REQUEST, "monnify", selections::add);
+                .route(REQUEST, "monnify", false, selections::add);
 
         assertEquals(List.of("monnify"), selections);
         assertEquals(0, primary.sendCalls);

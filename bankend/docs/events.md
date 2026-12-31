@@ -38,6 +38,7 @@ New and migrated events should use this JSON shape. Legacy event payloads remain
 | `auth.password.changed` | auth-service | notification-service | Notify about a password change. |
 | `wallet.pin.changed` | wallet-service | notification-service | Notify about a PIN change. |
 | `payment.intent.succeeded`, `payment.intent.failed` | payment-service | wallet-service | Settle or fail a card deposit. |
+| `payment.card.reversal` | payment-service | wallet-service | Stripe took the money of a card deposit back (dispute or refund), or gave it back. One topic and the Stripe id as key, so the two stay in order. |
 | `payment.payout.success`, `payment.payout.failed`, `payment.payout.reversed` | payment-service | wallet-service | Trigger a provider status check for a payout. |
 | `payment.completed`, `payment.failed` | payment-service | notification-service | Legacy payment-order notices; retained while the deprecated payment-order flow remains. |
 | `wallet.deposit.completed`, `wallet.deposit.failed` | wallet-service | notification-service | Tell the customer about a card deposit. |

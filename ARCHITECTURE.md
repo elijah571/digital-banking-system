@@ -259,7 +259,7 @@ flowchart TD
 
 A webhook from a provider is only a **hint**. The system asks the provider for the real status, and checks the reference, amount and currency before money moves.
 
-**Two providers, no double payment.** With `PAYOUT_PROVIDER=flutterwave`, Flutterwave is tried first. Monnify is used only after Flutterwave confirms that it did **not** create the transfer. If the answer is unclear, the payout waits. `PAYOUT_PROVIDER=monnify` uses Monnify alone, and `simulator` (the default) needs no keys.
+**Two providers, no double payment.** With `PAYOUT_PROVIDER=flutterwave`, Flutterwave is tried first. Monnify is used only after Flutterwave confirms that it did **not** create the transfer. If the answer is unclear, the payout waits: "not found" one second after a timeout proves nothing, because the request may still be on its way. After 5 minutes Flutterwave is asked again, and only a second "not found" lets Monnify send. A payout that moved to Monnify never goes back. `PAYOUT_PROVIDER=monnify` uses Monnify alone, and `simulator` (the default) needs no keys.
 
 **All payout states**
 
@@ -409,6 +409,7 @@ Details are in [deploy.md](bankend/docs/deploy.md).
 
 ## 12. Known limits
 
+- After a chargeback the customer's debt is collected from money that arrives later. Stripe's own dispute fee is not booked.
 - This is a portfolio project. It has no banking licence and has never handled real money.
 - The local setup has one Kafka broker and one MySQL server, so it is not highly available.
 - In the phone app, identity papers are sent through the website, and support tickets have no files.

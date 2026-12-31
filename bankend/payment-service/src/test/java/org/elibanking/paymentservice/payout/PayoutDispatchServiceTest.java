@@ -93,7 +93,7 @@ class PayoutDispatchServiceTest {
 
         verify(provider, never()).initiatePayout(any());
         verify(provider, never()).send(anyString(), any(), anyString(), anyString(), any(), any());
-        verify(jdbc).update(contains("state='PENDING_PROVIDER',retry_count=?"), eq(1), eq("out-88"));
+        verify(jdbc).update(contains("state='PENDING_PROVIDER',retry_count=?"), eq(1), eq("monnify"), eq("out-88"));
         verify(payment_outbox, never()).append(eq("payment.payout.success"), anyString(), anyString(), any());
     }
 
