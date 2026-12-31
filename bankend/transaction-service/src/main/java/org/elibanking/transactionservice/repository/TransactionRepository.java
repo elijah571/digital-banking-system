@@ -1,6 +1,7 @@
 package org.elibanking.transactionservice.repository;
 
 import org.elibanking.transactionservice.entity.Transaction;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
@@ -20,7 +21,12 @@ public interface TransactionRepository extends JpaRepository<Transaction, String
                    AND t.status = org.elibanking.transactionservice.entity.TransactionStatus.COMPLETED)
             ORDER BY t.createdAt DESC, t.id DESC
             """)
-    List<Transaction> findHistory(@Param("account") String accountNumber);
+    List<Transaction> findHistory(@Param("account") String accountNumber, Pageable newest);
+
+    /** The newest 1000, so one busy account cannot fill the memory. The statement has all of them, page by page. */
+    default List<Transaction> findHistory(String accountNumber) {
+        return findHistory(accountNumber, PageRequest.of(0, 1000));
+    }
 
     /**
      * First page of the admin "all transactions" list, bounded by {@code pageable}. Stable order: newest first,

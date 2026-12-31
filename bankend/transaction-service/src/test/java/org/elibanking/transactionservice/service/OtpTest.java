@@ -167,6 +167,23 @@ class OtpTest {
         assertNull(redis.opsForValue().get(OtpCodes.codeKey(id)), "a code is single use");
     }
 
+    /** A thief has the phone and the code. The owner froze the account in time. */
+    @Test
+    void aCodeDoesNotHelpWhenTheAccountWasFrozen() {
+        String sender = randomAccount();
+        String receiver = randomAccount();
+        stubAccounts(sender, receiver);
+        when(ledger.post(any())).thenReturn(new LedgerClient.LedgerEntryResponse(1L, false));
+        String id = processingTransfer(sender, receiver);
+        String otp = generateCode(id);
+        when(accountService.getAccount(sender)).thenReturn(new AccountInfo(sender, "owner-" + sender, "BLOCKED"));
+
+        assertThrows(org.elibanking.transactionservice.exception.TransactionRejectedException.class, () -> transfers.verifyOTP(id, otp, new Caller(null, null, null)));
+
+        assertEquals(TransactionStatus.PENDING_VERIFICATION, transactions.findById(id).orElseThrow().getStatus());
+        verify(ledger, times(0)).post(any());
+    }
+
     @Test
     void theCodeAppearsOnlyOnTheOtpTopicAndNeverInALog() {
         String sender = randomAccount();

@@ -14,6 +14,13 @@ public interface AuthTokenRepository extends JpaRepository<AuthToken, String> {
 
     Optional<AuthToken> findByTokenHashAndType(String tokenHash, TokenType type);
 
+    /** Uses a token. The database decides who is first, so of many requests at the same moment only one gets 1 back. */
+    @Modifying
+    @Query("update AuthToken t set t.usedAt = :now where t.id = :id and t.usedAt is null")
+    int claim(String id, Instant now);
+
+    int deleteByExpiresAtBefore(Instant time);
+
     /** Invalidate every still-active token of a type for a user (e.g. all sessions after a password reset). */
     @Modifying
     @Query("update AuthToken t set t.usedAt = :now where t.user = :user and t.type = :type and t.usedAt is null")

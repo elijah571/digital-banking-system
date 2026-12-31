@@ -6,13 +6,17 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -121,7 +125,56 @@ class ReconciliationTest {
         assertTrue(reconciliation.check().clean());
     }
 
+    @Test
+    @Transactional   // the ledger cannot be changed or deleted, so the wrong entries are rolled back
+    void moneyThatNeverArrivesIsReported() {
+        long wallet = wallet();
+        fund(wallet, "10.00");
+        String payment = key();
+        move("TRANSFER_HOLD", payment + "-hold", wallet, inFlight(), "10.00");
+        ReconciliationService now = new ReconciliationService(jdbc, Duration.ofMinutes(-5));   // each open hold counts as old
+
+        assertTrue(now.check().issues().contains("money is stuck on its way: " + payment + "-hold did not arrive and did not go back"));
+        assertFalse(reconciliation.check().issues().toString().contains(payment), "a payment of today may still be on its way");
+
+        move("TRANSFER_RELEASE", payment + "-final", inFlight(), wallet, "10.00");
+        assertFalse(now.check().issues().toString().contains(payment), "the money went back");
+    }
+
+    @Test
+    @Transactional
+    void aPaymentThatEndsWithAnotherAmountIsReported() {
+        long wallet = wallet();
+        fund(wallet, "10.00");
+        String payment = key();
+        move("TRANSFER_HOLD", payment + "-hold", wallet, inFlight(), "10.00");
+        move("TRANSFER_SETTLE", payment + "-final", inFlight(), wallet, "9.00");
+        String withoutHold = key();
+        move("TRANSFER_SETTLE", withoutHold + "-final", inFlight(), wallet, "1.00");
+
+        List<String> issues = reconciliation.check().issues();
+        assertTrue(issues.contains("a payment ended without a hold of the same amount: " + payment + "-final"), () -> "issues: " + issues);
+        assertTrue(issues.contains("a payment ended without a hold of the same amount: " + withoutHold + "-final"), () -> "issues: " + issues);
+    }
+
+    @Test
+    void theDatabaseItselfRefusesACustomerBalanceBelowZero() {
+        long wallet = wallet();
+        assertThrows(DataAccessException.class,
+                () -> jdbc.update("UPDATE ledger_account SET balance = -0.01 WHERE id = ?", wallet));
+    }
+
     // ------------------------------------------------------------------ helpers
+
+    private void move(String type, String key, long from, long to, String amount) {
+        ledger.post(PostingRequest.of(type, key, List.of(
+                new PostingLine(from, Side.DEBIT, Money.of(amount, "NGN")),
+                new PostingLine(to, Side.CREDIT, Money.of(amount, "NGN")))));
+    }
+
+    private long inFlight() {
+        return jdbc.queryForObject("SELECT id FROM ledger_account WHERE code = 'TRANSFER_IN_FLIGHT:NGN'", Long.class);
+    }
 
     private static String key() {
         return "test-" + UUID.randomUUID();

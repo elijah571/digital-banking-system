@@ -31,6 +31,7 @@ import tools.jackson.databind.ObjectMapper;
 import java.time.Duration;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 
@@ -145,6 +146,17 @@ class IdempotencyTest {
         verify(ledger, times(1)).post(any());
     }
 
+    /** A phone that sends the same payment many times at once. Each copy gets a clear answer, also when MySQL stops one to end a deadlock. */
+    @Test
+    void manyCopiesAtTheSameMomentGiveOneWinnerAndNoServerError() throws Exception {
+        for (int round = 0; round < 15; round++) {
+            String key = UUID.randomUUID().toString();
+            List<Object> outcomes = Concurrently.sameCall(12, () -> idempotency.begin(SCOPE, key, IdempotencyService.hash("x"), Duration.ofMinutes(5)));
+            assertEquals(1, Concurrently.count(outcomes, IdempotencyService.Begin.class), () -> "answers: " + outcomes);
+            assertEquals(11, Concurrently.count(outcomes, IdempotencyInProgressException.class), () -> "answers: " + outcomes);
+        }
+    }
+
     @Test
     void aRepeatWhileTheFirstAttemptIsStillRunningIsRefused() {
         String sender = randomAccount();
@@ -185,6 +197,20 @@ class IdempotencyTest {
         verify(ledger, times(2)).post(holds.capture());
         holds.getAllValues().forEach(hold -> assertEquals("tx-" + savedId + "-hold", hold.idempotencyKey(),
                 "both attempts use the same hold key, so the ledger moves the money once"));
+    }
+
+    /** The first attempt was only slow, longer than its lease. The retry saved the transfer, so the first one must save nothing. */
+    @Test
+    void aKeyKeepsItsFirstTransferForGood() {
+        String key = UUID.randomUUID().toString();
+        idempotency.begin(SCOPE, key, IdempotencyService.hash("x"), Duration.ofMinutes(5));
+        transaction.executeWithoutResult(status -> idempotency.recordTransaction(SCOPE, key, "transfer-of-the-retry"));
+
+        assertThrows(IllegalStateException.class, () -> transaction.executeWithoutResult(
+                status -> idempotency.recordTransaction(SCOPE, key, "transfer-of-the-slow-one")));
+
+        assertEquals("transfer-of-the-retry", jdbc.queryForObject(
+                "SELECT transaction_id FROM transaction_idempotency_record WHERE idem_key = ?", String.class, key));
     }
 
     @Test

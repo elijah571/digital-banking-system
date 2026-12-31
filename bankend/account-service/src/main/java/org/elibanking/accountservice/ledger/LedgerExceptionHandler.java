@@ -33,7 +33,7 @@ public class LedgerExceptionHandler {
         return problem(HttpStatus.BAD_REQUEST, e);
     }
 
-    @ExceptionHandler({InsufficientFundsException.class, IdempotencyConflictException.class,
+    @ExceptionHandler({InsufficientFundsException.class, AccountNotActiveException.class, IdempotencyConflictException.class,
             IdempotencyKeyMismatchException.class})
     ProblemDetail unprocessable(RuntimeException e) {
         return problem(HttpStatus.UNPROCESSABLE_CONTENT, e);

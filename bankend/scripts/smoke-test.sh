@@ -582,14 +582,8 @@ call GET "/accounts/$B" "" "$Bob_TOKEN";           check "     account status BL
 
 # ================================================================ payments
 echo "== Payments"
-PAY='{"accountNumber":"%s","amount":25.50,"description":"top-up"}'
-call POST /payments/create-order "$(printf "$PAY" "$A")";                check "POST /payments/create-order without token -> 401" 401
-call POST /payments/create-order "$(printf "$PAY" "$B")" "$Alice_TOKEN"; check "POST /payments/create-order for someone else's account -> 403" 403
-call POST /payments/create-order "$(printf "$PAY" "0000000000")" "$Alice_TOKEN"; check "POST /payments/create-order unknown account -> 404" 404
-call POST /payments/create-order "$(printf "$PAY" "$A")" "$Alice_TOKEN"
-if [[ "$STATUS" == 201 ]]; then check "POST /payments/create-order (Stripe)" 201 .status CREATED
-else yellow "SKIP  POST /payments/create-order — HTTP $STATUS (check STRIPE_SECRET_KEY in .env)"; SKIP=$((SKIP+1)); fi
-call POST /payments/create-order '{}' "$Alice_TOKEN";                    check "POST /payments/create-order invalid body -> 400" 400
+call POST /payments/create-order '{}';                                   check "POST /payments/create-order without token -> 401" 401
+call POST /payments/create-order '{}' "$Alice_TOKEN";                    check "POST /payments/create-order is closed -> 403" 403
 call POST /payments/webhook '{}' "" "Stripe-Signature: t=1,v1=bad";      check "POST /payments/webhook (public) bad signature -> 400" 400
 
 # ================================================================ password reset / change

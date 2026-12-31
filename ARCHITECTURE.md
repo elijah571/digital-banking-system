@@ -313,6 +313,10 @@ The message format and delivery rules are in [events.md](bankend/docs/events.md)
 | Passwords | BCrypt, cost 12 |
 | Transfer PIN | Argon2id with a secret pepper, and longer locks after repeated wrong PINs |
 | Login tokens | The access token lasts 15 minutes. The refresh token works once, is in an HttpOnly cookie, and only its hash is saved. Using an old one again closes every session |
+| Password guessing | auth-service counts before it compares: 10 tries for one email from one address, 50 from everywhere, in 15 minutes |
+| Visitor address | Only behind our own web server (`TRUST_FORWARDED_FOR`), the last `X-Forwarded-For` value is used for the limits. What a visitor writes there is ignored |
+| Freeze | The ledger checks the paying account under a lock before each hold. The code check and the staff approval of a payout check it again |
+| Browser | Content-Security-Policy, HSTS, Permissions-Policy, no frames. Requests above 256 KB are refused, except identity papers |
 | Security codes | Only a keyed hash is saved. 5 minutes, 3 tries |
 | Between services | Each calling service signs short-lived tokens with **its own private key**. The receiver has the public key and a list of who may call each endpoint |
 | Ledger | Only transaction-service and wallet-service may post |

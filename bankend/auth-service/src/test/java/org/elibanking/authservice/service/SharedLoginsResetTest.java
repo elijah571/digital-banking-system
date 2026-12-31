@@ -59,7 +59,8 @@ class SharedLoginsResetTest {
         when(tokens.issue(any(), eq(TokenType.PASSWORD_RESET), any())).thenReturn("token");
         AuthProperties props = new AuthProperties(null, "test", null, null, null, Duration.ofMinutes(30), "http://localhost/reset-password",
                 null, null, null, null, null, false, List.of(), sharedDomain);
-        new AuthService(users, mock(PasswordEncoder.class), tokens, mock(EmailCodeService.class), mock(JwtService.class), events, props)
+        new AuthService(users, mock(PasswordEncoder.class), tokens, mock(EmailCodeService.class), mock(JwtService.class), events,
+                mock(LoginAttempts.class), mock(PasswordCheckService.class), props)
                 .forgotPassword(email);
     }
 }

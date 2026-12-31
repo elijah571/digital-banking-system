@@ -49,7 +49,7 @@ class FraudCheckControllerTest {
     @Test
     void aPayoutThatIsMostOfTheBalanceIsFraud() throws Exception {
         String account = account();
-        when(accounts.getBalance(account)).thenReturn(new BigDecimal("1000.00"));
+        when(accounts.getBalance(account)).thenReturn(new BigDecimal("50.00"));   // left of 1,000.00, because the payout is held first
 
         mvc.perform(check(token("wallet-service"), "WITHDRAWAL", account, "950.00"))
                 .andExpect(status().isOk())

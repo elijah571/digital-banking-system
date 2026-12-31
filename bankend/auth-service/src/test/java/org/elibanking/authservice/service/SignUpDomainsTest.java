@@ -54,6 +54,6 @@ class SignUpDomainsTest {
                 null, null, null, null, null, false, domains, null);
         return new AuthService(users, mock(PasswordEncoder.class), mock(OpaqueTokenService.class),
                 mock(EmailCodeService.class), mock(JwtService.class),
-                mock(AuthEventPublisher.class), props);
+                mock(AuthEventPublisher.class), mock(LoginAttempts.class), mock(PasswordCheckService.class), props);
     }
 }

@@ -336,6 +336,9 @@ public class TransactionalService {
         }
 
         if (otps.matches(transactionId, otp, storedHash)) {
+            // The customer may have frozen the account while this transfer waited, for example after a stolen phone. Then the code does not
+            // help the thief: the transfer runs out of time, and the money goes back.
+            requireActive(accountService.getAccount(transaction.getSenderAccountNumber()), "sender");
             if (!claimDecision(transactionId, OtpCodes.Outcome.COMPLETE)) {
                 throw alreadyDecided(transactionId);
             }

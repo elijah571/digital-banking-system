@@ -1,6 +1,7 @@
 package org.elibanking.walletservice.idempotency;
 
 import org.elibanking.walletservice.exception.RequestRefusedException;
+import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -97,7 +98,7 @@ public class IdempotencyService {
     @Transactional(propagation = Propagation.MANDATORY)
     public void recordResource(String scope, String key, String resourceId) {
         int updated = jdbc.update("UPDATE wallet_idempotency_record SET resource_id = ?"
-                + " WHERE scope = ? AND idem_key = ? AND status = 'IN_PROGRESS'", resourceId, scope, key);
+                + " WHERE scope = ? AND idem_key = ? AND status = 'IN_PROGRESS' AND resource_id IS NULL", resourceId, scope, key);
         if (updated != 1) {
             throw new IllegalStateException("no IN_PROGRESS idempotency record for Idempotency-Key " + key);
         }
@@ -168,7 +169,19 @@ public class IdempotencyService {
         }
     }
 
+    /**
+     * Many copies of one request at the same moment: each failed INSERT keeps a shared lock on the row, and then two of them wait for each
+     * other here. MySQL stops one. Its answer is that the other one is running, and not a server error.
+     */
     private Row lockRow(String scope, String key) {
+        try {
+            return readLocked(scope, key);
+        } catch (CannotAcquireLockException another) {
+            throw new RequestRefusedException(HttpStatus.CONFLICT, "A request with Idempotency-Key " + key + " is still in progress; retry after it has finished");
+        }
+    }
+
+    private Row readLocked(String scope, String key) {
         List<Row> rows = jdbc.query("SELECT request_hash, status, response_status, response_body, resource_id,"
                         + " lease_until > CURRENT_TIMESTAMP(6) AS live"
                         + " FROM wallet_idempotency_record WHERE scope = ? AND idem_key = ? FOR UPDATE",

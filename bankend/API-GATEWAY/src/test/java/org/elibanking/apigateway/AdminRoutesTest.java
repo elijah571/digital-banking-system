@@ -85,6 +85,14 @@ class AdminRoutesTest {
     }
 
     @Test
+    void theOldDollarPaymentIsClosedForEverybody() {
+        String path = "/api/v1/payments/create-order";
+        assertEquals(401, call(HttpMethod.POST, path, null).status());
+        assertEquals(403, call(HttpMethod.POST, path, token("user-1", "USER")).status());
+        assertTrue(RECEIVED.isEmpty(), "nothing reaches payment-service");
+    }
+
+    @Test
     void anUnauthenticatedAdminCallIsRejectedAndNeverReachesAccountService() {
         assertEquals(401, call(HttpMethod.GET, RECONCILIATION, null).status());
         assertTrue(RECEIVED.isEmpty(), "nothing reaches account-service without a token");

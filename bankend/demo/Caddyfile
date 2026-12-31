@@ -3,16 +3,26 @@
 	encode gzip
 	header {
 		X-Content-Type-Options nosniff
-		X-Frame-Options SAMEORIGIN
+		X-Frame-Options DENY
+		Strict-Transport-Security "max-age=31536000"
+		Permissions-Policy "camera=(self), microphone=(), geolocation=(), payment=(self \"https://js.stripe.com\")"
+		# Only our own code and Stripe's runs on the page. So a text that somebody types can never become a program.
+		Content-Security-Policy "default-src 'self'; script-src 'self' https://js.stripe.com https://*.js.stripe.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.stripe.com; media-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://api.stripe.com https://*.stripe.com; frame-src https://js.stripe.com https://*.js.stripe.com https://hooks.stripe.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
 		Referrer-Policy strict-origin-when-cross-origin
 		X-Robots-Tag "noindex, nofollow"
 		-Server
 	}
 
 	# The gateway protects the logins that everybody shares: no new password or PIN and no identity papers (SharedLoginsFilter), and it
-	# hides the real emails of visitors from them (HiddenEmailsFilter). An application with papers is up to 19 MB.
-	request_body {
+	# hides the real emails of visitors from them (HiddenEmailsFilter).
+	# An application with papers is up to 19 MB. Everything else is small, so nobody can fill the memory with big requests.
+	@papers path /api/v1/accounts/verification/identity /api/v1/accounts/verification/upgrade
+	@small not path /api/v1/accounts/verification/identity /api/v1/accounts/verification/upgrade
+	request_body @papers {
 		max_size 20MB
+	}
+	request_body @small {
+		max_size 256KB
 	}
 
 	# Only the inbox of Ada, the shared customer, is public. Nobody can read the emails of the staff or of the super admins.

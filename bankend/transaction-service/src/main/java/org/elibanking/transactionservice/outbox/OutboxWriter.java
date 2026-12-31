@@ -3,6 +3,7 @@ package org.elibanking.transactionservice.outbox;
 import lombok.RequiredArgsConstructor;
 import org.elibanking.common.web.RequestIdContext;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -34,5 +35,11 @@ public class OutboxWriter {
         envelope.putIfAbsent("correlationId", RequestIdContext.current().orElse(null));
         jdbc.update("INSERT INTO transaction_outbox (aggregate_id, topic, message_key, payload) VALUES (?, ?, ?, ?)",
                 aggregateId, topic, messageKey, mapper.writeValueAsString(envelope));
+    }
+
+    /** An event that was sent long ago has done its work. Some hold names and codes, so they are not kept for ever. */
+    @Scheduled(cron = "0 40 3 * * *")
+    public void forgetSent() {
+        jdbc.update("DELETE FROM transaction_outbox WHERE sent_at < CURRENT_TIMESTAMP(6) - INTERVAL 30 DAY LIMIT 10000");
     }
 }

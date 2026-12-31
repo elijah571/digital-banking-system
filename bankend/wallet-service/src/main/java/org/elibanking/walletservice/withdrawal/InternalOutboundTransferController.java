@@ -30,7 +30,7 @@ public class InternalOutboundTransferController {
 
     public record OutboundTransferRequest(@NotBlank String userId, @NotBlank @Size(max = 200) String accountName,
                                          @NotBlank @Pattern(regexp = "^\\d{10}$") String accountNumber,
-                                         @NotBlank @Pattern(regexp = "^\\d+\\.\\d{2}$") String amount,
+                                         @NotBlank @Pattern(regexp = "^\\d{1,12}\\.\\d{2}$") String amount,
                                          @NotBlank @Size(max = 20) String bankCode,
                                          @NotBlank @Pattern(regexp = "^\\d{10}$") String destinationAccountNumber,
                                          @NotBlank @Size(max = 64) String nameEnquiryRef,

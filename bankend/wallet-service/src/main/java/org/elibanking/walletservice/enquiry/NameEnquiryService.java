@@ -9,7 +9,9 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataAccessException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.HttpStatus;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.security.SecureRandom;
 import java.time.Duration;
@@ -98,6 +100,13 @@ public class NameEnquiryService {
             throw invalidEnquiry();
         }
         return enquiry;
+    }
+
+    /** A check holds the name of a person, and nobody needs it when it has expired. The payout has its own copy. */
+    @Scheduled(cron = "0 30 3 * * *")
+    @Transactional
+    public void forgetExpired() {
+        enquiries.deleteByExpiresAtBefore(Instant.now().minus(Duration.ofDays(1)));
     }
 
     private String ownBankName(String accountNumber) {

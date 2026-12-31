@@ -201,6 +201,18 @@ class ManualReviewSafetyTest {
         verifyPosted("OUTBOUND_RELEASE", bad.id, 1);
     }
 
+    /** The customer froze the account while the payout waited, for example because a thief asked for it. */
+    @Test
+    void aPayoutOfAFrozenAccountCannotBeApprovedButCanBeRejected() throws Exception {
+        Waiting payout = waitingPayout();
+        when(accounts.check(anyString())).thenReturn(new AccountCheck(payout.user, "BLOCKED", "NGN"));
+
+        assertEquals(409, assertThrows(RequestRefusedException.class, () -> withdrawals.approve(admin(), payout.id)).status().value());
+        assertEquals("PENDING_APPROVAL", stateOf(payout.id));
+        assertEquals("REJECTED", withdrawals.reject(admin(), payout.id, "stolen phone").status());
+        verifyPosted("OUTBOUND_RELEASE", payout.id, 1);
+    }
+
     // ------------------------------------------------------------------ helpers
 
     private record Waiting(long id, String user) {

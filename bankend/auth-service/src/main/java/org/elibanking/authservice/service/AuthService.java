@@ -34,6 +34,8 @@ public class AuthService {
     private final EmailCodeService emailCodes;
     private final JwtService jwtService;
     private final AuthEventPublisher events;
+    private final LoginAttempts attempts;
+    private final PasswordCheckService passwordChecks;
     private final AuthProperties props;
 
     /** BCrypt hash of a random value, compared against when the email is unknown so login timing does not leak it. */
@@ -77,12 +79,15 @@ public class AuthService {
     }
 
     @Transactional
-    public IssuedTokens login(LoginRequest request) {
-        Optional<User> found = userRepository.findByEmailIgnoreCase(normalize(request.email()));
+    public IssuedTokens login(LoginRequest request, String ip) {
+        String email = normalize(request.email());
+        attempts.count(email, ip);
+        Optional<User> found = userRepository.findByEmailIgnoreCase(email);
         String hash = found.map(User::getPasswordHash).orElseGet(this::dummyHash);
         if (!passwordEncoder.matches(request.password(), hash) || found.isEmpty()) {
             throw new AuthException(HttpStatus.UNAUTHORIZED, "Invalid email or password");
         }
+        attempts.forget(email, ip);
         User user = found.get();
         if (!user.isEnabled()) {
             throw new AuthException(HttpStatus.FORBIDDEN, "This account has been disabled. Contact support.");
@@ -109,7 +114,10 @@ public class AuthService {
         if (!token.isUsable() || !user.isEnabled()) {
             throw new AuthException(HttpStatus.UNAUTHORIZED, "Refresh token expired; please log in again");
         }
-        token.setUsedAt(Instant.now());
+        if (!tokenService.claim(token)) {
+            // Two requests at the same moment, for example two tabs. One of them has the new session, so nothing is revoked.
+            throw new AuthException(HttpStatus.UNAUTHORIZED, "Refresh token already used; please log in again");
+        }
         return issueTokens(user);
     }
 
@@ -117,7 +125,7 @@ public class AuthService {
     public void logout(String rawRefreshToken) {
         tokenService.find(rawRefreshToken, TokenType.REFRESH)
                 .filter(t -> t.getUsedAt() == null)
-                .ifPresent(t -> t.setUsedAt(Instant.now()));
+                .ifPresent(tokenService::claim);
     }
 
     @Transactional
@@ -140,20 +148,22 @@ public class AuthService {
     }
 
     @Transactional
-    public void resetPassword(ResetPasswordRequest request) {
+    public void resetPassword(ResetPasswordRequest request, String ip) {
         User user = tokenService.consume(request.token(), TokenType.PASSWORD_RESET);
         user.setPasswordHash(passwordEncoder.encode(request.newPassword()));
         // The user proved they control the inbox, so the email counts as verified.
         user.setEmailVerified(true);
         tokenService.revokeAll(user, TokenType.REFRESH);
+        attempts.forget(normalize(user.getEmail()), ip);
         events.passwordChanged(user);
         log.info("Password reset for user {}", user.getId());
     }
 
-    @Transactional
+    /** Counted like the password check of a PIN change, so a stolen session cannot be used to guess the password. */
+    @Transactional(noRollbackFor = AuthException.class)
     public void changePassword(String userId, ChangePasswordRequest request) {
         User user = getUser(userId);
-        if (!passwordEncoder.matches(request.currentPassword(), user.getPasswordHash())) {
+        if (!passwordChecks.verify(userId, request.currentPassword(), userId)) {
             throw new AuthException(HttpStatus.BAD_REQUEST, "Current password is incorrect");
         }
         if (request.newPassword().equals(request.currentPassword())) {

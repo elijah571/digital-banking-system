@@ -9,5 +9,5 @@ import jakarta.validation.constraints.Pattern;
  */
 public record DepositRequest(
         @NotBlank @Pattern(regexp = "^\\d{10}$", message = "accountNumber must be 10 digits") String accountNumber,
-        @NotBlank @Pattern(regexp = "^\\d+\\.\\d{2}$", message = "amount must be a number with two decimals") String amount) {
+        @NotBlank @Pattern(regexp = "^\\d{1,12}\\.\\d{2}$", message = "amount must be a number with two decimals") String amount) {
 }

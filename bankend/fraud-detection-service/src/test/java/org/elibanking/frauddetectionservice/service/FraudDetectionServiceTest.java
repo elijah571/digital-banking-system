@@ -86,8 +86,9 @@ class FraudDetectionServiceTest {
         when(valueOps.get(AVERAGE_KEY)).thenReturn(average);
     }
 
+    /** @param balance the money before the withdrawal. The amount is held first, so the account service answers with what is left. */
     private FraudCheckResult check(String amount, String balance) {
-        when(accountServiceClient.getBalance(ACCOUNT)).thenReturn(new BigDecimal(balance));
+        when(accountServiceClient.getBalance(ACCOUNT)).thenReturn(new BigDecimal(balance).subtract(new BigDecimal(amount)));
         return service.checkWithdrawal(ACCOUNT, new BigDecimal(amount));
     }
 
@@ -189,6 +190,13 @@ class FraudDetectionServiceTest {
         redisState(1, "100000");
         FraudCheckResult result = check("500000", "0");
         assertThat(result.isFraud()).isFalse();
+    }
+
+    /** A thief takes everything. What is left is zero, and that must not switch the rule off. */
+    @Test
+    void aWithdrawalThatEmptiesTheAccountIsFraud() {
+        redisState(1, "100000");
+        assertThat(check("1000", "1000").isFraud()).isTrue();
     }
 
     // ---- rule ordering -----------------------------------------------------
