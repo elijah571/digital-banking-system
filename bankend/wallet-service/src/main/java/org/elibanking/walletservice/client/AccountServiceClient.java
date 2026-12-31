@@ -113,6 +113,27 @@ public class AccountServiceClient {
         return new PostResult(body.path("entryId").asLong(), body.path("replayed").asBoolean());
     }
 
+    /**
+     * Takes the money of a card payment out of the account again, or gives it back. The reference is permanent, so a repeat moves nothing.
+     * Any failure is refused with 503, and the caller retries.
+     */
+    public void reverseCardMoney(String reference, String depositId, String accountNumber, String amount, boolean givenBack) {
+        try {
+            client.post()
+                    .uri("/internal/v1/ledger/card-reversals")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(new CardReversalBody(reference, depositId, accountNumber, amount, givenBack))
+                    .retrieve()
+                    .toBodilessEntity();
+        } catch (RestClientException e) {
+            log.warn("account-service did not post card reversal {}: {}", reference, e.getClass().getSimpleName());
+            throw unavailable();
+        }
+    }
+
+    private record CardReversalBody(String reference, String depositId, String accountNumber, String amount, boolean givenBack) {
+    }
+
     /** Stores a provider receipt that cannot be credited and raises the ledger review alert. */
     public boolean quarantineReceipt(String source, String providerReference, String depositId, String reason,
                                      String currency, String amount, String payload) {

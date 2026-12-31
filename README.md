@@ -122,7 +122,8 @@ Each role has its own home page and sees only what it needs. The gateway **and**
 | A server stops in the middle of a transfer | Money is **held, then settled or refunded**. Recovery jobs finish the work, and one shared key makes a double finish impossible |
 | The database saves, but Kafka is down | **Transactional outbox**: the event is saved with the change and sent later |
 | The bank provider times out | The payout **waits and asks for the status**. It never sends again on a guess |
-| The first payout provider fails | **Fallback from Flutterwave to Monnify**, only after Flutterwave confirms that it did not create the transfer |
+| The first payout provider fails | **Fallback from Flutterwave to Monnify**. After a timeout, "not found" is not trusted at once, because the request may still arrive. The payout waits 5 minutes, and the other provider sends only when Flutterwave still does not know it |
+| A card payment is taken back (a chargeback) | The money leaves the account again. **What was already spent becomes a debt**, the account is blocked, and the next money that arrives pays it |
 | A stolen customer login | **Transfer PIN, fraud rules and email codes**. Three wrong codes return the money and block the account |
 | A dishonest staff member | **Two-person approval** for manual credits, staff access, unblocking and large payouts |
 
@@ -426,7 +427,7 @@ digital-banking-system/
 - Support tickets have text only, no files.
 - In the phone app, identity papers are sent through the website.
 - The website has no automated tests yet.
-- A card payment that Stripe takes back later (a chargeback) is not taken out of the account automatically.
+- Stripe's own fee for a chargeback is not booked.
 
 The full list is in [ARCHITECTURE.md](ARCHITECTURE.md#12-known-limits).
 

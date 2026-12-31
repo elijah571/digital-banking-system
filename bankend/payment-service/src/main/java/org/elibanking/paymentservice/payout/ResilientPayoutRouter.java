@@ -16,7 +16,13 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.function.Consumer;
 
-/** Routes payouts to Flutterwave first and only crosses to Monnify when the first rail is known not to have sent. */
+/**
+ * Routes payouts to Flutterwave first and only crosses to Monnify when the first rail is known not to have sent.
+ *
+ * <p>"Not found" right after a timeout does not prove that. The request may still be on its way, and the bank pays it a minute later.
+ * So after a send without a clear answer, this class never changes the rail. It throws {@link AmbiguousPayoutException}, and
+ * {@link PayoutDispatchService} asks again after some minutes. Only then may the other rail send.
+ */
 public final class ResilientPayoutRouter implements PayoutProvider {
 
     private static final Comparator<Bank> BANK_ORDER = Comparator.comparing(Bank::name, String.CASE_INSENSITIVE_ORDER)
@@ -104,11 +110,13 @@ public final class ResilientPayoutRouter implements PayoutProvider {
 
     /** The callback durably records the selected rail before any provider request is made. */
     public SendResult route(PayoutRequest request, Consumer<String> selectedProvider) {
-        return route(request, primary.getProviderName(), selectedProvider);
+        return route(request, primary.getProviderName(), false, selectedProvider);
     }
 
-    /** Used only after an operator's durable reroute selection or safe same-rail reconciliation. */
-    public SendResult route(PayoutRequest request, String preferredProvider, Consumer<String> selectedProvider) {
+    /**
+     * @param triedBefore an earlier attempt for this payout was made, so a request of that attempt may still be on its way
+     */
+    public SendResult route(PayoutRequest request, String preferredProvider, boolean triedBefore, Consumer<String> selectedProvider) {
         if (secondary.getProviderName().equalsIgnoreCase(preferredProvider)) {
             return sendSecondary(request, selectedProvider);
         }
@@ -118,14 +126,15 @@ public final class ResilientPayoutRouter implements PayoutProvider {
         selectedProvider.accept(primary.getProviderName());
         try {
             SendResult answer = named(primary, primaryBreaker.executeSupplier(() -> primary.initiatePayout(request)));
-            return answer.status() == SendStatus.FAILED ? failoverAfterRefusal(request, answer, selectedProvider) : answer;
+            return answer.status() == SendStatus.FAILED ? failoverAfterRefusal(request, answer, triedBefore, selectedProvider) : answer;
         } catch (CallNotPermittedException open) {
-            return confirmPrimaryAbsentThenFailover(request, selectedProvider);
+            // Nothing was sent now. When nothing was sent before either, the other rail may start at once.
+            return confirmPrimaryAbsent(request, !triedBefore, selectedProvider);
         } catch (RuntimeException primaryFailure) {
             if (primaryFailure instanceof HttpStatusCodeException http && http.getStatusCode().is4xxClientError()) {
                 throw primaryFailure;
             }
-            return confirmPrimaryAbsentThenFailover(request, selectedProvider);
+            return confirmPrimaryAbsent(request, false, selectedProvider);
         }
     }
 
@@ -133,7 +142,8 @@ public final class ResilientPayoutRouter implements PayoutProvider {
      * The primary refused the payout, for example because our own account there may not send. The other rail may still send it, but
      * only when the primary confirms that it has no such transfer. In every other case the refusal stands and the money goes back.
      */
-    private SendResult failoverAfterRefusal(PayoutRequest request, SendResult refusal, Consumer<String> selectedProvider) {
+    private SendResult failoverAfterRefusal(PayoutRequest request, SendResult refusal, boolean triedBefore,
+                                            Consumer<String> selectedProvider) {
         final StatusResult status;
         try {
             status = primary.checkStatus(request.key());
@@ -143,10 +153,13 @@ public final class ResilientPayoutRouter implements PayoutProvider {
         if (status == null || status.status() != PayoutStatus.NOT_FOUND) {
             return status == null || status.status() == null ? refusal : fromStatus(primary, status);
         }
+        if (triedBefore) {
+            throw notFoundYet(primary);
+        }
         return sendSecondary(request, selectedProvider);
     }
 
-    private SendResult confirmPrimaryAbsentThenFailover(PayoutRequest request, Consumer<String> selectedProvider) {
+    private SendResult confirmPrimaryAbsent(PayoutRequest request, boolean nothingWasSent, Consumer<String> selectedProvider) {
         final StatusResult status;
         try {
             // This read is intentionally outside the circuit breaker. Even when the breaker is open, confirm no prior request
@@ -159,9 +172,19 @@ public final class ResilientPayoutRouter implements PayoutProvider {
             throw new AmbiguousPayoutException(primary.getProviderName(), new IllegalStateException("provider returned no payout status"));
         }
         return switch (status.status()) {
-            case NOT_FOUND -> sendSecondary(request, selectedProvider);
+            case NOT_FOUND -> {
+                if (!nothingWasSent) {
+                    throw notFoundYet(primary);
+                }
+                yield sendSecondary(request, selectedProvider);
+            }
             case SUCCESS, PENDING, FAILED, REVERSED -> fromStatus(primary, status);
         };
+    }
+
+    private static AmbiguousPayoutException notFoundYet(PayoutProvider provider) {
+        return new AmbiguousPayoutException(provider.getProviderName(),
+                new IllegalStateException("not found yet, but the request may still arrive"));
     }
 
     private SendResult sendSecondary(PayoutRequest request, Consumer<String> selectedProvider) {
@@ -180,7 +203,12 @@ public final class ResilientPayoutRouter implements PayoutProvider {
                 throw new AmbiguousPayoutException(secondary.getProviderName(), new IllegalStateException("provider returned no payout status"));
             }
             return switch (status.status()) {
-                case NOT_FOUND -> throw sendFailure;
+                case NOT_FOUND -> {
+                    if (sendFailure instanceof CallNotPermittedException) {
+                        throw sendFailure;   // nothing was sent, so it is safe to try again soon
+                    }
+                    throw notFoundYet(secondary);
+                }
                 case SUCCESS, PENDING, FAILED, REVERSED -> fromStatus(secondary, status);
             };
         }

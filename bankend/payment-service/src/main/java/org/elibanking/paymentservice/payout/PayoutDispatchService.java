@@ -99,13 +99,14 @@ public class PayoutDispatchService {
         Map<String, Object> row = jdbc.queryForMap("SELECT request_payload,retry_count,active_provider FROM payout_dispatch WHERE payout_key=? AND state='DISPATCHING'", key);
         JsonNode p = mapper.readTree(row.get("request_payload").toString());
         int retries = ((Number) row.get("retry_count")).intValue();
-        String preferred = p.path("preferredProvider").asText("flutterwave");
+        // The rail that has it now, and not the first wish. A payout that went to Monnify must not go back to Flutterwave in a retry.
+        String preferred = (String) row.get("active_provider");
         PayoutProvider.SendResult result;
         try {
             if (provider instanceof ResilientPayoutRouter router) {
                 result = router.route(new PayoutProvider.PayoutRequest(key, new BigDecimal(p.path("amount").asText()),
                         p.path("bankCode").asText(), p.path("accountNumber").asText(), p.path("accountName").asText(),
-                        p.path("narration").asText()), preferred, selected -> tx.executeWithoutResult(s ->
+                        p.path("narration").asText()), preferred, retries > 0, selected -> tx.executeWithoutResult(s ->
                         jdbc.update("UPDATE payout_dispatch SET active_provider=? WHERE payout_key=?", selected, key)));
             } else {
                 result = provider.send(key, new BigDecimal(p.path("amount").asText()), p.path("bankCode").asText(),
@@ -155,19 +156,27 @@ public class PayoutDispatchService {
             String previousState = (String) payout.get("state");
             if (jdbc.update("UPDATE payout_dispatch SET state='RECONCILING',updated_at=NOW(6) WHERE payout_key=? AND state=? "
                     + "AND updated_at < DATE_SUB(NOW(6),INTERVAL 5 MINUTE)", key, previousState) == 1) {
-                reconcile(key, previousState.equals("RECONCILING") ? "AMBIGUOUS" : previousState);
+                reconcile(key, previousState);
             }
         }
     }
 
-    private void reconcile(String key, String previousState) {
-        Map<String, Object> row = jdbc.queryForMap("SELECT active_provider,request_payload,retry_count FROM payout_dispatch WHERE payout_key=?", key);
+    /**
+     * Asks the rail about a payout that had no news for five minutes. When a send had no clear answer and the first rail still does not
+     * know the payout, that request is not on its way any more. So now the other rail may send it, and not earlier.
+     */
+    private void reconcile(String key, String stateBefore) {
+        String previousState = stateBefore.equals("RECONCILING") ? "AMBIGUOUS" : stateBefore;
+        Map<String, Object> row = jdbc.queryForMap("SELECT active_provider,request_payload,retry_count,provider_reference FROM payout_dispatch WHERE payout_key=?", key);
         String active = (String) row.get("active_provider");
         int retries = ((Number) row.get("retry_count")).intValue();
         try {
             PayoutProvider.StatusResult result = provider.checkStatus(key, active);
             if (result.status() == PayoutProvider.PayoutStatus.NOT_FOUND) {
                 int next = retries + 1;
+                boolean accepted = row.get("provider_reference") != null;
+                String rail = provider instanceof ResilientPayoutRouter && "AMBIGUOUS".equals(stateBefore) && !accepted
+                        && "flutterwave".equals(active) ? "monnify" : active;
                 tx.executeWithoutResult(s -> {
                     if (next >= 5) {
                         String reason = "provider confirmed the payout was not found after automated retries";
@@ -176,9 +185,9 @@ public class PayoutDispatchService {
                         emit(key, "payment.payout.review_required", active, reason);
                         emit(key, "notification.payout.review_required", active, reason);
                     } else {
-                        jdbc.update("UPDATE payout_dispatch SET state='PENDING_PROVIDER',retry_count=?,"
+                        jdbc.update("UPDATE payout_dispatch SET state='PENDING_PROVIDER',retry_count=?,active_provider=?,"
                                 + "next_retry_at=DATE_ADD(NOW(6),INTERVAL 2 SECOND),updated_at=NOW(6) WHERE payout_key=? AND state='RECONCILING'",
-                                next, key);
+                                next, rail, key);
                     }
                 });
                 return;

@@ -2,6 +2,9 @@ import { localTime } from './time';
 
 const KINDS = {
   DEPOSIT_CREDIT: { title: 'Card deposit', type: 'DEPOSIT' },
+  CARD_REVERSAL: { title: 'Card payment taken back', type: 'REFUND' },
+  CARD_REVERSAL_RETURN: { title: 'Card payment returned', type: 'REFUND' },
+  CARD_DEBT_PAID: { title: 'Paid for a returned card payment', type: 'ADJUSTMENT' },
   OUTBOUND_HOLD: { title: 'To another bank', type: 'WITHDRAWAL' },
   OUTBOUND_REVERSAL: { title: 'Returned by the bank', type: 'REFUND' },
   OPENING_BALANCE: { title: 'Opening deposit', type: 'DEPOSIT' },

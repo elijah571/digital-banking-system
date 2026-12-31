@@ -20,6 +20,11 @@ public class DepositTopics {
     }
 
     @Bean
+    NewTopic cardReversalTopic() {
+        return TopicBuilder.name("payment.card.reversal").partitions(1).replicas(1).build();
+    }
+
+    @Bean
     NewTopic payoutSuccessTopic() {
         return TopicBuilder.name("payment.payout.success").partitions(1).replicas(1).build();
     }

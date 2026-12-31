@@ -31,8 +31,47 @@ public class DepositEvents {
     static final String SUCCEEDED_TOPIC = "payment.intent.succeeded";
     static final String FAILED_TOPIC = "payment.intent.failed";
 
+    /** Card money that Stripe took back from us, or gave back. One topic, so that the two stay in order. */
+    static final String REVERSAL_TOPIC = "payment.card.reversal";
+
     private final JdbcTemplate jdbc;
     private final OutboxWriter payment_outbox;
+
+    /**
+     * Money that Stripe took out of our balance for a dispute (chargeback) or a refund, or that came back from one.
+     *
+     * @param reference the id of the dispute or refund. It is the same for "taken" and "given back", and wallet-service uses it as the key
+     */
+    @Transactional
+    public void recordReversal(Event event, String reference, String paymentIntentId, long amount, String currency, boolean givenBack) {
+        try {
+            jdbc.update("INSERT INTO payment_processed_event (consumer, event_id) VALUES (?, ?)", CONSUMER, event.getId());
+        } catch (DuplicateKeyException alreadyProcessed) {
+            log.info("Stripe event {} was already recorded; nothing to do", event.getId());
+            return;
+        } catch (DataAccessException e) {
+            throw new DepositNotRecordedException(event.getId(), e);
+        }
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("stripeEventId", event.getId());
+        body.put("reference", reference);
+        body.put("paymentIntentId", paymentIntentId);
+        body.put("amount", toNaira(amount));
+        body.put("currency", currency.toUpperCase());
+        body.put("givenBack", givenBack);
+        Map<String, Object> envelope = new LinkedHashMap<>();
+        envelope.put("eventId", event.getId());
+        envelope.put("type", REVERSAL_TOPIC);
+        envelope.put("version", 1);
+        envelope.put("occurredAt", Instant.now().toString());
+        envelope.put("payload", body);
+        try {
+            payment_outbox.append(REVERSAL_TOPIC, reference, reference, envelope);
+        } catch (RuntimeException e) {
+            throw new DepositNotRecordedException(event.getId(), e);
+        }
+        log.info("Card money {} for {}", givenBack ? "came back" : "was taken back by Stripe", reference);
+    }
 
     @Transactional
     public void record(Event event, PaymentIntent intent, String providerReceipt) {
